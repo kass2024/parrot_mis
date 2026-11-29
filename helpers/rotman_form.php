@@ -4,6 +4,78 @@ declare(strict_types=1);
 const ROTMAN_PAGE_WIDTH = 595.32;
 const ROTMAN_PAGE_HEIGHT = 842.04;
 const ROTMAN_APPROVAL_EMAIL = 'ukipi2023@gmail.com';
+const ROTMAN_APPROVAL_CC_EMAIL = 'infos@visaconsultantcanada.com';
+
+/** Selectable TO recipients for approved PDF emails. */
+function rotman_approval_to_options(): array
+{
+    return [
+        'ukipi2023@gmail.com' => 'ukipi2023@gmail.com',
+        'admission@rotmanschool.ca' => 'admission@rotmanschool.ca',
+    ];
+}
+
+function rotman_approval_cc_email(): string
+{
+    return ROTMAN_APPROVAL_CC_EMAIL;
+}
+
+/**
+ * @param mixed $raw
+ * @return list<string>
+ */
+function rotman_normalize_approval_recipients($raw): array
+{
+    $allowed = array_keys(rotman_approval_to_options());
+    $picked = [];
+    if (is_string($raw)) {
+        $raw = [$raw];
+    }
+    if (!is_array($raw)) {
+        return [ROTMAN_APPROVAL_EMAIL];
+    }
+    foreach ($raw as $email) {
+        if (!is_string($email)) {
+            continue;
+        }
+        $email = strtolower(trim($email));
+        if (in_array($email, $allowed, true) && !in_array($email, $picked, true)) {
+            $picked[] = $email;
+        }
+    }
+
+    return $picked !== [] ? $picked : [ROTMAN_APPROVAL_EMAIL];
+}
+
+function rotman_recipients_prefs_path(): string
+{
+    return dirname(__DIR__) . '/logs/rotman_mail_recipients.json';
+}
+
+/** @return list<string> */
+function rotman_load_recipient_prefs(): array
+{
+    $path = rotman_recipients_prefs_path();
+    if (!is_file($path)) {
+        return array_keys(rotman_approval_to_options());
+    }
+    $json = json_decode((string) file_get_contents($path), true);
+    return rotman_normalize_approval_recipients(is_array($json) ? ($json['to'] ?? []) : []);
+}
+
+/** @param list<string> $recipients */
+function rotman_save_recipient_prefs(array $recipients): void
+{
+    $dir = dirname(rotman_recipients_prefs_path());
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0755, true);
+    }
+    file_put_contents(
+        rotman_recipients_prefs_path(),
+        json_encode(['to' => rotman_normalize_approval_recipients($recipients), 'cc' => rotman_approval_cc_email()], JSON_PRETTY_PRINT),
+        LOCK_EX
+    );
+}
 
 /**
  * Positions in PDF points from the upper-left corner of each supplied page.

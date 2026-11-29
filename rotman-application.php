@@ -77,10 +77,13 @@ $required = array_fill_keys(rotman_required_fields(), true);
 </head>
 <body>
 <main>
+<div class="form-sheet">
 <?php if ($receipt !== ''): ?>
     <div class="form-hero">
-        <h1>Application submitted</h1>
-        <p>Your Rotman application is pending review.</p>
+        <div class="form-hero-brand">
+            <h1>Application submitted</h1>
+            <p>Your Rotman application is pending review.</p>
+        </div>
     </div>
     <div class="form-success" role="status">
         <p>Reference number: <strong><?= rotman_html($receipt) ?></strong></p>
@@ -92,10 +95,18 @@ $required = array_fill_keys(rotman_required_fields(), true);
     <p><a href="rotman-application.php">Start another application</a></p>
 <?php else: ?>
     <div class="form-hero">
-        <h1>Rotman Arts &amp; Science School</h1>
-        <p>International Student Application — complete in English on any phone or computer.</p>
+        <div class="form-hero-brand">
+            <h1>Rotman Arts &amp; Science School</h1>
+            <p>International Student Application Form<br>130 Racco Parkway, Thornhill, Ontario, L4J 8X9</p>
+        </div>
+        <div class="office-box" aria-hidden="true">
+            <strong>For office use only</strong>
+            <span>File no.</span>
+            <span>Grade</span>
+            <span>Date</span>
+        </div>
     </div>
-    <p class="form-note">The student’s surname, given name and email are required. After you submit, a confirmation is emailed to the student address you provide.</p>
+    <p class="form-note">Complete the form in English. The student’s surname, given name and email are required. After you submit, a confirmation is emailed to the student address you provide.</p>
     <?php if ($errors): ?>
     <div class="form-errors" role="alert">
         <p>Check the form before submitting.</p>
@@ -112,7 +123,7 @@ $required = array_fill_keys(rotman_required_fields(), true);
             <?php endif; ?>
 
             <?php if ($section['choices'] !== []): ?>
-            <div class="field full" style="margin-bottom:10px">
+            <div class="field full" style="margin-bottom:8px">
                 <?php foreach ($section['choices'] as $choiceName):
                     if (!isset($choiceMap[$choiceName])) {
                         continue;
@@ -172,6 +183,7 @@ $required = array_fill_keys(rotman_required_fields(), true);
         </div>
     </form>
 <?php endif; ?>
+</div>
 </main>
 </body>
 </html>

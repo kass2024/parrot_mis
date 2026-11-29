@@ -26,21 +26,43 @@ $statuses = ['all' => 'All', 'pending' => 'Pending', 'approved' => 'Approved', '
 if (!is_string($status) || !isset($statuses[$status])) {
     $status = 'all';
 }
+$defaultRecipients = rotman_load_recipient_prefs();
+$toOptions = rotman_approval_to_options();
+$ccEmail = rotman_approval_cc_email();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $postedToken = $_POST['token'] ?? null;
-    $id = filter_var($_POST['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-    $action = $_POST['action'] ?? '';
     if (!is_string($postedToken) || !hash_equals($token, $postedToken)) {
         http_response_code(403);
         exit('Reload the page and try again.');
     }
+    $action = $_POST['action'] ?? '';
+    if ($action === 'save_recipients') {
+        $picked = rotman_normalize_approval_recipients($_POST['recipients'] ?? []);
+        rotman_save_recipient_prefs($picked);
+        $_SESSION['rotman_review_notice'] = 'Approval email recipients saved. CC stays ' . $ccEmail . '.';
+        header('Location: rotman-applications.php?status=' . $status, true, 303);
+        exit;
+    }
+    $id = filter_var($_POST['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     if (!$id || !in_array($action, ['approve', 'reject', 'retry'], true)) {
         http_response_code(400);
         exit('Invalid review action.');
     }
+    $recipients = rotman_normalize_approval_recipients($_POST['recipients'] ?? $defaultRecipients);
+    if (in_array($action, ['approve', 'retry'], true)) {
+        rotman_save_recipient_prefs($recipients);
+    }
     session_write_close();
-    $notice = rotman_review_application($conn, $id, $viewer['id'], $action, 'rotman_send_approved_application');
+    $notice = rotman_review_application(
+        $conn,
+        $id,
+        $viewer['id'],
+        $action,
+        static function (array $application) use ($recipients): bool {
+            return rotman_send_approved_application($application, $recipients);
+        }
+    );
     session_start();
     $_SESSION['rotman_review_notice'] = $notice;
     header('Location: rotman-applications.php?status=' . $status, true, 303);
@@ -77,6 +99,8 @@ $hasNext = count($rows) > 50;
 if ($hasNext) {
     array_pop($rows);
 }
+$shareLink = rotman_public_form_url();
+$defaultRecipients = rotman_load_recipient_prefs();
 ?>
 <!doctype html>
 <html lang="en">
@@ -87,7 +111,6 @@ if ($hasNext) {
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
 </head>
 <body class="bg-light">
-<?php $shareLink = rotman_public_form_url(); ?>
 <main class="container py-4">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <h1 class="h4 mb-0">Rotman International Student Applications</h1>
@@ -95,13 +118,41 @@ if ($hasNext) {
     </div>
     <div class="card border-0 shadow-sm mb-3">
         <div class="card-body">
-            <label for="rotmanShareLink" class="form-label fw-semibold mb-1">Shareable application link</label>
-            <p class="text-muted small mb-2">Copy this common link and send it to applicants. Same URL for everyone.</p>
+            <label for="rotmanShareLink" class="form-label fw-semibold mb-1">Copy &amp; share application link</label>
+            <p class="text-muted small mb-2">Common public link for all applicants.</p>
             <div class="input-group">
                 <input id="rotmanShareLink" type="text" class="form-control" readonly value="<?= rotman_html($shareLink) ?>">
                 <button type="button" class="btn btn-dark" id="btnCopyRotmanLink">Copy link</button>
+                <button type="button" class="btn btn-outline-dark" id="btnShareRotmanLink">Share</button>
             </div>
             <div class="small text-success mt-2" id="rotmanCopyMsg" style="display:none">Link copied</div>
+        </div>
+    </div>
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body">
+            <h2 class="h6 mb-2">Send approved PDF attachment to</h2>
+            <p class="text-muted small mb-2">Choose which addresses receive the filled application PDF. CC is always included.</p>
+            <form method="post" action="?status=<?= rotman_html($status) ?>" class="row g-2 align-items-end">
+                <input type="hidden" name="token" value="<?= rotman_html($token) ?>">
+                <input type="hidden" name="action" value="save_recipients">
+                <?php foreach ($toOptions as $email => $label): ?>
+                <div class="col-md-5">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="recipients[]" value="<?= rotman_html($email) ?>" id="pref_<?= md5($email) ?>" <?= in_array($email, $defaultRecipients, true) ? 'checked' : '' ?>>
+                        <label class="form-check-label" for="pref_<?= md5($email) ?>"><?= rotman_html($label) ?></label>
+                    </div>
+                </div>
+                <?php endforeach; ?>
+                <div class="col-md-7">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" checked disabled id="pref_cc">
+                        <label class="form-check-label" for="pref_cc">CC: <?= rotman_html($ccEmail) ?> (always)</label>
+                    </div>
+                </div>
+                <div class="col-12">
+                    <button type="submit" class="btn btn-sm btn-dark">Save email defaults</button>
+                </div>
+            </form>
         </div>
     </div>
     <?php if ($notice !== ''): ?><p class="alert alert-info" role="status"><?= rotman_html($notice) ?></p><?php endif; ?>
@@ -128,15 +179,27 @@ if ($hasNext) {
                     <td><a href="?pdf=<?= (int) $row['id'] ?>" target="_blank" rel="noopener">View PDF</a></td>
                     <td>
                         <?php if ($row['status'] === 'pending' || ($row['status'] === 'approved' && $row['emailed_at'] === null)): ?>
-                        <form method="post" action="?status=<?= $status ?>" class="d-flex flex-wrap gap-1">
+                        <form method="post" action="?status=<?= $status ?>" class="d-flex flex-column gap-1">
                             <input type="hidden" name="id" value="<?= (int) $row['id'] ?>">
                             <input type="hidden" name="token" value="<?= rotman_html($token) ?>">
+                            <?php if ($row['status'] === 'pending' || $row['status'] === 'approved'): ?>
+                            <div class="small text-muted">Send PDF to:</div>
+                            <?php foreach ($toOptions as $email => $label): ?>
+                            <div class="form-check form-check-inline m-0">
+                                <input class="form-check-input" type="checkbox" name="recipients[]" value="<?= rotman_html($email) ?>" id="r<?= (int) $row['id'] ?>_<?= md5($email) ?>" <?= in_array($email, $defaultRecipients, true) ? 'checked' : '' ?>>
+                                <label class="form-check-label small" for="r<?= (int) $row['id'] ?>_<?= md5($email) ?>"><?= rotman_html($label) ?></label>
+                            </div>
+                            <?php endforeach; ?>
+                            <div class="small text-muted mb-1">CC: <?= rotman_html($ccEmail) ?></div>
+                            <?php endif; ?>
+                            <div class="d-flex flex-wrap gap-1">
                             <?php if ($row['status'] === 'pending'): ?>
                                 <button class="btn btn-sm btn-success" name="action" value="approve">Approve &amp; email</button>
                                 <button class="btn btn-sm btn-outline-danger" name="action" value="reject">Reject</button>
                             <?php else: ?>
                                 <button class="btn btn-sm btn-outline-dark" name="action" value="retry">Retry email</button>
                             <?php endif; ?>
+                            </div>
                         </form>
                         <?php endif; ?>
                     </td>
@@ -152,14 +215,14 @@ if ($hasNext) {
 (function () {
   const input = document.getElementById('rotmanShareLink');
   const btn = document.getElementById('btnCopyRotmanLink');
+  const shareBtn = document.getElementById('btnShareRotmanLink');
   const msg = document.getElementById('rotmanCopyMsg');
-  if (!input || !btn) return;
-  btn.addEventListener('click', async function () {
-    const text = input.value || '';
+  async function copyLink() {
+    const text = input ? (input.value || '') : '';
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(text);
-      } else {
+      } else if (input) {
         input.select();
         document.execCommand('copy');
       }
@@ -167,10 +230,23 @@ if ($hasNext) {
         msg.style.display = 'block';
         setTimeout(function () { msg.style.display = 'none'; }, 1600);
       }
+      return true;
     } catch (e) {
-      input.select();
+      if (input) input.select();
       alert('Copy the selected link manually.');
+      return false;
     }
+  }
+  if (btn) btn.addEventListener('click', copyLink);
+  if (shareBtn) shareBtn.addEventListener('click', async function () {
+    const text = input ? (input.value || '') : '';
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: 'Rotman application form', url: text, text: 'Complete the Rotman international student application: ' + text });
+        return;
+      } catch (e) {}
+    }
+    await copyLink();
   });
 })();
 </script>

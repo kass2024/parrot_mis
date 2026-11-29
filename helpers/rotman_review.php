@@ -54,7 +54,10 @@ function rotman_application_by_id(mysqli $conn, int $id): ?array
     return $stmt->get_result()->fetch_assoc();
 }
 
-function rotman_send_approved_application(array $application): bool
+/**
+ * @param list<string>|null $toEmails Selected TO recipients (whitelist). Always CC infos@.
+ */
+function rotman_send_approved_application(array $application, ?array $toEmails = null): bool
 {
     require_once __DIR__ . '/mail_smtp.php';
     $pdf = rotman_application_pdf(json_decode($application['form_data'], true, 512, JSON_THROW_ON_ERROR));
@@ -71,11 +74,17 @@ function rotman_send_approved_application(array $application): bool
         if (file_put_contents($attachment, $pdf) !== strlen($pdf)) {
             throw new RuntimeException('Could not write the application attachment.');
         }
+        $recipients = rotman_normalize_approval_recipients($toEmails ?? rotman_load_recipient_prefs());
+        $primary = $recipients[0];
+        $extraTo = array_slice($recipients, 1);
+        $cc = array_values(array_unique(array_merge($extraTo, [rotman_approval_cc_email()])));
         $reference = $application['reference_id'];
         $result = sendSMTPMailDetailed(
-            ROTMAN_APPROVAL_EMAIL,
+            $primary,
             'Approved Rotman international student application ' . $reference,
-            '<p>The approved Rotman international student application ' . rotman_html($reference) . ' is attached.</p>',
+            '<p>The approved Rotman international student application ' . rotman_html($reference) . ' is attached.</p>'
+                . '<p style="color:#64748b;font-size:13px">To: ' . rotman_html(implode(', ', $recipients))
+                . '<br>CC: ' . rotman_html(rotman_approval_cc_email()) . '</p>',
             [['path' => $attachment, 'name' => 'Rotman-' . $reference . '.pdf']],
             [],
             static function () {
@@ -83,7 +92,8 @@ function rotman_send_approved_application(array $application): bool
                 $mail->Timeout = 15;
                 $mail->Timelimit = 20;
                 return $mail;
-            }
+            },
+            $cc
         );
         return $result['ok'];
     } finally {

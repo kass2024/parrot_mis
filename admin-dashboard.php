@@ -2632,6 +2632,9 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
           <a href="rotman-application.php" target="_blank" rel="noopener">
             <i class="bi bi-box-arrow-up-right"></i> Open public form
           </a>
+          <a href="#" onclick="return copyRotmanShareLink(event)">
+            <i class="bi bi-link-45deg"></i> Copy &amp; share link
+          </a>
           <?php if (!$isCompanyScopedHome && ($isSuperExecutive || pcvc_is_admission_manager_role($role))): ?>
           <a href="#" onclick="return loadInFrame('rotman-applications.php', 'Rotman student applications')">
             <i class="bi bi-list-ul"></i> View applications
@@ -4736,6 +4739,43 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
         }
       }, 300);
       
+      return false;
+    };
+
+    window.copyRotmanShareLink = async function copyRotmanShareLink(event) {
+      if (event) event.preventDefault();
+      const url = new URL('rotman-application.php', window.location.href).href;
+      try {
+        if (navigator.share) {
+          try {
+            await navigator.share({
+              title: 'Rotman application form',
+              text: 'Complete the Rotman international student application',
+              url
+            });
+            return false;
+          } catch (shareErr) {
+            // Fall through to clipboard when share is cancelled/unavailable.
+          }
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(url);
+        } else {
+          const input = document.createElement('input');
+          input.value = url;
+          document.body.appendChild(input);
+          input.select();
+          document.execCommand('copy');
+          input.remove();
+        }
+        if (typeof showToast === 'function') {
+          showToast('Link copied', 'Rotman form link is ready to share.', 'success');
+        } else {
+          alert('Copied: ' + url);
+        }
+      } catch (err) {
+        prompt('Copy this Rotman form link:', url);
+      }
       return false;
     };
 
