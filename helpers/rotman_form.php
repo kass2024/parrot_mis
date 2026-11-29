@@ -253,6 +253,32 @@ function rotman_html(string $value): string
     return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
+function rotman_pct_x(float $x): string
+{
+    return number_format(($x / ROTMAN_PAGE_WIDTH) * 100, 4, '.', '') . '%';
+}
+
+function rotman_pct_y(float $y): string
+{
+    return number_format(($y / ROTMAN_PAGE_HEIGHT) * 100, 4, '.', '') . '%';
+}
+
+function rotman_pct_w(float $w): string
+{
+    return number_format(($w / ROTMAN_PAGE_WIDTH) * 100, 4, '.', '') . '%';
+}
+
+/** Field box height as % of page — matches fillable PDF row height. */
+function rotman_pct_field_h(): string
+{
+    return number_format((14 / ROTMAN_PAGE_HEIGHT) * 100, 4, '.', '') . '%';
+}
+
+function rotman_pct_check(): string
+{
+    return number_format((11 / ROTMAN_PAGE_WIDTH) * 100, 4, '.', '') . '%';
+}
+
 /** Stable public URL staff can copy and share with applicants. */
 function rotman_public_form_url(): string
 {

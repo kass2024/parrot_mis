@@ -10,7 +10,6 @@ require_once __DIR__ . '/helpers/rotman_form.php';
 $_SESSION['rotman_form_token'] ??= bin2hex(random_bytes(32));
 $errors = [];
 $values = [];
-$emailNotice = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $submitted = $_POST['fields'] ?? null;
     $token = $_POST['token'] ?? null;
@@ -63,27 +62,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 $receipt = isset($_GET['submitted']) && $_SERVER['REQUEST_METHOD'] === 'GET' ? (string) ($_SESSION['rotman_receipt'] ?? '') : '';
 $receiptEmail = $receipt !== '' ? (string) ($_SESSION['rotman_receipt_email'] ?? '') : '';
-$fieldMap = rotman_html_field_map();
-$choiceMap = rotman_html_choice_map();
 $required = array_fill_keys(rotman_required_fields(), true);
+$fieldH = rotman_pct_field_h();
+$checkSize = rotman_pct_check();
+$cssVer = (string) (@filemtime(__DIR__ . '/assets/rotman/form.css') ?: time());
 ?>
 <!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5">
 <title>Rotman International Student Application</title>
-<link rel="stylesheet" href="assets/rotman/form.css">
+<link rel="stylesheet" href="assets/rotman/form.css?v=<?= rotman_html($cssVer) ?>">
 </head>
 <body>
 <main>
-<div class="form-sheet">
 <?php if ($receipt !== ''): ?>
-    <div class="form-hero">
-        <div class="form-hero-brand">
-            <h1>Application submitted</h1>
-            <p>Your Rotman application is pending review.</p>
-        </div>
+    <div class="form-banner">
+        <h1>Application submitted</h1>
+        <p>Your Rotman application is pending review.</p>
     </div>
     <div class="form-success" role="status">
         <p>Reference number: <strong><?= rotman_html($receipt) ?></strong></p>
@@ -94,96 +91,88 @@ $required = array_fill_keys(rotman_required_fields(), true);
     </div>
     <p><a href="rotman-application.php">Start another application</a></p>
 <?php else: ?>
-    <div class="form-hero">
-        <div class="form-hero-brand">
-            <h1>Rotman Arts &amp; Science School</h1>
-            <p>International Student Application Form<br>130 Racco Parkway, Thornhill, Ontario, L4J 8X9</p>
-        </div>
-        <div class="office-box" aria-hidden="true">
-            <strong>For office use only</strong>
-            <span>File no.</span>
-            <span>Grade</span>
-            <span>Date</span>
-        </div>
+    <div class="form-banner">
+        <h1>International Student Application Form</h1>
+        <p>Complete the form in English on the original Rotman layout. Surname, given name and email are required. A confirmation is emailed to the student address you provide.</p>
     </div>
-    <p class="form-note">Complete the form in English. The student’s surname, given name and email are required. After you submit, a confirmation is emailed to the student address you provide.</p>
     <?php if ($errors): ?>
     <div class="form-errors" role="alert">
         <p>Check the form before submitting.</p>
         <ul><?php foreach (array_unique($errors) as $error): ?><li><?= rotman_html($error) ?></li><?php endforeach; ?></ul>
     </div>
     <?php endif; ?>
+    <p class="mobile-tip">On phones, swipe sideways if needed — fields stay aligned to the original PDF pages.</p>
     <form method="post" action="rotman-application.php" novalidate>
         <input type="hidden" name="token" value="<?= rotman_html($_SESSION['rotman_form_token']) ?>">
-        <?php foreach (rotman_html_sections() as $section): ?>
-        <section class="section">
-            <h2><?= rotman_html($section['title']) ?></h2>
-            <?php if (!empty($section['hint'])): ?>
-            <p class="hint"><?= rotman_html((string) $section['hint']) ?></p>
-            <?php endif; ?>
+        <div class="rotman-scroll">
+        <?php foreach (rotman_form_pages() as $pageNumber => $page):
+            $bg = 'assets/rotman/page-' . $pageNumber . '.jpg';
+            if (!is_file(__DIR__ . '/' . $bg)) {
+                $bg = 'assets/rotman/page-' . $pageNumber . '.png';
+            }
+        ?>
+            <section
+                class="rotman-page"
+                style="background-image:url('<?= rotman_html($bg) ?>')"
+                aria-label="Application page <?= (int) $pageNumber ?>"
+            >
+                <?php foreach ($page['text'] as $fieldName => $field):
+                    $type = $field[4] ?? 'text';
+                    $left = rotman_pct_x((float) $field[1]);
+                    $top = rotman_pct_y((float) $field[2]);
+                    $width = rotman_pct_w((float) $field[3]);
+                    $label = (string) $field[0];
+                ?>
+                <label class="sr-label" for="f_<?= rotman_html($fieldName) ?>"><?= rotman_html($label) ?></label>
+                <input
+                    class="rf-text"
+                    id="f_<?= rotman_html($fieldName) ?>"
+                    type="<?= rotman_html($type) ?>"
+                    name="fields[<?= rotman_html($fieldName) ?>]"
+                    value="<?= rotman_html($values[$fieldName] ?? '') ?>"
+                    maxlength="<?= rotman_field_limit($type) ?>"
+                    title="<?= rotman_html($label) ?>"
+                    autocomplete="off"
+                    <?= isset($required[$fieldName]) ? 'required' : '' ?>
+                    style="left:<?= $left ?>;top:<?= $top ?>;width:<?= $width ?>;height:<?= $fieldH ?>;"
+                >
+                <?php endforeach; ?>
 
-            <?php if ($section['choices'] !== []): ?>
-            <div class="field full" style="margin-bottom:8px">
-                <?php foreach ($section['choices'] as $choiceName):
-                    if (!isset($choiceMap[$choiceName])) {
-                        continue;
-                    }
-                    $options = $choiceMap[$choiceName];
+                <?php foreach ($page['choices'] as $choiceName => $options):
                     $isSingle = count($options) === 1;
+                    foreach ($options as $optValue => $meta):
+                        $left = rotman_pct_x((float) $meta[1]);
+                        $top = rotman_pct_y((float) $meta[2]);
+                        $optLabel = (string) $meta[0];
+                        $id = 'c_' . $choiceName . '_' . $optValue;
                 ?>
-                <div class="choices" role="group" aria-label="<?= rotman_html($choiceName) ?>">
-                    <?php foreach ($options as $optValue => $optLabel): ?>
-                    <label class="choice">
-                        <input
-                            type="<?= $isSingle ? 'checkbox' : 'radio' ?>"
-                            name="fields[<?= rotman_html($choiceName) ?>]"
-                            value="<?= rotman_html($optValue) ?>"
-                            <?= ($values[$choiceName] ?? '') === $optValue ? 'checked' : '' ?>
-                        >
-                        <span><?= rotman_html($optLabel) ?></span>
-                    </label>
-                    <?php endforeach; ?>
-                </div>
-                <?php endforeach; ?>
-            </div>
-            <?php endif; ?>
-
-            <?php if ($section['fields'] !== []): ?>
-            <div class="grid">
-                <?php foreach ($section['fields'] as $fieldName):
-                    if (!isset($fieldMap[$fieldName])) {
-                        continue;
-                    }
-                    [$label, $type] = $fieldMap[$fieldName];
-                    $isLong = in_array($fieldName, ['home_street', 'host_street', 'custodian_street', 'medical_details', 'learning_details', 'agency_street'], true);
-                ?>
-                <div class="field<?= $isLong ? ' full' : '' ?>">
-                    <label for="f_<?= rotman_html($fieldName) ?>"><?= rotman_html($label) ?><?= isset($required[$fieldName]) ? ' *' : '' ?></label>
-                    <?php if (in_array($fieldName, ['medical_details', 'learning_details'], true)): ?>
-                    <textarea id="f_<?= rotman_html($fieldName) ?>" name="fields[<?= rotman_html($fieldName) ?>]" rows="3" maxlength="<?= rotman_field_limit('text') ?>"><?= rotman_html($values[$fieldName] ?? '') ?></textarea>
-                    <?php else: ?>
+                <label
+                    class="rf-choice"
+                    for="<?= rotman_html($id) ?>"
+                    title="<?= rotman_html($optLabel) ?>"
+                    style="left:<?= $left ?>;top:<?= $top ?>;width:<?= $checkSize ?>;height:<?= $checkSize ?>;"
+                >
+                    <span class="sr-label"><?= rotman_html($optLabel) ?></span>
                     <input
-                        id="f_<?= rotman_html($fieldName) ?>"
-                        type="<?= rotman_html($type) ?>"
-                        name="fields[<?= rotman_html($fieldName) ?>]"
-                        value="<?= rotman_html($values[$fieldName] ?? '') ?>"
-                        maxlength="<?= rotman_field_limit($type) ?>"
-                        <?= isset($required[$fieldName]) ? 'required' : '' ?>
-                        autocomplete="off"
+                        id="<?= rotman_html($id) ?>"
+                        type="<?= $isSingle ? 'checkbox' : 'radio' ?>"
+                        name="fields[<?= rotman_html($choiceName) ?>]"
+                        value="<?= rotman_html((string) $optValue) ?>"
+                        <?= ($values[$choiceName] ?? '') === $optValue ? 'checked' : '' ?>
                     >
-                    <?php endif; ?>
-                </div>
-                <?php endforeach; ?>
-            </div>
-            <?php endif; ?>
-        </section>
+                </label>
+                <?php
+                    endforeach;
+                endforeach;
+                ?>
+            </section>
         <?php endforeach; ?>
+        </div>
         <div class="actions">
             <button type="submit">Submit application</button>
         </div>
     </form>
 <?php endif; ?>
-</div>
 </main>
 </body>
 </html>
