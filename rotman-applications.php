@@ -87,13 +87,25 @@ if ($hasNext) {
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
 </head>
 <body class="bg-light">
+<?php $shareLink = rotman_public_form_url(); ?>
 <main class="container py-4">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <h1 class="h4 mb-0">Rotman International Student Applications</h1>
-        <a href="rotman-application.php" target="_blank" rel="noopener" class="btn btn-outline-dark">Open application form</a>
+        <a href="<?= rotman_html($shareLink) ?>" target="_blank" rel="noopener" class="btn btn-outline-dark">Open application form</a>
+    </div>
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body">
+            <label for="rotmanShareLink" class="form-label fw-semibold mb-1">Shareable application link</label>
+            <p class="text-muted small mb-2">Copy this common link and send it to applicants. Same URL for everyone.</p>
+            <div class="input-group">
+                <input id="rotmanShareLink" type="text" class="form-control" readonly value="<?= rotman_html($shareLink) ?>">
+                <button type="button" class="btn btn-dark" id="btnCopyRotmanLink">Copy link</button>
+            </div>
+            <div class="small text-success mt-2" id="rotmanCopyMsg" style="display:none">Link copied</div>
+        </div>
     </div>
     <?php if ($notice !== ''): ?><p class="alert alert-info" role="status"><?= rotman_html($notice) ?></p><?php endif; ?>
-    <nav class="btn-group mb-3" aria-label="Filter by application status">
+    <nav class="btn-group mb-3 flex-wrap" aria-label="Filter by application status">
         <?php foreach ($statuses as $key => $label): ?>
         <a class="btn btn-outline-dark<?= $status === $key ? ' active' : '' ?>" href="?status=<?= $key ?>"><?= $label ?></a>
         <?php endforeach; ?>
@@ -136,5 +148,31 @@ if ($hasNext) {
     <?php if ($number > 1): ?><a class="btn btn-outline-dark" href="?status=<?= $status ?>&amp;page=<?= $number - 1 ?>">Previous page</a><?php endif; ?>
     <?php if ($hasNext): ?><a class="btn btn-outline-dark" href="?status=<?= $status ?>&amp;page=<?= $number + 1 ?>">Next page</a><?php endif; ?>
 </main>
+<script>
+(function () {
+  const input = document.getElementById('rotmanShareLink');
+  const btn = document.getElementById('btnCopyRotmanLink');
+  const msg = document.getElementById('rotmanCopyMsg');
+  if (!input || !btn) return;
+  btn.addEventListener('click', async function () {
+    const text = input.value || '';
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        input.select();
+        document.execCommand('copy');
+      }
+      if (msg) {
+        msg.style.display = 'block';
+        setTimeout(function () { msg.style.display = 'none'; }, 1600);
+      }
+    } catch (e) {
+      input.select();
+      alert('Copy the selected link manually.');
+    }
+  });
+})();
+</script>
 </body>
 </html>

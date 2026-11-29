@@ -180,3 +180,166 @@ function rotman_html(string $value): string
 {
     return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
+
+/** Stable public URL staff can copy and share with applicants. */
+function rotman_public_form_url(): string
+{
+    if (is_file(__DIR__ . '/../includes/company_branding.php')) {
+        require_once __DIR__ . '/../includes/company_branding.php';
+        if (function_exists('pcvc_public_base_url')) {
+            return rtrim(pcvc_public_base_url(), '/') . '/rotman-application.php';
+        }
+    }
+    $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+    $host = (string) ($_SERVER['HTTP_HOST'] ?? 'localhost');
+    $dir = rtrim(str_replace('\\', '/', dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/'))), '/');
+    if (str_ends_with(strtolower($dir), '/helpers')) {
+        $dir = substr($dir, 0, -8);
+    }
+
+    return $scheme . '://' . $host . $dir . '/rotman-application.php';
+}
+
+/**
+ * Light HTML form sections (no PDF page images).
+ *
+ * @return list<array{title:string,hint?:string,fields:list<string>,choices:list<string>}>
+ */
+function rotman_html_sections(): array
+{
+    return [
+        [
+            'title' => 'Application timing',
+            'hint' => 'Select the intake or camp you are applying for.',
+            'fields' => ['application_date'],
+            'choices' => ['september', 'november', 'february', 'april', 'summer_camp', 'winter_camp'],
+        ],
+        [
+            'title' => 'Student information',
+            'fields' => [
+                'surname', 'given_name', 'english_name', 'birth_date', 'age',
+                'citizenship', 'first_language', 'email',
+            ],
+            'choices' => ['gender', 'has_sibling'],
+        ],
+        [
+            'title' => 'Sibling (if applicable)',
+            'fields' => ['sibling_name', 'sibling_birth_date'],
+            'choices' => [],
+        ],
+        [
+            'title' => 'Parent information',
+            'fields' => [
+                'father_surname', 'father_given_name', 'father_birth_date',
+                'mother_surname', 'mother_given_name', 'mother_birth_date',
+                'father_mobile', 'father_work_phone', 'father_email',
+                'mother_mobile', 'mother_work_phone', 'mother_email',
+            ],
+            'choices' => [],
+        ],
+        [
+            'title' => 'Home address',
+            'fields' => [
+                'home_street', 'home_city', 'home_province', 'home_postal', 'home_phone',
+            ],
+            'choices' => [],
+        ],
+        [
+            'title' => 'Living arrangement in Canada',
+            'fields' => [
+                'host_surname', 'host_given_name', 'host_relationship', 'host_street',
+                'host_city', 'host_postal', 'host_email', 'host_home_phone', 'host_work_phone',
+            ],
+            'choices' => ['living_arrangement'],
+        ],
+        [
+            'title' => 'Custodianship',
+            'fields' => [
+                'custodian_surname', 'custodian_given_name', 'custodian_relationship', 'custodian_street',
+                'custodian_city', 'custodian_postal', 'custodian_email', 'custodian_home_phone', 'custodian_work_phone',
+            ],
+            'choices' => ['custodianship'],
+        ],
+        [
+            'title' => 'School history',
+            'fields' => [
+                'current_grade', 'requested_grade',
+                'school_1', 'school_1_city', 'school_1_country', 'school_1_from', 'school_1_to', 'school_1_grades',
+                'school_2', 'school_2_city', 'school_2_country', 'school_2_from', 'school_2_to', 'school_2_grades',
+            ],
+            'choices' => [],
+        ],
+        [
+            'title' => 'Permissions & medical',
+            'fields' => ['care_card', 'medical_details', 'learning_details'],
+            'choices' => ['immunization', 'field_trips', 'release', 'medical', 'learning'],
+        ],
+        [
+            'title' => 'How did you hear about Rotman?',
+            'fields' => [
+                'publication_name', 'publication_contact', 'seminar_city', 'seminar_country',
+                'agency_name', 'agency_contact', 'agency_street', 'agency_city', 'agency_province',
+                'agency_postal', 'agency_phone', 'agency_fax', 'agency_email',
+            ],
+            'choices' => ['survey_friend', 'survey_publication', 'survey_seminar', 'survey_agency'],
+        ],
+    ];
+}
+
+/**
+ * Flat field map for HTML rendering: name => [label, type].
+ *
+ * @return array<string, array{0:string,1:string}>
+ */
+function rotman_html_field_map(): array
+{
+    $map = [];
+    foreach (rotman_form_pages() as $page) {
+        foreach ($page['text'] as $name => $field) {
+            $map[$name] = [$field[0], $field[4] ?? 'text'];
+        }
+    }
+
+    return $map;
+}
+
+/**
+ * @return array<string, array<string, string>>
+ */
+function rotman_html_choice_map(): array
+{
+    $map = [];
+    foreach (rotman_form_pages() as $page) {
+        foreach ($page['choices'] as $name => $options) {
+            $map[$name] = [];
+            foreach ($options as $value => $meta) {
+                $map[$name][$value] = $meta[0];
+            }
+        }
+    }
+
+    return $map;
+}
+
+/** Confirmation email to the applicant after submission. */
+function rotman_send_submission_receipt(string $email, string $fullName, string $reference): bool
+{
+    require_once __DIR__ . '/mail_smtp.php';
+    $safeName = rotman_html($fullName !== '' ? $fullName : 'Applicant');
+    $safeRef = rotman_html($reference);
+    $html = '<div style="font-family:Arial,Helvetica,sans-serif;color:#16294b;line-height:1.55">'
+        . '<p>Hello <strong>' . $safeName . '</strong>,</p>'
+        . '<p>We received your Rotman Arts &amp; Science School international student application.</p>'
+        . '<p>Your reference number is <strong>' . $safeRef . '</strong>. Keep this for follow-up.</p>'
+        . '<p>Admissions will review your application. You will be contacted if more information is needed.</p>'
+        . '<p style="color:#64748b;font-size:13px">This is an automated confirmation from Parrot Canada Visa Consultant / CCN Parrot Canada.</p>'
+        . '</div>';
+
+    $result = sendSMTPMailDetailed(
+        $email,
+        'Rotman application received — ' . $reference,
+        $html
+    );
+
+    return !empty($result['ok']);
+}

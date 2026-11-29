@@ -10,6 +10,7 @@ require_once __DIR__ . '/helpers/rotman_form.php';
 $_SESSION['rotman_form_token'] ??= bin2hex(random_bytes(32));
 $errors = [];
 $values = [];
+$emailNotice = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $submitted = $_POST['fields'] ?? null;
     $token = $_POST['token'] ?? null;
@@ -27,8 +28,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt = $conn->prepare(
                     'INSERT INTO rotman_applications (reference_id, given_name, surname, email, form_data) VALUES (?, ?, ?, ?, ?)'
                 );
-                $stmt->execute([$reference, $values['given_name'], $values['surname'], $values['email'], $payload]);
+                $stmt->bind_param(
+                    'sssss',
+                    $reference,
+                    $values['given_name'],
+                    $values['surname'],
+                    $values['email'],
+                    $payload
+                );
+                $stmt->execute();
+                $stmt->close();
+
+                $fullName = trim($values['given_name'] . ' ' . $values['surname']);
+                try {
+                    rotman_send_submission_receipt($values['email'], $fullName, $reference);
+                } catch (Throwable $mailError) {
+                    error_log('Rotman submission receipt failed (' . $mailError->getCode() . ')');
+                }
+
                 $_SESSION['rotman_receipt'] = $reference;
+                $_SESSION['rotman_receipt_email'] = $values['email'];
                 $_SESSION['rotman_form_token'] = bin2hex(random_bytes(32));
                 header('Location: rotman-application.php?submitted=1', true, 303);
                 exit;
@@ -42,7 +61,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 }
-$receipt = isset($_GET['submitted']) && $_SERVER['REQUEST_METHOD'] === 'GET' ? ($_SESSION['rotman_receipt'] ?? '') : '';
+$receipt = isset($_GET['submitted']) && $_SERVER['REQUEST_METHOD'] === 'GET' ? (string) ($_SESSION['rotman_receipt'] ?? '') : '';
+$receiptEmail = $receipt !== '' ? (string) ($_SESSION['rotman_receipt_email'] ?? '') : '';
+$fieldMap = rotman_html_field_map();
+$choiceMap = rotman_html_choice_map();
+$required = array_fill_keys(rotman_required_fields(), true);
 ?>
 <!doctype html>
 <html lang="en">
@@ -55,46 +78,98 @@ $receipt = isset($_GET['submitted']) && $_SERVER['REQUEST_METHOD'] === 'GET' ? (
 <body>
 <main>
 <?php if ($receipt !== ''): ?>
-    <h1>Application submitted</h1>
-    <p>Your Rotman application is pending review. Save your reference number <strong><?= rotman_html($receipt) ?></strong>.</p>
+    <div class="form-hero">
+        <h1>Application submitted</h1>
+        <p>Your Rotman application is pending review.</p>
+    </div>
+    <div class="form-success" role="status">
+        <p>Reference number: <strong><?= rotman_html($receipt) ?></strong></p>
+        <?php if ($receiptEmail !== ''): ?>
+        <p>A confirmation was sent to <strong><?= rotman_html($receiptEmail) ?></strong>.</p>
+        <?php endif; ?>
+        <p>Save your reference number for follow-up.</p>
+    </div>
     <p><a href="rotman-application.php">Start another application</a></p>
 <?php else: ?>
-    <h1 class="sr-only">Rotman Arts &amp; Science School International Student Application</h1>
-    <p class="form-note">Complete the form in English. The student’s surname, given name and email are required. Approved applications are emailed to the designated admissions reviewer.</p>
+    <div class="form-hero">
+        <h1>Rotman Arts &amp; Science School</h1>
+        <p>International Student Application — complete in English on any phone or computer.</p>
+    </div>
+    <p class="form-note">The student’s surname, given name and email are required. After you submit, a confirmation is emailed to the student address you provide.</p>
     <?php if ($errors): ?>
     <div class="form-errors" role="alert">
         <p>Check the form before submitting.</p>
         <ul><?php foreach (array_unique($errors) as $error): ?><li><?= rotman_html($error) ?></li><?php endforeach; ?></ul>
     </div>
     <?php endif; ?>
-    <form method="post" action="rotman-application.php">
+    <form method="post" action="rotman-application.php" novalidate>
         <input type="hidden" name="token" value="<?= rotman_html($_SESSION['rotman_form_token']) ?>">
-        <?php foreach (rotman_form_pages() as $number => $page): ?>
-        <section class="page-scroll" aria-label="Application page <?= $number ?>">
-            <div class="pdf-page">
-                <img src="assets/rotman/page-<?= $number ?>.png" alt="" width="1191" height="1685" draggable="false">
-                <?php foreach ($page['text'] as $name => $field):
-                    [$label, $x, $y, $width] = $field;
-                    $type = $field[4] ?? 'text';
-                    $required = in_array($name, rotman_required_fields(), true);
+        <?php foreach (rotman_html_sections() as $section): ?>
+        <section class="section">
+            <h2><?= rotman_html($section['title']) ?></h2>
+            <?php if (!empty($section['hint'])): ?>
+            <p class="hint"><?= rotman_html((string) $section['hint']) ?></p>
+            <?php endif; ?>
+
+            <?php if ($section['choices'] !== []): ?>
+            <div class="field full" style="margin-bottom:10px">
+                <?php foreach ($section['choices'] as $choiceName):
+                    if (!isset($choiceMap[$choiceName])) {
+                        continue;
+                    }
+                    $options = $choiceMap[$choiceName];
+                    $isSingle = count($options) === 1;
                 ?>
-                <input class="pdf-text" type="<?= $type ?>" name="fields[<?= $name ?>]"
-                    aria-label="<?= rotman_html($label) ?>" maxlength="<?= rotman_field_limit($type) ?>"
-                    value="<?= rotman_html($values[$name] ?? '') ?>" <?= $required ? 'required' : '' ?>
-                    style="left:<?= $x * 100 / ROTMAN_PAGE_WIDTH ?>%;top:<?= $y * 100 / ROTMAN_PAGE_HEIGHT ?>%;width:<?= $width * 100 / ROTMAN_PAGE_WIDTH ?>%">
-                <?php endforeach; ?>
-                <?php foreach ($page['choices'] as $name => $options): ?>
-                    <?php foreach ($options as $value => [$label, $x, $y]): ?>
-                    <input class="pdf-choice" type="<?= count($options) === 1 ? 'checkbox' : 'radio' ?>"
-                        name="fields[<?= $name ?>]" value="<?= $value ?>" aria-label="<?= rotman_html($label) ?>"
-                        <?= ($values[$name] ?? '') === $value ? 'checked' : '' ?>
-                        style="left:<?= $x * 100 / ROTMAN_PAGE_WIDTH ?>%;top:<?= $y * 100 / ROTMAN_PAGE_HEIGHT ?>%">
+                <div class="choices" role="group" aria-label="<?= rotman_html($choiceName) ?>">
+                    <?php foreach ($options as $optValue => $optLabel): ?>
+                    <label class="choice">
+                        <input
+                            type="<?= $isSingle ? 'checkbox' : 'radio' ?>"
+                            name="fields[<?= rotman_html($choiceName) ?>]"
+                            value="<?= rotman_html($optValue) ?>"
+                            <?= ($values[$choiceName] ?? '') === $optValue ? 'checked' : '' ?>
+                        >
+                        <span><?= rotman_html($optLabel) ?></span>
+                    </label>
                     <?php endforeach; ?>
+                </div>
                 <?php endforeach; ?>
             </div>
+            <?php endif; ?>
+
+            <?php if ($section['fields'] !== []): ?>
+            <div class="grid">
+                <?php foreach ($section['fields'] as $fieldName):
+                    if (!isset($fieldMap[$fieldName])) {
+                        continue;
+                    }
+                    [$label, $type] = $fieldMap[$fieldName];
+                    $isLong = in_array($fieldName, ['home_street', 'host_street', 'custodian_street', 'medical_details', 'learning_details', 'agency_street'], true);
+                ?>
+                <div class="field<?= $isLong ? ' full' : '' ?>">
+                    <label for="f_<?= rotman_html($fieldName) ?>"><?= rotman_html($label) ?><?= isset($required[$fieldName]) ? ' *' : '' ?></label>
+                    <?php if (in_array($fieldName, ['medical_details', 'learning_details'], true)): ?>
+                    <textarea id="f_<?= rotman_html($fieldName) ?>" name="fields[<?= rotman_html($fieldName) ?>]" rows="3" maxlength="<?= rotman_field_limit('text') ?>"><?= rotman_html($values[$fieldName] ?? '') ?></textarea>
+                    <?php else: ?>
+                    <input
+                        id="f_<?= rotman_html($fieldName) ?>"
+                        type="<?= rotman_html($type) ?>"
+                        name="fields[<?= rotman_html($fieldName) ?>]"
+                        value="<?= rotman_html($values[$fieldName] ?? '') ?>"
+                        maxlength="<?= rotman_field_limit($type) ?>"
+                        <?= isset($required[$fieldName]) ? 'required' : '' ?>
+                        autocomplete="off"
+                    >
+                    <?php endif; ?>
+                </div>
+                <?php endforeach; ?>
+            </div>
+            <?php endif; ?>
         </section>
         <?php endforeach; ?>
-        <button type="submit">Submit application</button>
+        <div class="actions">
+            <button type="submit">Submit application</button>
+        </div>
     </form>
 <?php endif; ?>
 </main>
