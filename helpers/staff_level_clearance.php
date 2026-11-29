@@ -45,6 +45,9 @@ function pcvc_staff_level_clearance_catalog(): array
             'malta-courses-applications.php?status=pending' => 'Pending',
             'malta-courses-applications.php?status=approved' => 'Approved',
         ]],
+        'rotman_applications' => ['group' => 'Study Abroad', 'label' => 'Canada – Rotman Student Application', 'items' => [
+            'rotman-applications.php' => 'View Rotman applications',
+        ]],
         'noble_education' => ['group' => 'Study Abroad', 'label' => 'Canada – Noble Education Group', 'items' => [
             'noble-education-applications.php' => 'View Applications',
             'noble-education-applications.php?status=pending' => 'Pending',
