@@ -178,10 +178,16 @@ $longFields = ['home_street', 'host_street', 'custodian_street', 'medical_detail
 
         <div class="layout-mobile" data-layout="mobile">
             <div class="mobile-brand">
-                <?php if (is_file(__DIR__ . '/assets/rotman/logo.jpg')): ?>
-                <img src="assets/rotman/logo.jpg" alt="Rotman Arts &amp; Science School" width="56" height="56">
+                <?php
+                $logoSrc = is_file(__DIR__ . '/assets/rotman/logo.png')
+                    ? 'assets/rotman/logo.png'
+                    : (is_file(__DIR__ . '/assets/rotman/logo.jpg') ? 'assets/rotman/logo.jpg' : '');
+                $logoVer = $logoSrc !== '' ? (string) (@filemtime(__DIR__ . '/' . $logoSrc) ?: time()) : '';
+                ?>
+                <?php if ($logoSrc !== ''): ?>
+                <img class="mobile-logo" src="<?= rotman_html($logoSrc) ?>?v=<?= rotman_html($logoVer) ?>" alt="Rotman Arts &amp; Science School crest" width="72" height="72">
                 <?php endif; ?>
-                <div>
+                <div class="mobile-brand-text">
                     <h2>Rotman Arts &amp; Science School</h2>
                     <p>130 Racco Parkway, Thornhill, Ontario, L4J 8X9</p>
                 </div>
