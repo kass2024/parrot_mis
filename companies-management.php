@@ -410,8 +410,30 @@ input[type=text],input[type=email],input[type=tel],input[type=url]{width:100%;pa
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .okmsg{padding:10px 12px;border-radius:10px;background:#ecfdf5;border:1px solid #86efac;color:#14532d;font-weight:700;margin-top:10px;display:none}
 .notice{padding:12px 14px;border-radius:12px;background:#fff7ed;border:1px solid #fdba74;color:#9a3412;font-weight:700;margin-bottom:12px}
+.hosted-toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+.hosted-search{flex:1 1 240px;min-width:200px}
+.hosted-search input{width:100%;padding:12px 14px;border:2px solid #dbe7df;border-radius:14px;font-size:.95rem;background:#fff}
+.hosted-chips{display:flex;flex-wrap:wrap;gap:6px}
+.hosted-chips button{border:0;border-radius:999px;padding:8px 12px;font-weight:750;font-size:.8rem;cursor:pointer;background:#f1f5f9;color:#334155}
+.hosted-chips button.active{background:#14532d;color:#fff}
+.hosted-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.hosted-card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:16px;box-shadow:0 10px 24px rgba(15,23,42,.04);display:flex;flex-direction:column;gap:12px;transition:transform .15s ease,box-shadow .15s ease}
+.hosted-card:hover{transform:translateY(-2px);box-shadow:0 14px 28px rgba(15,23,42,.08)}
+.hosted-card-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.hosted-avatar{width:44px;height:44px;border-radius:14px;background:linear-gradient(135deg,#14532d,#0284c7);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:.95rem;flex:0 0 auto}
+.hosted-card h3{margin:0;font-size:1rem;color:#14532d;line-height:1.25}
+.hosted-card .meta{margin:4px 0 0;color:var(--muted);font-size:.8rem;word-break:break-word}
+.hosted-status{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;font-size:.72rem;font-weight:800}
+.hosted-status.online{background:#dcfce7;color:#14532d}
+.hosted-status.offline{background:#fee2e2;color:#991b1b}
+.hosted-status.unknown{background:#f1f5f9;color:#475569}
+.hosted-status .dot{width:8px;height:8px;border-radius:50%;background:currentColor}
+.hosted-card-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto}
+.hosted-empty{padding:28px 16px;text-align:center;color:var(--muted);border:1px dashed #cbd5e1;border-radius:16px}
+.hosted-count{font-size:.82rem;color:var(--muted);font-weight:700}
 @media(max-width:900px){
   .kpi-grid,.grid2,.row2{grid-template-columns:1fr}
+  table{min-width:0}
 }
 </style>
 </head>
@@ -419,7 +441,7 @@ input[type=text],input[type=email],input[type=tel],input[type=url]{width:100%;pa
 <div class="wrap">
   <div class="hero">
     <h1>Companies Management</h1>
-    <p>Approve company partner accounts, monitor hosted company MIS sites on subdomains/cPanel, and manage active or inactive companies — separate from staff and individual agents.</p>
+    <p>Approve company partners, open hosted company dashboards from HQ, and manage active or inactive companies — separate from staff and individual agents.</p>
   </div>
 
   <?php if ($success !== ''): ?><div class="flash ok"><?= cm_h($success) ?></div><?php endif; ?>
@@ -440,94 +462,146 @@ input[type=text],input[type=email],input[type=tel],input[type=url]{width:100%;pa
     <div class="kpi"><div class="n"><?= count($hostedInstances) ?></div><div class="l">Hosted MIS sites</div></div>
   </div>
 
-  <?php if ($tab === 'hosted'): ?>
+  <?php if ($tab === 'hosted'):
+    $hostedOnline = 0;
+    $hostedOffline = 0;
+    $hostedUnknown = 0;
+    foreach ($hostedInstances as $hStat) {
+      if (empty($hStat['last_checked_at'])) {
+        $hostedUnknown++;
+      } elseif ((int) ($hStat['last_http_ok'] ?? 0) === 1) {
+        $hostedOnline++;
+      } else {
+        $hostedOffline++;
+      }
+    }
+  ?>
   <div class="card">
-    <h2>Hosted company MIS (subdomains / cPanel)</h2>
-    <p class="muted" style="margin:0 0 12px">Monitor and open company MIS deployments controlled from this HQ. Deploy passwords are stored locally outside git.</p>
-    <?php if ($hostedInstances === []): ?>
-      <p class="muted">No hosted company MIS sites registered yet.</p>
-    <?php else: ?>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Company</th>
-            <th>Public MIS</th>
-            <th>cPanel / SSH</th>
-            <th>Last check</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-        <?php foreach ($hostedInstances as $inst):
-          $instId = (int) ($inst['id'] ?? 0);
-          $slug = (string) ($inst['slug'] ?? '');
-          $hasPass = pcvc_company_mis_get_password($slug) !== '';
-          $httpOk = (int) ($inst['last_http_ok'] ?? 0) === 1;
-          $linkedId = (int) ($inst['linked_admin_id'] ?? 0);
-          $public = trim((string) ($inst['public_url'] ?? ''));
-        ?>
-          <tr>
-            <td>
-              <strong><?= cm_h((string) ($inst['company_name'] ?? '')) ?></strong><br>
-              <span class="muted"><?= cm_h($slug) ?></span>
-              <?php if ($linkedId > 0): ?>
-              <div style="margin-top:6px"><a href="companies-management.php?view=<?= $linkedId ?>&amp;tab=accounts">Open company account #<?= $linkedId ?></a></div>
-              <?php endif; ?>
-            </td>
-            <td>
-              <?php if ($public !== ''): ?>
-              <a href="<?= cm_h($public) ?>" target="_blank" rel="noopener"><?= cm_h($public) ?></a>
-              <?php else: ?>—<?php endif; ?>
-            </td>
-            <td>
-              <?= cm_h((string) ($inst['ssh_user'] ?? '')) ?>@<?= cm_h((string) ($inst['ssh_host'] ?? '')) ?>:<?= (int) ($inst['ssh_port'] ?? 22) ?><br>
-              <span class="muted"><?= cm_h((string) ($inst['remote_path'] ?? '')) ?></span><br>
-              <span class="badge <?= $hasPass ? 'active' : 'pending' ?>"><?= $hasPass ? 'Deploy password saved' : 'Password needed' ?></span>
-            </td>
-            <td>
-              <?php if (!empty($inst['last_checked_at'])): ?>
-                <span class="badge <?= $httpOk ? 'active' : 'inactive' ?>"><?= $httpOk ? 'Online' : 'Down/unknown' ?></span>
-                HTTP <?= (int) ($inst['last_http_status'] ?? 0) ?><br>
-                <span class="muted"><?= cm_h((string) $inst['last_checked_at']) ?></span>
-                <?php if (!empty($inst['last_git_head'])): ?><br>HEAD <?= cm_h((string) $inst['last_git_head']) ?><?php endif; ?>
-                <?php if (!empty($inst['last_error'])): ?><br><span class="muted"><?= cm_h((string) $inst['last_error']) ?></span><?php endif; ?>
-              <?php else: ?>
-                <span class="muted">Not checked yet</span>
-              <?php endif; ?>
-            </td>
-            <td>
-              <div class="row-actions">
-                <?php if ($isSuperAdmin): ?>
-                <a class="btn btn-sky btn-sm" href="hq-monitor-enter.php?slug=<?= rawurlencode($slug) ?>" target="_top">Open dashboard</a>
-                <?php endif; ?>
-                <?php if ($public !== ''): ?>
-                <a class="btn btn-ghost btn-sm" href="<?= cm_h($public) ?>" target="_blank" rel="noopener">Open site</a>
-                <?php endif; ?>
-                <?php if ($isSuperAdmin): ?>
-                <form method="post">
-                  <input type="hidden" name="csrf_token" value="<?= cm_h($csrf) ?>">
-                  <input type="hidden" name="probe_company_mis" value="1">
-                  <input type="hidden" name="instance_id" value="<?= $instId ?>">
-                  <button type="submit" class="btn btn-green btn-sm">Check status</button>
-                </form>
-                <form method="post" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
-                  <input type="hidden" name="csrf_token" value="<?= cm_h($csrf) ?>">
-                  <input type="hidden" name="save_company_mis_password" value="1">
-                  <input type="hidden" name="instance_id" value="<?= $instId ?>">
-                  <input type="password" name="ssh_password" placeholder="cPanel/SSH password" style="min-width:160px;padding:7px 10px;border:2px solid #dbe7df;border-radius:9px">
-                  <button type="submit" class="btn btn-ghost btn-sm">Save password</button>
-                </form>
-                <?php endif; ?>
-              </div>
-            </td>
-          </tr>
-        <?php endforeach; ?>
-        </tbody>
-      </table>
+    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:8px">
+      <div>
+        <h2 style="margin:0">Hosted company MIS</h2>
+        <p class="muted" style="margin:6px 0 0">Open any company dashboard from HQ with one click — no separate login.</p>
+      </div>
+      <div class="hosted-count" id="hostedVisibleCount"><?= count($hostedInstances) ?> sites</div>
     </div>
+
+    <div class="hosted-toolbar">
+      <div class="hosted-search">
+        <input type="search" id="hostedSearch" placeholder="Search company name or site…" autocomplete="off" aria-label="Search hosted companies">
+      </div>
+      <div class="hosted-chips" role="group" aria-label="Filter by status">
+        <button type="button" class="active" data-filter="all">All</button>
+        <button type="button" data-filter="online">Online (<?= (int) $hostedOnline ?>)</button>
+        <button type="button" data-filter="offline">Offline (<?= (int) $hostedOffline ?>)</button>
+        <button type="button" data-filter="unknown">Unchecked (<?= (int) $hostedUnknown ?>)</button>
+      </div>
+    </div>
+
+    <?php if ($hostedInstances === []): ?>
+      <div class="hosted-empty">No hosted company MIS sites yet.</div>
+    <?php else: ?>
+    <div class="hosted-grid" id="hostedGrid">
+      <?php foreach ($hostedInstances as $inst):
+        $instId = (int) ($inst['id'] ?? 0);
+        $slug = (string) ($inst['slug'] ?? '');
+        $name = trim((string) ($inst['company_name'] ?? ''));
+        $public = trim((string) ($inst['public_url'] ?? ''));
+        $linkedId = (int) ($inst['linked_admin_id'] ?? 0);
+        $checked = !empty($inst['last_checked_at']);
+        $httpOk = (int) ($inst['last_http_ok'] ?? 0) === 1;
+        $statusKey = !$checked ? 'unknown' : ($httpOk ? 'online' : 'offline');
+        $statusLabel = $statusKey === 'online' ? 'Online' : ($statusKey === 'offline' ? 'Offline' : 'Unchecked');
+        $hostLabel = '';
+        if ($public !== '' && preg_match('#https?://([^/]+)#i', $public, $hm)) {
+          $hostLabel = strtolower($hm[1]);
+        }
+        $initials = '';
+        foreach (preg_split('/\s+/', $name) ?: [] as $part) {
+          $ch = function_exists('mb_substr') ? mb_substr($part, 0, 1) : substr($part, 0, 1);
+          if ($ch !== '') {
+            $initials .= function_exists('mb_strtoupper') ? mb_strtoupper($ch) : strtoupper($ch);
+          }
+          if (strlen($initials) >= 2) {
+            break;
+          }
+        }
+        if ($initials === '') {
+          $initials = 'CO';
+        }
+        $searchBlob = strtolower($name . ' ' . $slug . ' ' . $hostLabel);
+      ?>
+      <article class="hosted-card" data-name="<?= cm_h($searchBlob) ?>" data-status="<?= cm_h($statusKey) ?>">
+        <div class="hosted-card-top">
+          <div style="display:flex;gap:12px;align-items:flex-start;min-width:0">
+            <div class="hosted-avatar" aria-hidden="true"><?= cm_h($initials) ?></div>
+            <div style="min-width:0">
+              <h3><?= cm_h($name !== '' ? $name : 'Company MIS') ?></h3>
+              <p class="meta"><?= cm_h($hostLabel !== '' ? $hostLabel : 'Hosted MIS') ?></p>
+              <?php if ($checked): ?>
+              <p class="meta">Checked <?= cm_h((string) $inst['last_checked_at']) ?></p>
+              <?php endif; ?>
+            </div>
+          </div>
+          <span class="hosted-status <?= cm_h($statusKey) ?>"><span class="dot"></span><?= cm_h($statusLabel) ?></span>
+        </div>
+        <div class="hosted-card-actions">
+          <?php if ($isSuperAdmin): ?>
+          <a class="btn btn-sky btn-sm" href="hq-monitor-enter.php?slug=<?= rawurlencode($slug) ?>" target="_top">Open dashboard</a>
+          <?php endif; ?>
+          <?php if ($linkedId > 0): ?>
+          <a class="btn btn-ghost btn-sm" href="companies-management.php?view=<?= $linkedId ?>&amp;tab=accounts">Account</a>
+          <?php endif; ?>
+          <?php if ($isSuperAdmin): ?>
+          <form method="post">
+            <input type="hidden" name="csrf_token" value="<?= cm_h($csrf) ?>">
+            <input type="hidden" name="probe_company_mis" value="1">
+            <input type="hidden" name="instance_id" value="<?= $instId ?>">
+            <button type="submit" class="btn btn-green btn-sm">Refresh status</button>
+          </form>
+          <?php endif; ?>
+        </div>
+      </article>
+      <?php endforeach; ?>
+    </div>
+    <div class="hosted-empty" id="hostedEmpty" style="display:none;margin-top:12px">No companies match your search.</div>
     <?php endif; ?>
   </div>
+  <script>
+  (function () {
+    var search = document.getElementById('hostedSearch');
+    var grid = document.getElementById('hostedGrid');
+    var empty = document.getElementById('hostedEmpty');
+    var countEl = document.getElementById('hostedVisibleCount');
+    var chips = document.querySelectorAll('.hosted-chips button');
+    if (!grid) return;
+    var filter = 'all';
+    function apply() {
+      var q = (search && search.value ? search.value : '').trim().toLowerCase();
+      var cards = grid.querySelectorAll('.hosted-card');
+      var visible = 0;
+      cards.forEach(function (card) {
+        var name = card.getAttribute('data-name') || '';
+        var status = card.getAttribute('data-status') || 'unknown';
+        var okStatus = filter === 'all' || status === filter;
+        var okSearch = !q || name.indexOf(q) !== -1;
+        var show = okStatus && okSearch;
+        card.style.display = show ? '' : 'none';
+        if (show) visible++;
+      });
+      if (empty) empty.style.display = visible ? 'none' : 'block';
+      if (countEl) countEl.textContent = visible + ' site' + (visible === 1 ? '' : 's');
+    }
+    if (search) search.addEventListener('input', apply);
+    chips.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        chips.forEach(function (b) { b.classList.remove('active'); });
+        btn.classList.add('active');
+        filter = btn.getAttribute('data-filter') || 'all';
+        apply();
+      });
+    });
+  })();
+  </script>
   <?php else: ?>
 
   <div class="card">
