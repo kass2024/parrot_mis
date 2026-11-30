@@ -1786,11 +1786,15 @@ async function submitForm(options = {}) {
         syncApplicationIdToForm(data.application_id);
       }
 
+      const sharedOk = !!data.shared;
       await showApplicationSuccessPrompt(
         options.successMessage ||
-          "Application submitted successfully. A submission email and student portal access have been sent to the student email address. Any later updates can be handled from retrieval or the student portal.",
+          data.message ||
+          (sharedOk
+            ? "This student already had an application and is now available for this company too."
+            : "Application submitted successfully. A submission email and student portal access have been sent to the student email address. Any later updates can be handled from retrieval or the student portal."),
         {
-          title: options.successTitle || "Application Submitted"
+          title: options.successTitle || (sharedOk ? "Linked to this company" : "Application Submitted")
         }
       );
 

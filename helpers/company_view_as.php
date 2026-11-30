@@ -240,9 +240,86 @@ function pcvc_company_write_owner_id(mysqli $conn): int
     return max(0, (int) ($ctx['id'] ?? 0));
 }
 
+/** One application can appear on multiple company dashboards via share links. */
+function pcvc_company_app_shares_ensure_schema(mysqli $conn): void
+{
+    static $ready = false;
+    if ($ready) {
+        return;
+    }
+    $conn->query(
+        "CREATE TABLE IF NOT EXISTS application_company_shares (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+            application_id INT UNSIGNED NOT NULL,
+            company_admin_id INT UNSIGNED NOT NULL,
+            shared_by_admin_id INT UNSIGNED NULL DEFAULT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            UNIQUE KEY uq_app_company_share (application_id, company_admin_id),
+            KEY idx_app_company_share_company (company_admin_id),
+            KEY idx_app_company_share_app (application_id)
+         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+    $ready = true;
+}
+
+function pcvc_company_share_application(
+    mysqli $conn,
+    int $applicationId,
+    int $companyAdminId,
+    int $sharedByAdminId = 0
+): bool {
+    $applicationId = max(0, $applicationId);
+    $companyAdminId = max(0, $companyAdminId);
+    if ($applicationId < 1 || $companyAdminId < 1) {
+        return false;
+    }
+    pcvc_company_app_shares_ensure_schema($conn);
+    $sharedBy = max(0, $sharedByAdminId);
+    $st = $conn->prepare(
+        'INSERT INTO application_company_shares (application_id, company_admin_id, shared_by_admin_id)
+         VALUES (?, ?, ?)
+         ON DUPLICATE KEY UPDATE shared_by_admin_id = IF(VALUES(shared_by_admin_id) > 0, VALUES(shared_by_admin_id), shared_by_admin_id)'
+    );
+    if (!$st) {
+        return false;
+    }
+    $st->bind_param('iii', $applicationId, $companyAdminId, $sharedBy);
+    $ok = $st->execute();
+    $st->close();
+
+    return (bool) $ok;
+}
+
+function pcvc_find_application_id_by_email(mysqli $conn, string $emailNorm, int $excludeApplicationId = 0): int
+{
+    $emailNorm = strtolower(trim($emailNorm));
+    if ($emailNorm === '' || !filter_var($emailNorm, FILTER_VALIDATE_EMAIL)) {
+        return 0;
+    }
+    $st = $conn->prepare(
+        'SELECT id FROM student_applications
+         WHERE LOWER(TRIM(email)) = ?
+           AND TRIM(COALESCE(email, \'\')) <> \'\'
+           AND id <> ?
+         ORDER BY id ASC
+         LIMIT 1'
+    );
+    if (!$st) {
+        return 0;
+    }
+    $st->bind_param('si', $emailNorm, $excludeApplicationId);
+    $st->execute();
+    $row = $st->get_result()->fetch_assoc() ?: null;
+    $st->close();
+
+    return (int) ($row['id'] ?? 0);
+}
+
 /**
  * SQL predicate limiting student_applications to a company and its linked people.
  * Safe to embed (ids are ints; emails are escaped).
+ * Includes applications explicitly shared with this company.
  */
 function pcvc_company_applications_where_sql(mysqli $conn, int $companyAdminId, string $alias = 'sa'): string
 {
@@ -250,6 +327,7 @@ function pcvc_company_applications_where_sql(mysqli $conn, int $companyAdminId, 
     if ($companyAdminId < 1) {
         return '0 = 1';
     }
+    pcvc_company_app_shares_ensure_schema($conn);
     $alias = preg_replace('/[^a-zA-Z0-9_]/', '', $alias) ?: 'sa';
     $ids = pcvc_company_member_admin_ids($conn, $companyAdminId);
     if ($ids === []) {
@@ -275,6 +353,11 @@ function pcvc_company_applications_where_sql(mysqli $conn, int $companyAdminId, 
         }
         $emailRes->free();
     }
+    $parts[] = "EXISTS (
+        SELECT 1 FROM application_company_shares acs
+        WHERE acs.application_id = {$alias}.id
+          AND acs.company_admin_id = {$companyAdminId}
+    )";
 
     return '(' . implode(' OR ', $parts) . ')';
 }

@@ -368,6 +368,28 @@ if ($action === 'check_email') {
     }
 
     $exists = pcvc_applicant_email_taken($conn, $email, $excludeApplicationId);
+    $companyOwnerId = 0;
+    if (!function_exists('pcvc_company_write_owner_id') && is_file(__DIR__ . '/helpers/company_view_as.php')) {
+        require_once __DIR__ . '/helpers/company_view_as.php';
+    }
+    if (function_exists('pcvc_company_write_owner_id')) {
+        $companyOwnerId = pcvc_company_write_owner_id($conn);
+    }
+
+    // Company dashboard: same student email can be linked to this company (no hard block).
+    if ($exists && $companyOwnerId > 0) {
+        $existingId = function_exists('pcvc_find_application_id_by_email')
+            ? pcvc_find_application_id_by_email($conn, $email, $excludeApplicationId)
+            : 0;
+        echo json_encode([
+            'status' => 'success',
+            'exists' => false,
+            'will_share' => true,
+            'existing_application_id' => $existingId,
+            'message' => 'This student already exists and will appear for this company too.'
+        ]);
+        exit;
+    }
 
     echo json_encode([
         'status' => 'success',
@@ -1001,6 +1023,47 @@ if (
     && filter_var($applicantEmailNorm, FILTER_VALIDATE_EMAIL)
     && pcvc_applicant_email_taken($conn, $applicantEmailNorm, $appId)
 ) {
+    if (!function_exists('pcvc_company_write_owner_id') && is_file(__DIR__ . '/helpers/company_view_as.php')) {
+        require_once __DIR__ . '/helpers/company_view_as.php';
+    }
+    $companyOwnerId = function_exists('pcvc_company_write_owner_id')
+        ? pcvc_company_write_owner_id($conn)
+        : 0;
+    $existingAppId = function_exists('pcvc_find_application_id_by_email')
+        ? pcvc_find_application_id_by_email($conn, $applicantEmailNorm, (int) $appId)
+        : 0;
+
+    // Company (or company view): link the existing student onto this company block instead of blocking.
+    if ($companyOwnerId > 0 && $existingAppId > 0 && function_exists('pcvc_company_share_application')) {
+        $sharedBy = (int) ($_SESSION['id'] ?? $_SESSION['admin_id'] ?? 0);
+        pcvc_company_share_application($conn, $existingAppId, $companyOwnerId, $sharedBy);
+
+        // Drop the empty/new draft created in this session so we keep one canonical application.
+        if ((int) $appId > 0 && (int) $appId !== $existingAppId) {
+            $del = $conn->prepare(
+                'DELETE FROM student_applications
+                 WHERE id = ?
+                   AND IFNULL(submitted, 0) = 0
+                   AND (email IS NULL OR TRIM(email) = \'\' OR LOWER(TRIM(email)) = ?)
+                 LIMIT 1'
+            );
+            if ($del) {
+                $del->bind_param('is', $appId, $applicantEmailNorm);
+                $del->execute();
+                $del->close();
+            }
+        }
+
+        $conn->commit();
+        echo json_encode([
+            'status' => 'success',
+            'shared' => true,
+            'application_id' => $existingAppId,
+            'message' => 'This student already had an application and is now available for this company too.',
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
     $conn->rollback();
     json_error(
         'This email is already used for another application. Please use a different email or contact us if you need to continue an existing application.',
