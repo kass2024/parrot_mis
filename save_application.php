@@ -842,24 +842,35 @@ if ($isFinal === 1) {
         json_error('Please correct the highlighted fields and try again.', $fieldErrors, 400);
     }
 
+    // Assign-to is optional. Never block final submit for Assign to.
+    // Company partner accounts are valid owners; anything else invalid is cleared.
     if ($isFinal === 1 && $assignedToAdminId !== null) {
-        $stStaff = $conn->prepare(
-            'SELECT id FROM admins WHERE id = ? AND ' . pcvc_sql_assignable_application_owner_condition() . ' LIMIT 1'
-        );
-        if (!$stStaff) {
-            json_error('Database error while validating staff assignment.', [], 500);
+        $assignOk = false;
+        $companyOwnerId = 0;
+        if (!function_exists('pcvc_company_write_owner_id') && is_file(__DIR__ . '/helpers/company_view_as.php')) {
+            require_once __DIR__ . '/helpers/company_view_as.php';
         }
-        $stStaff->bind_param('i', $assignedToAdminId);
-        $stStaff->execute();
-        $stStaff->bind_result($staffRowId);
-        $okStaff = $stStaff->fetch();
-        $stStaff->close();
-        if (!$okStaff || (int)$staffRowId !== $assignedToAdminId) {
-            json_error(
-                'Please choose a valid staff member in Assign to, or clear the field.',
-                ['assigned_to_admin_id' => 'Selected user is not an active staff or superadmin account.'],
-                400
+        if (function_exists('pcvc_company_write_owner_id')) {
+            $companyOwnerId = pcvc_company_write_owner_id($conn);
+        }
+        if ($companyOwnerId > 0 && $assignedToAdminId === $companyOwnerId) {
+            $assignOk = true;
+        } else {
+            $stStaff = $conn->prepare(
+                'SELECT id FROM admins WHERE id = ? AND ' . pcvc_sql_assignable_application_owner_condition() . ' LIMIT 1'
             );
+            if ($stStaff) {
+                $stStaff->bind_param('i', $assignedToAdminId);
+                $stStaff->execute();
+                $stStaff->bind_result($staffRowId);
+                $okStaff = $stStaff->fetch();
+                $stStaff->close();
+                $assignOk = $okStaff && (int) $staffRowId === $assignedToAdminId;
+            }
+        }
+        if (!$assignOk) {
+            $assignedToAdminId = null;
+            $assignedPosted = false;
         }
     }
 
