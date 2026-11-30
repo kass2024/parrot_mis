@@ -317,6 +317,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isSuperAdmin) {
 $kpis = pcvc_company_account_kpis($conn);
 $companies = pcvc_list_company_accounts($conn, $filter);
 $hostedInstances = pcvc_company_mis_list($conn);
+$hostedByCompanyId = [];
+foreach ($hostedInstances as $instRow) {
+    $linkId = (int) ($instRow['linked_admin_id'] ?? 0);
+    if ($linkId > 0) {
+        $hostedByCompanyId[$linkId] = $instRow;
+    }
+}
 $signupLink = pcvc_company_registration_url();
 $viewRow = null;
 if ($viewId > 0) {
@@ -491,8 +498,11 @@ input[type=text],input[type=email],input[type=tel],input[type=url]{width:100%;pa
             </td>
             <td>
               <div class="row-actions">
+                <?php if ($isSuperAdmin): ?>
+                <a class="btn btn-sky btn-sm" href="hq-monitor-enter.php?slug=<?= rawurlencode($slug) ?>" target="_top">Open dashboard</a>
+                <?php endif; ?>
                 <?php if ($public !== ''): ?>
-                <a class="btn btn-sky btn-sm" href="<?= cm_h($public) ?>" target="_blank" rel="noopener">Open MIS</a>
+                <a class="btn btn-ghost btn-sm" href="<?= cm_h($public) ?>" target="_blank" rel="noopener">Open site</a>
                 <?php endif; ?>
                 <?php if ($isSuperAdmin): ?>
                 <form method="post">
@@ -650,8 +660,17 @@ input[type=text],input[type=email],input[type=tel],input[type=url]{width:100%;pa
     </div>
     <?php if ($status !== 'pending'): ?>
     <div class="actions" style="margin-top:14px">
+      <?php
+        $viewHosted = $hostedByCompanyId[(int) $viewRow['id']] ?? null;
+        $viewHostedSlug = is_array($viewHosted) ? (string) ($viewHosted['slug'] ?? '') : '';
+      ?>
+      <?php if ($viewHostedSlug !== ''): ?>
+      <a class="btn btn-sky" href="hq-monitor-enter.php?slug=<?= rawurlencode($viewHostedSlug) ?>" target="_top">Open hosted MIS dashboard</a>
+      <span class="muted">No login required — opens <?= cm_h((string) ($viewHosted['public_url'] ?? '')) ?> as HQ monitor.</span>
+      <?php else: ?>
       <button type="button" class="btn btn-sky btn-enter-company" data-id="<?= (int)$viewRow['id'] ?>" data-name="<?= cm_h(trim((string)($viewRow['company_name'] ?? '')) ?: ('Company #' . (int)$viewRow['id'])) ?>">Open company dashboard</button>
-      <?php if ($isSuperAdmin && $status === 'active' && trim((string)($viewRow['email'] ?? '')) !== ''): ?>
+      <?php endif; ?>
+      <?php if ($isSuperAdmin && $status === 'active' && trim((string)($viewRow['email'] ?? '')) !== '' && $viewHostedSlug === ''): ?>
       <form method="post" onsubmit="return confirm('Reset password and email new login details to <?= cm_h((string)$viewRow['email']) ?>?');">
         <input type="hidden" name="csrf_token" value="<?= cm_h($csrf) ?>">
         <input type="hidden" name="resend_company_credentials" value="1">
@@ -736,9 +755,17 @@ input[type=text],input[type=email],input[type=tel],input[type=url]{width:100%;pa
                   <?php endif; ?>
                   <a class="btn btn-ghost btn-sm" href="?view=<?= (int)$row['id'] ?>&filter=<?= rawurlencode($filter) ?>">Review</a>
                 <?php else: ?>
+                  <?php
+                    $rowHosted = $hostedByCompanyId[(int) $row['id']] ?? null;
+                    $rowHostedSlug = is_array($rowHosted) ? (string) ($rowHosted['slug'] ?? '') : '';
+                  ?>
+                  <?php if ($rowHostedSlug !== ''): ?>
+                  <a class="btn btn-sky btn-sm" href="hq-monitor-enter.php?slug=<?= rawurlencode($rowHostedSlug) ?>" target="_top">Dashboard</a>
+                  <?php else: ?>
                   <button type="button" class="btn btn-sky btn-sm btn-enter-company" data-id="<?= (int)$row['id'] ?>" data-name="<?= cm_h($company !== '' ? $company : ('Company #' . (int)$row['id'])) ?>">Dashboard</button>
+                  <?php endif; ?>
                   <a class="btn btn-ghost btn-sm" href="?view=<?= (int)$row['id'] ?>&filter=<?= rawurlencode($filter) ?>">Open</a>
-                  <?php if ($isSuperAdmin && $status === 'active' && $email !== ''): ?>
+                  <?php if ($isSuperAdmin && $status === 'active' && $email !== '' && $rowHostedSlug === ''): ?>
                   <form method="post" onsubmit="return confirm('Reset password and email new login details to <?= cm_h($email) ?>?');">
                     <input type="hidden" name="csrf_token" value="<?= cm_h($csrf) ?>">
                     <input type="hidden" name="resend_company_credentials" value="1">
@@ -822,7 +849,14 @@ input[type=text],input[type=email],input[type=tel],input[type=url]{width:100%;pa
       enterCompanyDashboard(this.getAttribute('data-id'), this.getAttribute('data-name') || '');
     });
   });
-  <?php if (!empty($_GET['enter_dashboard']) && $viewRow): ?>
+  <?php
+    $autoHosted = ($viewRow && !empty($hostedByCompanyId[(int) $viewRow['id']]))
+      ? (string) ($hostedByCompanyId[(int) $viewRow['id']]['slug'] ?? '')
+      : '';
+  ?>
+  <?php if (!empty($_GET['enter_dashboard']) && $viewRow && $autoHosted !== ''): ?>
+  window.top.location.href = <?= json_encode('hq-monitor-enter.php?slug=' . rawurlencode($autoHosted)) ?>;
+  <?php elseif (!empty($_GET['enter_dashboard']) && $viewRow): ?>
   enterCompanyDashboard(<?= (int)$viewRow['id'] ?>, <?= json_encode(trim((string)($viewRow['company_name'] ?? '')) ?: ('Company #' . (int)$viewRow['id'])) ?>);
   <?php endif; ?>
 })();

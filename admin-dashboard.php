@@ -3583,6 +3583,12 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
         </div>
         
         <div class="topbar-actions">
+          <?php if (!empty($_SESSION['pcvc_hq_monitor'])): ?>
+          <div class="me-2 px-3 py-2 rounded-3" style="background:#ecfdf5;border:1px solid #86efac;color:#14532d;font-weight:700;font-size:.85rem">
+            HQ monitor<?= trim((string) ($_SESSION['pcvc_hq_monitor_name'] ?? '')) !== '' ? (': ' . htmlspecialchars((string) $_SESSION['pcvc_hq_monitor_name'], ENT_QUOTES, 'UTF-8')) : '' ?>
+            — add applications here without a separate login
+          </div>
+          <?php endif; ?>
           <?php if ($actingCompanyId > 0): ?>
           <button type="button" class="btn btn-create-reminder" id="btnExitCompanyView" style="background:#0f172a">
             <i class="bi bi-arrow-left-circle me-1"></i> Superadmin dashboard
