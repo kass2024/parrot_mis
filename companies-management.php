@@ -88,37 +88,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isSuperAdmin) {
         $probe = pcvc_company_mis_probe($instance);
         pcvc_company_mis_store_probe($conn, $instanceId, $probe);
         if (!empty($probe['http_ok'])) {
-            $msg = 'Site online (HTTP ' . (int) $probe['http_status'] . ').';
-            if ($probe['git_head'] !== '') {
-                $msg .= ' Remote HEAD ' . $probe['git_head'] . '.';
-            } elseif ($probe['error'] !== '') {
-                $msg .= ' SSH note: ' . $probe['error'];
-            }
-            $_SESSION['success'] = $msg;
+            $_SESSION['success'] = 'Site online (HTTP ' . (int) $probe['http_status'] . ').';
         } else {
             $_SESSION['error'] = 'Site check failed'
-                . ((int) $probe['http_status'] > 0 ? (' (HTTP ' . (int) $probe['http_status'] . ')') : '')
-                . ($probe['error'] !== '' ? (': ' . $probe['error']) : '.');
+                . ((int) $probe['http_status'] > 0 ? (' (HTTP ' . (int) $probe['http_status'] . ')') : '.');
         }
-        cm_redirect('filter=' . rawurlencode($filter) . '&tab=hosted');
-    }
-
-    if (isset($_POST['save_company_mis_password'])) {
-        $instanceId = (int) ($_POST['instance_id'] ?? 0);
-        $password = (string) ($_POST['ssh_password'] ?? '');
-        $instance = $instanceId > 0 ? pcvc_company_mis_by_id($conn, $instanceId) : null;
-        if ($instance === null) {
-            $_SESSION['error'] = 'Hosted company MIS was not found.';
-            cm_redirect('filter=' . rawurlencode($filter) . '&tab=hosted');
-        }
-        if (trim($password) === '') {
-            $_SESSION['error'] = 'Enter the cPanel/SSH password to store it securely.';
-            cm_redirect('filter=' . rawurlencode($filter) . '&tab=hosted');
-        }
-        pcvc_company_mis_set_password((string) $instance['slug'], $password);
-        $_SESSION['success'] = 'Deploy password saved for '
-            . (string) ($instance['company_name'] ?? 'company MIS')
-            . ' (stored outside git).';
         cm_redirect('filter=' . rawurlencode($filter) . '&tab=hosted');
     }
 
