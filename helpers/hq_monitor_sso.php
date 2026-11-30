@@ -212,3 +212,19 @@ function pcvc_is_hq_monitor_session(): bool
 {
     return !empty($_SESSION['pcvc_hq_monitor']);
 }
+
+/** Main Parrot HQ MIS URL (used for “Back to main HQ” from hosted company MIS). */
+function pcvc_hq_main_base_url(): string
+{
+    $env = trim((string) (getenv('PCVC_HQ_BASE_URL') ?: ($_ENV['PCVC_HQ_BASE_URL'] ?? '')));
+    if ($env !== '') {
+        return rtrim($env, '/');
+    }
+    return 'https://mis.visaconsultantcanada.com';
+}
+
+function pcvc_hq_main_return_url(string $path = 'admin-dashboard.php'): string
+{
+    $path = ltrim($path, '/');
+    return pcvc_hq_main_base_url() . '/' . $path;
+}
