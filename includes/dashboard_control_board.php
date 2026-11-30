@@ -2,6 +2,23 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../helpers/dashboard_control.php';
+if (is_file(__DIR__ . '/../helpers/company_mis_instances.php')) {
+    require_once __DIR__ . '/../helpers/company_mis_instances.php';
+}
+
+$hostedSlugByCompanyId = [];
+if (isset($conn) && $conn instanceof mysqli && function_exists('pcvc_company_mis_list')) {
+    if (function_exists('pcvc_company_mis_ensure_schema')) {
+        pcvc_company_mis_ensure_schema($conn);
+    }
+    foreach (pcvc_company_mis_list($conn) as $inst) {
+        $linked = (int) ($inst['linked_admin_id'] ?? 0);
+        $slug = trim((string) ($inst['slug'] ?? ''));
+        if ($linked > 0 && $slug !== '') {
+            $hostedSlugByCompanyId[$linked] = $slug;
+        }
+    }
+}
 
 $rosterMemberIds = null;
 if (isset($dashboardRosterMemberIds) && is_array($dashboardRosterMemberIds)) {
@@ -123,6 +140,21 @@ $renderRows = static function (array $accounts, string $group) use ($renderStude
   @media (max-width: 900px) { .pipeline-grid { grid-template-columns: 1fr; } }
   .pipeline-box { background: #f8fafc; border: 1px solid var(--border); border-radius: 12px; padding: 12px; min-height: 260px; }
   .pipeline-box h4 { margin: 0 0 8px; font-size: 0.82rem; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .company-dash-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+  .company-dash-card { border: 1px solid var(--border); border-radius: 14px; background: #fafbfc; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; min-height: 132px; }
+  .company-dash-card[hidden] { display: none !important; }
+  .company-dash-card h4 { margin: 0; font-size: 0.95rem; color: var(--navy); line-height: 1.25; }
+  .company-dash-card .co-meta { color: var(--muted); font-size: 0.78rem; word-break: break-word; }
+  .company-dash-card .co-top { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+  .company-dash-badge { display: inline-flex; align-items: center; border-radius: 999px; padding: 2px 8px; font-size: 0.68rem; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; }
+  .company-dash-badge.active { background: #dcfce7; color: #14532d; }
+  .company-dash-badge.pending { background: #fff7ed; color: #9a3412; }
+  .company-dash-badge.inactive { background: #f1f5f9; color: #475569; }
+  .company-dash-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
+  .company-dash-actions a, .company-dash-actions button { border: 0; border-radius: 10px; padding: 7px 10px; font-size: 0.78rem; font-weight: 750; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+  .company-dash-actions .co-dash { background: #0ea5e9; color: #fff; }
+  .company-dash-actions .co-open { background: #eef2ff; color: #1e3a8a; }
+  .company-dash-empty { margin: 8px; color: var(--muted); }
   @media (max-width: 720px) {
     .fold-students li { grid-template-columns: 1fr; }
     .fold-status { justify-self: start; }
@@ -134,7 +166,7 @@ $renderRows = static function (array $accounts, string $group) use ($renderStude
     <h2 id="rosterBoardTitle"><?= $rosterIsCompanyScope ? 'Your company team' : 'Who is in charge' ?></h2>
     <p><?= $rosterIsCompanyScope
       ? 'Only this company’s staff, agents, and their students. Open a group, then a name, to see the students.'
-      : 'Staff and agents appear when they have students in their charge. Companies are only accounts created as a company. Open a group, then a name, to see the students.' ?></p>
+      : 'Staff and agents appear when they have students in their charge. All company partner accounts are listed below so you can open each company dashboard.' ?></p>
   </div>
   <div class="roster-kpis">
     <button type="button" class="roster-kpi" data-open="fold-staff"><span>Staff in charge</span><strong><?= (int) $roster['staff_count'] ?></strong><em><?= (int) $roster['staff_students'] ?> students</em></button>
@@ -230,12 +262,54 @@ $renderRows = static function (array $accounts, string $group) use ($renderStude
   </details>
 
   <?php if (!$rosterIsCompanyScope): ?>
-  <details class="fold-section" id="fold-companies">
+  <details class="fold-section" id="fold-companies" open>
     <summary>
-      <span><span class="fold-section-title">Companies</span><span class="fold-section-note">Accounts created as a company</span></span>
+      <span><span class="fold-section-title">Companies</span><span class="fold-section-note">Every company partner account — open a dashboard from here</span></span>
       <span class="fold-section-count"><?= (int) $roster['company_count'] ?></span>
     </summary>
-    <div class="fold-panel"><?= $renderRows($roster['companies'], 'companies') ?></div>
+    <div class="fold-panel">
+      <?php if ($roster['companies'] === []): ?>
+        <p class="company-dash-empty">No company accounts yet.</p>
+      <?php else: ?>
+      <div class="company-dash-grid" id="companyDashGrid">
+        <?php foreach ($roster['companies'] as $co):
+          $coId = (int) ($co['id'] ?? 0);
+          $coTitle = trim((string) (($co['company_name'] ?? '') !== '' ? $co['company_name'] : ($co['name'] ?? 'Company')));
+          $coEmail = trim((string) ($co['email'] ?? ''));
+          $coStatus = strtolower(trim((string) ($co['status'] ?? 'active')));
+          if ($coStatus === '') {
+              $coStatus = 'active';
+          }
+          $coStudents = count($co['students'] ?? []);
+          $coSearch = strtolower($coTitle . ' ' . $coEmail . ' ' . $coStatus);
+          foreach (($co['students'] ?? []) as $person) {
+              $coSearch .= ' ' . strtolower((string) ($person['name'] ?? '') . ' ' . (string) ($person['email'] ?? ''));
+          }
+        ?>
+        <article class="company-dash-card" data-roster-row data-group="companies" data-search="<?= htmlspecialchars($coSearch, ENT_QUOTES, 'UTF-8') ?>">
+          <div class="co-top">
+            <div>
+              <h4><?= htmlspecialchars($coTitle, ENT_QUOTES, 'UTF-8') ?></h4>
+              <?php if ($coEmail !== ''): ?>
+              <div class="co-meta"><?= htmlspecialchars($coEmail, ENT_QUOTES, 'UTF-8') ?></div>
+              <?php endif; ?>
+              <div class="co-meta"><?= (int) $coStudents ?> student<?= $coStudents === 1 ? '' : 's' ?></div>
+            </div>
+            <span class="company-dash-badge <?= htmlspecialchars($coStatus, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($coStatus, ENT_QUOTES, 'UTF-8') ?></span>
+          </div>
+          <div class="company-dash-actions">
+            <?php if (isset($hostedSlugByCompanyId[$coId])): ?>
+            <a class="co-dash" href="hq-monitor-enter.php?slug=<?= rawurlencode($hostedSlugByCompanyId[$coId]) ?>" target="_top">Open dashboard</a>
+            <?php elseif ($coStatus === 'active' || $coStatus === 'pending'): ?>
+            <button type="button" class="co-dash js-enter-company-dash" data-id="<?= $coId ?>" data-name="<?= htmlspecialchars($coTitle, ENT_QUOTES, 'UTF-8') ?>">Open dashboard</button>
+            <?php endif; ?>
+            <a class="co-open" href="companies-management.php?view=<?= $coId ?>" onclick="if (typeof loadInFrame === 'function') { loadInFrame('companies-management.php?view=<?= $coId ?>', 'Companies Management'); return false; }">Account</a>
+          </div>
+        </article>
+        <?php endforeach; ?>
+      </div>
+      <?php endif; ?>
+    </div>
   </details>
   <?php endif; ?>
   <?php
@@ -252,16 +326,36 @@ $renderRows = static function (array $accounts, string $group) use ($renderStude
             $ranked[] = ['name' => (string) ($agent['name'] ?? 'Account'), 'total' => $total];
         }
     }
+    // Prefer company partner names in the “largest” chart when they have students.
+    foreach ($roster['companies'] as $co) {
+        $total = count($co['students'] ?? []);
+        if ($total < 1) {
+            continue;
+        }
+        $label = trim((string) (($co['company_name'] ?? '') !== '' ? $co['company_name'] : ($co['name'] ?? 'Company')));
+        $ranked[] = ['name' => $label, 'total' => $total];
+    }
     usort($ranked, static function (array $a, array $b): int {
         return $b['total'] <=> $a['total'];
     });
-    $ranked = array_slice($ranked, 0, 8);
+    // De-dupe by name keeping highest total.
+    $seenRank = [];
+    $uniqueRanked = [];
+    foreach ($ranked as $row) {
+        $key = strtolower(trim((string) ($row['name'] ?? '')));
+        if ($key === '' || isset($seenRank[$key])) {
+            continue;
+        }
+        $seenRank[$key] = true;
+        $uniqueRanked[] = $row;
+    }
+    $ranked = array_slice($uniqueRanked, 0, 8);
     $topLabels = array_column($ranked, 'name');
     $topData = array_column($ranked, 'total');
   ?>
   <section class="pipeline-summary" aria-label="Pipeline summary">
     <h3>Pipeline summary</h3>
-    <p>These totals follow the same stages as the agent counts. Open Agents, then Recruiting counts, for the full list.</p>
+    <p>These totals follow the same stages as the agent counts. Open Agents, then Recruiting counts, for the full list. Companies are listed above.</p>
     <div class="pipeline-grid">
       <div class="pipeline-box">
         <h4>Students by stage</h4>
@@ -349,6 +443,30 @@ $renderRows = static function (array $accounts, string $group) use ($renderStude
       if (fold.open) setTimeout(adjustAgentTable, 60);
     });
   });
+  document.querySelectorAll('.js-enter-company-dash').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      const id = btn.getAttribute('data-id');
+      if (!id) return;
+      const fd = new FormData();
+      fd.append('action', 'enter');
+      fd.append('company_id', String(id));
+      fetch('admin-company-view.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (!data || !data.ok) {
+            alert((data && data.error) || 'Could not open company dashboard.');
+            return;
+          }
+          const target = data.redirect || 'admin-dashboard.php?company_home=1';
+          if (window.top && window.top !== window) {
+            window.top.location.href = target;
+          } else {
+            window.location.href = target;
+          }
+        })
+        .catch(function () { alert('Could not open company dashboard.'); });
+    });
+  });
   if (!search) return;
   search.addEventListener('input', function () {
     const q = search.value.trim().toLowerCase();
@@ -358,7 +476,11 @@ $renderRows = static function (array $accounts, string $group) use ($renderStude
     });
     document.querySelectorAll('.fold-section').forEach(function (section) {
       const visible = section.querySelector('[data-roster-row]:not([hidden])');
-      section.open = q !== '' && !!visible;
+      if (q === '') {
+        if (section.id === 'fold-companies') section.open = true;
+        return;
+      }
+      section.open = !!visible;
     });
   });
 })();

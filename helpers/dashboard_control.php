@@ -96,16 +96,21 @@ function pcvc_dashboard_roster(mysqli $conn, ?mysqli $conn2 = null, ?array $memb
         return $empty;
     }
 
+    $hasParentCompany = pcvc_dash_admin_has_column($conn, 'parent_company_admin_id');
     $admins = [];
     $agentRoleCount = 0;
+    $parentByMember = [];
     while ($row = $adminRes->fetch_assoc()) {
         $id = (int) ($row['id'] ?? 0);
         $email = strtolower(trim((string) ($row['email'] ?? '')));
-        if ($id < 1 || $email === '') {
+        $companyName = trim((string) ($row['company_name'] ?? ''));
+        $accountType = strtolower(trim((string) ($row['account_type'] ?? 'personal')));
+        $isCompanyAccount = $accountType === 'company' || $companyName !== '';
+        // Keep company partner accounts even without email; staff/agents still need email keys.
+        if ($id < 1 || ($email === '' && !$isCompanyAccount)) {
             continue;
         }
         $role = strtolower(trim((string) ($row['role'] ?? '')));
-        $accountType = strtolower(trim((string) ($row['account_type'] ?? 'personal')));
         $status = strtolower(trim((string) ($row['account_status'] ?? 'active')));
         if ($status === '') {
             $status = 'active';
@@ -118,10 +123,10 @@ function pcvc_dashboard_roster(mysqli $conn, ?mysqli $conn2 = null, ?array $memb
             'id' => $id,
             'email' => $email,
             'name' => pcvc_dash_person_name($row),
-            'company_name' => trim((string) ($row['company_name'] ?? '')),
+            'company_name' => $companyName,
             'contact' => pcvc_dash_person_name($row),
             'role' => $role !== '' ? $role : 'account',
-            'account_type' => $accountType === 'company' ? 'company' : 'personal',
+            'account_type' => $isCompanyAccount ? 'company' : 'personal',
             'status' => $status,
             'is_staff' => $isStaff,
             'in_charge' => [],
@@ -130,9 +135,28 @@ function pcvc_dashboard_roster(mysqli $conn, ?mysqli $conn2 = null, ?array $memb
     }
     $adminRes->free();
 
+    if ($hasParentCompany) {
+        $parentRes = $conn->query(
+            'SELECT id, parent_company_admin_id FROM admins
+             WHERE parent_company_admin_id IS NOT NULL AND parent_company_admin_id > 0'
+        );
+        if ($parentRes instanceof mysqli_result) {
+            while ($prow = $parentRes->fetch_assoc()) {
+                $mid = (int) ($prow['id'] ?? 0);
+                $pid = (int) ($prow['parent_company_admin_id'] ?? 0);
+                if ($mid > 0 && $pid > 0) {
+                    $parentByMember[$mid] = $pid;
+                }
+            }
+            $parentRes->free();
+        }
+    }
+
     $byEmail = [];
     foreach ($admins as $id => $admin) {
-        $byEmail[$admin['email']] = $id;
+        if ($admin['email'] !== '') {
+            $byEmail[$admin['email']] = $id;
+        }
     }
 
     $labels = pcvc_application_status_labels();
@@ -199,6 +223,12 @@ function pcvc_dashboard_roster(mysqli $conn, ?mysqli $conn2 = null, ?array $memb
                 $student['source'] = 'In charge';
                 $admins[$assignee]['in_charge'][] = $student;
                 $placed = true;
+                // Roll student up to the parent company partner account.
+                if (isset($parentByMember[$assignee]) && isset($admins[$parentByMember[$assignee]])) {
+                    $copy = $student;
+                    $copy['source'] = 'Team';
+                    $admins[$parentByMember[$assignee]]['in_charge'][] = $copy;
+                }
             }
             if ($agentEmail !== '' && isset($byEmail[$agentEmail])) {
                 $ownerId = $byEmail[$agentEmail];
@@ -207,6 +237,11 @@ function pcvc_dashboard_roster(mysqli $conn, ?mysqli $conn2 = null, ?array $memb
                     $copy['source'] = $placed ? 'Recruited' : 'Assigned';
                     $admins[$ownerId]['recruited'][] = $copy;
                     $placed = true;
+                }
+                if (isset($parentByMember[$ownerId]) && isset($admins[$parentByMember[$ownerId]])) {
+                    $copy = $student;
+                    $copy['source'] = 'Team';
+                    $admins[$parentByMember[$ownerId]]['recruited'][] = $copy;
                 }
             }
         }
@@ -264,11 +299,12 @@ function pcvc_dashboard_roster(mysqli $conn, ?mysqli $conn2 = null, ?array $memb
     foreach ($admins as $admin) {
         $isCompany = $admin['account_type'] === 'company';
         if ($isCompany && !$scopedCompanyRoster) {
-            if ($admin['status'] === 'inactive' && $admin['in_charge'] === [] && $admin['recruited'] === []) {
-                continue;
-            }
+            // Always list every company partner account on the HQ dashboard.
             $admin['students'] = $dedupe(array_merge($admin['recruited'], $admin['in_charge']));
             $admin['kind'] = 'Company';
+            if ($admin['company_name'] !== '') {
+                $admin['name'] = $admin['company_name'];
+            }
             $companies[] = $admin;
             continue;
         }
