@@ -227,6 +227,20 @@ function pcvc_effective_data_admin_id(mysqli $conn): int
 }
 
 /**
+ * Force write ownership onto the active company when HQ is inside a company dashboard.
+ * Returns the admin id that should own inserts/updates, or 0 when not in company context.
+ */
+function pcvc_company_write_owner_id(mysqli $conn): int
+{
+    $ctx = pcvc_effective_company_context($conn);
+    if (!$ctx) {
+        return 0;
+    }
+
+    return max(0, (int) ($ctx['id'] ?? 0));
+}
+
+/**
  * SQL predicate limiting student_applications to a company and its linked people.
  * Safe to embed (ids are ints; emails are escaped).
  */

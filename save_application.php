@@ -15,7 +15,16 @@ function trigger_async_email(int $applicationId): void
         return;
     }
 
-    $url = 'https://mis.visaconsultantcanada.com/send_application_email.php';
+    // Same-host MIS instance (HQ or hosted company) — never cross-post to another DB.
+    $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+    $host = trim((string) ($_SERVER['HTTP_HOST'] ?? ''));
+    $url = ($host !== '' ? ($scheme . '://' . $host) : '') . '/send_application_email.php';
+    if ($host === '') {
+        $url = rtrim((string) (getenv('PCVC_PUBLIC_BASE_URL') ?: ''), '/') . '/send_application_email.php';
+    }
+    if ($url === '/send_application_email.php' || str_starts_with($url, '/send_application_email.php')) {
+        $url = 'send_application_email.php';
+    }
 
     $payload = http_build_query([
         'application_id' => $applicationId,
@@ -703,6 +712,18 @@ if ($isFinal === 1 || $_SERVER['REQUEST_METHOD'] === 'POST') {
     $_POST['agent_first_name'] = $loggedAgent['first_name'];
     $_POST['agent_last_name'] = $loggedAgent['last_name'];
     $_POST['agent_email'] = $loggedAgent['email'];
+
+    // Inside a company dashboard: always own the application as that company.
+    if (!function_exists('pcvc_company_write_owner_id') && is_file(__DIR__ . '/helpers/company_view_as.php')) {
+        require_once __DIR__ . '/helpers/company_view_as.php';
+    }
+    if (function_exists('pcvc_company_write_owner_id')) {
+        $companyOwnerId = pcvc_company_write_owner_id($conn);
+        if ($companyOwnerId > 0) {
+            $assignedPosted = true;
+            $assignedToAdminId = $companyOwnerId;
+        }
+    }
 }
 
 if ($isFinal === 1) {

@@ -11,11 +11,16 @@ require_once __DIR__ . '/helpers/korea_event_files.php';
 require_once __DIR__ . '/helpers/korea_event_notify.php';
 require_once __DIR__ . '/helpers/secure_file.php';
 require_once __DIR__ . '/helpers/env_load.php';
+require_once __DIR__ . '/helpers/company_view_as.php';
 
 kep_ensure_schema($conn);
 xander_load_env_file();
 
 $adminId = $_SESSION['id'] ?? $_SESSION['admin_id'] ?? null;
+$dataAdminId = pcvc_effective_data_admin_id($conn);
+if ($dataAdminId > 0) {
+    $adminId = $dataAdminId;
+}
 $roleRaw = trim((string) ($_SESSION['role'] ?? ''));
 $roleKey = strtolower(preg_replace('/\s+/', ' ', $roleRaw) ?? $roleRaw);
 $roleOk = pcvc_is_superadmin_role($roleRaw) || pcvc_is_staff_role($roleRaw);

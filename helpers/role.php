@@ -544,6 +544,7 @@ function pcvc_logged_in_admin_id(): int
 
 /**
  * Signed-in admin identity for forms that must record the staff member as the agent.
+ * When HQ is viewing a company dashboard, records are owned by that company — not the superadmin.
  *
  * @return array{id:int,first_name:string,last_name:string,email:string,full_name:string}|null
  */
@@ -554,34 +555,52 @@ function pcvc_logged_in_admin_profile(mysqli $conn): ?array
         return null;
     }
 
-    $st = $conn->prepare('SELECT id, first_name, last_name, full_name, email FROM admins WHERE id = ? LIMIT 1');
-    if (!$st) {
-        return null;
+    // Company dashboard (view-as): attribute new work to the company partner account.
+    if (!function_exists('pcvc_effective_company_context') && is_file(__DIR__ . '/company_view_as.php')) {
+        require_once __DIR__ . '/company_view_as.php';
     }
-    $st->bind_param('i', $adminId);
-    $st->execute();
-    $row = $st->get_result()->fetch_assoc();
-    $st->close();
-    if (!$row) {
-        return null;
+    if (function_exists('pcvc_effective_company_context')) {
+        $company = pcvc_effective_company_context($conn);
+        if (is_array($company) && (int) ($company['id'] ?? 0) > 0) {
+            $adminId = (int) $company['id'];
+            $row = $company;
+        }
+    }
+
+    if (!isset($row) || !is_array($row)) {
+        $st = $conn->prepare('SELECT id, first_name, last_name, full_name, email, company_name FROM admins WHERE id = ? LIMIT 1');
+        if (!$st) {
+            return null;
+        }
+        $st->bind_param('i', $adminId);
+        $st->execute();
+        $row = $st->get_result()->fetch_assoc();
+        $st->close();
+        if (!$row) {
+            return null;
+        }
     }
 
     $first = trim((string) ($row['first_name'] ?? ''));
     $last = trim((string) ($row['last_name'] ?? ''));
     $full = trim((string) ($row['full_name'] ?? ''));
+    $companyName = trim((string) ($row['company_name'] ?? ''));
     if ($first === '' && $last === '' && $full !== '') {
         $parts = preg_split('/\s+/', $full, 2) ?: [];
         $first = trim((string) ($parts[0] ?? ''));
         $last = trim((string) ($parts[1] ?? ''));
     }
+    if ($first === '' && $companyName !== '') {
+        $first = $companyName;
+    }
     if ($first === '' && $full !== '') {
         $first = $full;
     }
     if ($last === '') {
-        $last = $first;
+        $last = $companyName !== '' && $first !== $companyName ? $companyName : $first;
     }
     if ($full === '') {
-        $full = trim($first . ' ' . ($last !== $first ? $last : ''));
+        $full = $companyName !== '' ? $companyName : trim($first . ' ' . ($last !== $first ? $last : ''));
     }
 
     return [

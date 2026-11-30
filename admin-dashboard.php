@@ -3575,6 +3575,7 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
           <h1 id="pageTitle">Dashboard</h1>
           <p><?php if ($actingCompanyId > 0): ?>
             Viewing company: <strong><?= htmlspecialchars($topRightName) ?></strong>
+            — new students and sidebar actions are saved for this company
           <?php elseif (!empty($isCompanyScopedHome)): ?>
             Company dashboard for <strong><?= htmlspecialchars($topRightName !== '' ? $topRightName : $displayName) ?></strong>
           <?php else: ?>
@@ -3598,7 +3599,7 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
           <div class="me-2 px-3 py-2 rounded-3 d-flex flex-wrap align-items-center gap-2" style="background:#ecfdf5;border:1px solid #86efac;color:#14532d;font-weight:700;font-size:.85rem">
             <span>
               HQ monitor<?= trim((string) ($_SESSION['pcvc_hq_monitor_name'] ?? '')) !== '' ? (': ' . htmlspecialchars((string) $_SESSION['pcvc_hq_monitor_name'], ENT_QUOTES, 'UTF-8')) : '' ?>
-              — add applications here without a separate login
+              — sidebar actions save on this company MIS database
             </span>
             <a href="<?= htmlspecialchars($hqHome, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-sm" style="background:#0f172a;color:#fff;border-radius:10px;font-weight:750;text-decoration:none">
               <i class="bi bi-arrow-left-circle me-1"></i> Back to main HQ
