@@ -215,6 +215,7 @@ function pcvc_staff_level_clearance_catalog(): array
         ]],
         'company_accounts' => ['group' => 'Partners & Operations', 'label' => 'Companies Management', 'items' => [
             'companies-management.php' => 'Approve and manage companies',
+            'companies-management.php?tab=hosted' => 'Hosted company MIS',
             'company-dashboard.php' => 'Company activity dashboard',
             'register.php?type=company' => 'Company signup link',
         ]],

@@ -7,11 +7,14 @@ require_once __DIR__ . '/includes/company_branding.php';
 require_once __DIR__ . '/helpers/role.php';
 require_once __DIR__ . '/helpers/staff_self_register.php';
 require_once __DIR__ . '/helpers/companies_management.php';
+require_once __DIR__ . '/helpers/company_mis_instances.php';
 require_once __DIR__ . '/helpers/company_view_as.php';
 require_once __DIR__ . '/helpers/profile_photo_upload.php';
 require_once __DIR__ . '/helpers/secure_file.php';
 
 pcvc_ensure_staff_account_columns($conn);
+pcvc_company_mis_ensure_schema($conn);
+pcvc_company_mis_seed_ccn($conn);
 
 if (!isset($_SESSION['id']) || !isset($_SESSION['role'])) {
     http_response_code(403);
@@ -46,6 +49,10 @@ $filter = strtolower(trim((string) ($_GET['filter'] ?? 'all')));
 if (!in_array($filter, ['all', 'pending', 'active', 'inactive'], true)) {
     $filter = 'all';
 }
+$tab = strtolower(trim((string) ($_GET['tab'] ?? 'accounts')));
+if (!in_array($tab, ['accounts', 'hosted'], true)) {
+    $tab = 'accounts';
+}
 $viewId = (int) ($_GET['view'] ?? 0);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isSuperAdmin) {
@@ -69,6 +76,50 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isSuperAdmin) {
         }
         $_SESSION['error'] = (string) ($result['error'] ?? 'Approval failed.');
         cm_redirect('filter=pending');
+    }
+
+    if (isset($_POST['probe_company_mis'])) {
+        $instanceId = (int) ($_POST['instance_id'] ?? 0);
+        $instance = $instanceId > 0 ? pcvc_company_mis_by_id($conn, $instanceId) : null;
+        if ($instance === null) {
+            $_SESSION['error'] = 'Hosted company MIS was not found.';
+            cm_redirect('filter=' . rawurlencode($filter) . '&tab=hosted');
+        }
+        $probe = pcvc_company_mis_probe($instance);
+        pcvc_company_mis_store_probe($conn, $instanceId, $probe);
+        if (!empty($probe['http_ok'])) {
+            $msg = 'Site online (HTTP ' . (int) $probe['http_status'] . ').';
+            if ($probe['git_head'] !== '') {
+                $msg .= ' Remote HEAD ' . $probe['git_head'] . '.';
+            } elseif ($probe['error'] !== '') {
+                $msg .= ' SSH note: ' . $probe['error'];
+            }
+            $_SESSION['success'] = $msg;
+        } else {
+            $_SESSION['error'] = 'Site check failed'
+                . ((int) $probe['http_status'] > 0 ? (' (HTTP ' . (int) $probe['http_status'] . ')') : '')
+                . ($probe['error'] !== '' ? (': ' . $probe['error']) : '.');
+        }
+        cm_redirect('filter=' . rawurlencode($filter) . '&tab=hosted');
+    }
+
+    if (isset($_POST['save_company_mis_password'])) {
+        $instanceId = (int) ($_POST['instance_id'] ?? 0);
+        $password = (string) ($_POST['ssh_password'] ?? '');
+        $instance = $instanceId > 0 ? pcvc_company_mis_by_id($conn, $instanceId) : null;
+        if ($instance === null) {
+            $_SESSION['error'] = 'Hosted company MIS was not found.';
+            cm_redirect('filter=' . rawurlencode($filter) . '&tab=hosted');
+        }
+        if (trim($password) === '') {
+            $_SESSION['error'] = 'Enter the cPanel/SSH password to store it securely.';
+            cm_redirect('filter=' . rawurlencode($filter) . '&tab=hosted');
+        }
+        pcvc_company_mis_set_password((string) $instance['slug'], $password);
+        $_SESSION['success'] = 'Deploy password saved for '
+            . (string) ($instance['company_name'] ?? 'company MIS')
+            . ' (stored outside git).';
+        cm_redirect('filter=' . rawurlencode($filter) . '&tab=hosted');
     }
 
     if (isset($_POST['resend_company_credentials'])) {
@@ -265,6 +316,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isSuperAdmin) {
 
 $kpis = pcvc_company_account_kpis($conn);
 $companies = pcvc_list_company_accounts($conn, $filter);
+$hostedInstances = pcvc_company_mis_list($conn);
 $signupLink = pcvc_company_registration_url();
 $viewRow = null;
 if ($viewId > 0) {
@@ -360,7 +412,7 @@ input[type=text],input[type=email],input[type=tel],input[type=url]{width:100%;pa
 <div class="wrap">
   <div class="hero">
     <h1>Companies Management</h1>
-    <p>Approve company partner accounts, copy the company-only signup link, and manage active or inactive companies — separate from staff and individual agents.</p>
+    <p>Approve company partner accounts, monitor hosted company MIS sites on subdomains/cPanel, and manage active or inactive companies — separate from staff and individual agents.</p>
   </div>
 
   <?php if ($success !== ''): ?><div class="flash ok"><?= cm_h($success) ?></div><?php endif; ?>
@@ -369,12 +421,104 @@ input[type=text],input[type=email],input[type=tel],input[type=url]{width:100%;pa
   <div class="notice">You can view company accounts. Only a superadmin can approve, edit, deactivate, or reactivate them.</div>
   <?php endif; ?>
 
+  <div class="filters" style="margin-bottom:14px">
+    <a class="<?= $tab === 'accounts' ? 'active' : '' ?>" href="companies-management.php?filter=<?= rawurlencode($filter) ?>&amp;tab=accounts">Company accounts</a>
+    <a class="<?= $tab === 'hosted' ? 'active' : '' ?>" href="companies-management.php?tab=hosted">Hosted company MIS</a>
+  </div>
+
   <div class="kpi-grid">
     <div class="kpi"><div class="n"><?= (int)$kpis['total'] ?></div><div class="l">All companies</div></div>
     <div class="kpi"><div class="n"><?= (int)$kpis['pending'] ?></div><div class="l">Waiting approval</div></div>
     <div class="kpi"><div class="n"><?= (int)$kpis['active'] ?></div><div class="l">Active</div></div>
-    <div class="kpi"><div class="n"><?= (int)$kpis['inactive'] ?></div><div class="l">Inactive</div></div>
+    <div class="kpi"><div class="n"><?= count($hostedInstances) ?></div><div class="l">Hosted MIS sites</div></div>
   </div>
+
+  <?php if ($tab === 'hosted'): ?>
+  <div class="card">
+    <h2>Hosted company MIS (subdomains / cPanel)</h2>
+    <p class="muted" style="margin:0 0 12px">Monitor and open company MIS deployments controlled from this HQ. Deploy passwords are stored locally outside git.</p>
+    <?php if ($hostedInstances === []): ?>
+      <p class="muted">No hosted company MIS sites registered yet.</p>
+    <?php else: ?>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Company</th>
+            <th>Public MIS</th>
+            <th>cPanel / SSH</th>
+            <th>Last check</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+        <?php foreach ($hostedInstances as $inst):
+          $instId = (int) ($inst['id'] ?? 0);
+          $slug = (string) ($inst['slug'] ?? '');
+          $hasPass = pcvc_company_mis_get_password($slug) !== '';
+          $httpOk = (int) ($inst['last_http_ok'] ?? 0) === 1;
+          $linkedId = (int) ($inst['linked_admin_id'] ?? 0);
+          $public = trim((string) ($inst['public_url'] ?? ''));
+        ?>
+          <tr>
+            <td>
+              <strong><?= cm_h((string) ($inst['company_name'] ?? '')) ?></strong><br>
+              <span class="muted"><?= cm_h($slug) ?></span>
+              <?php if ($linkedId > 0): ?>
+              <div style="margin-top:6px"><a href="companies-management.php?view=<?= $linkedId ?>&amp;tab=accounts">Open company account #<?= $linkedId ?></a></div>
+              <?php endif; ?>
+            </td>
+            <td>
+              <?php if ($public !== ''): ?>
+              <a href="<?= cm_h($public) ?>" target="_blank" rel="noopener"><?= cm_h($public) ?></a>
+              <?php else: ?>—<?php endif; ?>
+            </td>
+            <td>
+              <?= cm_h((string) ($inst['ssh_user'] ?? '')) ?>@<?= cm_h((string) ($inst['ssh_host'] ?? '')) ?>:<?= (int) ($inst['ssh_port'] ?? 22) ?><br>
+              <span class="muted"><?= cm_h((string) ($inst['remote_path'] ?? '')) ?></span><br>
+              <span class="badge <?= $hasPass ? 'active' : 'pending' ?>"><?= $hasPass ? 'Deploy password saved' : 'Password needed' ?></span>
+            </td>
+            <td>
+              <?php if (!empty($inst['last_checked_at'])): ?>
+                <span class="badge <?= $httpOk ? 'active' : 'inactive' ?>"><?= $httpOk ? 'Online' : 'Down/unknown' ?></span>
+                HTTP <?= (int) ($inst['last_http_status'] ?? 0) ?><br>
+                <span class="muted"><?= cm_h((string) $inst['last_checked_at']) ?></span>
+                <?php if (!empty($inst['last_git_head'])): ?><br>HEAD <?= cm_h((string) $inst['last_git_head']) ?><?php endif; ?>
+                <?php if (!empty($inst['last_error'])): ?><br><span class="muted"><?= cm_h((string) $inst['last_error']) ?></span><?php endif; ?>
+              <?php else: ?>
+                <span class="muted">Not checked yet</span>
+              <?php endif; ?>
+            </td>
+            <td>
+              <div class="row-actions">
+                <?php if ($public !== ''): ?>
+                <a class="btn btn-sky btn-sm" href="<?= cm_h($public) ?>" target="_blank" rel="noopener">Open MIS</a>
+                <?php endif; ?>
+                <?php if ($isSuperAdmin): ?>
+                <form method="post">
+                  <input type="hidden" name="csrf_token" value="<?= cm_h($csrf) ?>">
+                  <input type="hidden" name="probe_company_mis" value="1">
+                  <input type="hidden" name="instance_id" value="<?= $instId ?>">
+                  <button type="submit" class="btn btn-green btn-sm">Check status</button>
+                </form>
+                <form method="post" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+                  <input type="hidden" name="csrf_token" value="<?= cm_h($csrf) ?>">
+                  <input type="hidden" name="save_company_mis_password" value="1">
+                  <input type="hidden" name="instance_id" value="<?= $instId ?>">
+                  <input type="password" name="ssh_password" placeholder="cPanel/SSH password" style="min-width:160px;padding:7px 10px;border:2px solid #dbe7df;border-radius:9px">
+                  <button type="submit" class="btn btn-ghost btn-sm">Save password</button>
+                </form>
+                <?php endif; ?>
+              </div>
+            </td>
+          </tr>
+        <?php endforeach; ?>
+        </tbody>
+      </table>
+    </div>
+    <?php endif; ?>
+  </div>
+  <?php else: ?>
 
   <div class="card">
     <h2>Company signup link</h2>
@@ -626,6 +770,7 @@ input[type=text],input[type=email],input[type=tel],input[type=url]{width:100%;pa
       </table>
     </div>
   </div>
+  <?php endif; ?>
 </div>
 <script>
 (function () {
