@@ -44,6 +44,14 @@ function pcvc_staff_level_clearance_catalog(): array
             'malta-courses-applications.php' => 'View applications',
             'malta-courses-applications.php?status=pending' => 'Pending',
             'malta-courses-applications.php?status=approved' => 'Approved',
+            'malta-courses-request.php' => 'Open public form',
+        ]],
+        'eci_malta' => ['group' => 'Study Abroad', 'label' => 'Malta – ECI Student Application', 'items' => [
+            'eci-malta-application.php?staff=1' => 'Add student',
+            'eci-malta-applications.php' => 'View applications',
+            'eci-malta-applications.php?status=pending' => 'Pending',
+            'eci-malta-applications.php?status=approved' => 'Approved',
+            'eci-malta-application.php' => 'Open public form',
         ]],
         'rotman_applications' => ['group' => 'Study Abroad', 'label' => 'Canada – Rotman Student Application', 'items' => [
             'rotman-applications.php' => 'View Rotman applications',
