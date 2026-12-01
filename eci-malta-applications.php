@@ -67,6 +67,70 @@ if ($stmt) {
     $stmt->close();
 }
 
+if (isset($_GET['export']) && (string) $_GET['export'] === 'pdf') {
+    require_once __DIR__ . '/vendor/autoload.php';
+    $htmlRows = '';
+    $n = 0;
+    foreach ($rows as $row) {
+        $n++;
+        $fullName = trim(preg_replace(
+            '/\s+/',
+            ' ',
+            trim((string) ($row['title'] ?? '') . ' ' . (string) ($row['first_name'] ?? '') . ' ' . (string) ($row['last_name'] ?? ''))
+        ) ?? '');
+        if ($fullName === '') {
+            $fullName = 'Student';
+        }
+        $email = trim((string) ($row['email'] ?? ''));
+        $phone = trim((string) ($row['phone'] ?? ''));
+        $contacts = trim($email . ($email !== '' && $phone !== '' ? ' · ' : '') . $phone);
+        if ($contacts === '') {
+            $contacts = '—';
+        }
+        $htmlRows .= '<tr>'
+            . '<td class="num">' . $n . '</td>'
+            . '<td>' . htmlspecialchars($fullName, ENT_QUOTES, 'UTF-8') . '</td>'
+            . '<td>' . htmlspecialchars($contacts, ENT_QUOTES, 'UTF-8') . '</td>'
+            . '</tr>';
+    }
+    if ($htmlRows === '') {
+        $htmlRows = '<tr><td colspan="3" style="text-align:center;color:#64748b;padding:18px">No applications in this view.</td></tr>';
+    }
+    $filterLabel = $statusFilter === 'all' ? 'All statuses' : str_replace('_', ' ', $statusFilter);
+    if ($search !== '') {
+        $filterLabel .= ' · search: ' . $search;
+    }
+    $generated = date('Y-m-d H:i');
+    $html = '<!DOCTYPE html><html><head><meta charset="UTF-8"><style>
+      body{font-family:DejaVu Sans,sans-serif;color:#0f172a;font-size:12px}
+      h1{font-size:18px;margin:0 0 4px;color:#14532d}
+      .meta{color:#64748b;margin:0 0 14px;font-size:11px}
+      table{width:100%;border-collapse:collapse}
+      th,td{border:1px solid #d7e7dc;padding:8px 10px;vertical-align:top;text-align:left}
+      th{background:#f0fdf4;color:#14532d;font-size:11px;text-transform:uppercase;letter-spacing:.03em}
+      td.num{width:36px;color:#64748b;text-align:center}
+    </style></head><body>
+      <h1>ECI Malta — Names &amp; contacts</h1>
+      <p class="meta">European College of Innovation · ' . htmlspecialchars($filterLabel, ENT_QUOTES, 'UTF-8')
+        . ' · ' . (int) count($rows) . ' student(s) · Generated ' . htmlspecialchars($generated, ENT_QUOTES, 'UTF-8') . '</p>
+      <table>
+        <thead><tr><th>#</th><th>Full name</th><th>Contacts</th></tr></thead>
+        <tbody>' . $htmlRows . '</tbody>
+      </table>
+    </body></html>';
+
+    $options = new Dompdf\Options();
+    $options->set('isRemoteEnabled', false);
+    $options->set('defaultFont', 'DejaVu Sans');
+    $dompdf = new Dompdf\Dompdf($options);
+    $dompdf->loadHtml($html, 'UTF-8');
+    $dompdf->setPaper('A4', 'portrait');
+    $dompdf->render();
+    $file = 'eci-malta-contacts-' . date('Ymd-His') . '.pdf';
+    $dompdf->stream($file, ['Attachment' => true]);
+    exit;
+}
+
 $kpi = [
     'total' => 0,
     'pending' => 0,
@@ -116,6 +180,15 @@ function eci_kpi_href(string $status, string $search): string
     }
     return 'eci-malta-applications.php?' . http_build_query($q);
 }
+
+function eci_export_pdf_href(string $status, string $search): string
+{
+    $q = ['export' => 'pdf', 'status' => $status];
+    if ($search !== '') {
+        $q['q'] = $search;
+    }
+    return 'eci-malta-applications.php?' . http_build_query($q);
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -138,7 +211,10 @@ body { background:linear-gradient(180deg,#eef8f1,#f8fafc 40%,#fff); color:var(--
 }
 .hero h1 { margin:0; font-size:clamp(1.15rem,2.4vw,1.45rem); font-weight:800; }
 .hero p { margin:4px 0 0; opacity:.92; font-size:.92rem; }
-.hero .btn { background:#fff; color:#14532d; border:0; font-weight:750; border-radius:12px; }
+.hero-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.hero .btn { border:0; font-weight:750; border-radius:12px; text-decoration:none; display:inline-flex; align-items:center; padding:10px 14px; }
+.hero .btn-light { background:#fff; color:#14532d; }
+.hero .btn-pdf { background:#0f172a; color:#fff; }
 .kpi-grid { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:10px; margin-bottom:14px; }
 @media (max-width:1100px){ .kpi-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 @media (max-width:640px){ .kpi-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
@@ -173,7 +249,10 @@ details summary { cursor:pointer; }
       <h1>Malta — ECI student application</h1>
       <p>European College of Innovation — live application pipeline.</p>
     </div>
-    <a class="btn btn-light px-3 py-2" href="eci-malta-application.php?staff=1">Add student</a>
+    <div class="hero-actions">
+      <a class="btn btn-pdf" href="<?= eci_cell(eci_export_pdf_href($statusFilter, $search)) ?>">PDF export — names &amp; contacts</a>
+      <a class="btn btn-light" href="eci-malta-application.php?staff=1">Add student</a>
+    </div>
   </div>
 
   <div class="kpi-grid" aria-label="ECI Malta application KPIs">
