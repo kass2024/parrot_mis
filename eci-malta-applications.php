@@ -67,6 +67,32 @@ if ($stmt) {
     $stmt->close();
 }
 
+$kpi = [
+    'total' => 0,
+    'pending' => 0,
+    'under_review' => 0,
+    'approved' => 0,
+    'rejected' => 0,
+];
+$kpiRes = $conn->query(
+    "SELECT
+        COUNT(*) AS total,
+        SUM(LOWER(TRIM(COALESCE(status,''))) = 'pending') AS pending,
+        SUM(LOWER(TRIM(COALESCE(status,''))) = 'under_review') AS under_review,
+        SUM(LOWER(TRIM(COALESCE(status,''))) = 'approved') AS approved,
+        SUM(LOWER(TRIM(COALESCE(status,''))) = 'rejected') AS rejected
+     FROM eci_malta_applications"
+);
+if ($kpiRes && ($kpiRow = $kpiRes->fetch_assoc())) {
+    foreach ($kpi as $k => $_) {
+        $kpi[$k] = (int) ($kpiRow[$k] ?? 0);
+    }
+    $kpiRes->free();
+}
+$approvedRate = $kpi['total'] > 0
+    ? (int) round(($kpi['approved'] / $kpi['total']) * 100)
+    : 0;
+
 function eci_doc_link(string $path, string $label): string
 {
     $rel = function_exists('pcvc_norm_upload_rel_path') ? pcvc_norm_upload_rel_path($path) : $path;
@@ -81,6 +107,15 @@ function eci_cell(string $value): string
 {
     return htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
 }
+
+function eci_kpi_href(string $status, string $search): string
+{
+    $q = ['status' => $status];
+    if ($search !== '') {
+        $q['q'] = $search;
+    }
+    return 'eci-malta-applications.php?' . http_build_query($q);
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -90,47 +125,108 @@ function eci_cell(string $value): string
 <title>ECI Malta applications</title>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
 <style>
-body { background:#f4f7f4; font-family:system-ui,sans-serif; }
+:root {
+  --ink:#0f172a; --muted:#64748b; --line:#d7e7dc; --deep:#14532d; --sky:#0284c7;
+}
+body { background:linear-gradient(180deg,#eef8f1,#f8fafc 40%,#fff); color:var(--ink); font-family:"Segoe UI",system-ui,sans-serif; }
 .wrap { max-width:1280px; margin:0 auto; padding:1.2rem; }
+.hero {
+  background:linear-gradient(135deg,#14532d,#15803d 55%,#0284c7);
+  color:#fff; border-radius:18px; padding:18px 18px 16px; margin-bottom:14px;
+  box-shadow:0 14px 30px rgba(20,83,45,.16);
+  display:flex; flex-wrap:wrap; justify-content:space-between; gap:12px; align-items:center;
+}
+.hero h1 { margin:0; font-size:clamp(1.15rem,2.4vw,1.45rem); font-weight:800; }
+.hero p { margin:4px 0 0; opacity:.92; font-size:.92rem; }
+.hero .btn { background:#fff; color:#14532d; border:0; font-weight:750; border-radius:12px; }
+.kpi-grid { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:10px; margin-bottom:14px; }
+@media (max-width:1100px){ .kpi-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media (max-width:640px){ .kpi-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+.kpi {
+  display:block; text-decoration:none; color:inherit; background:#fff; border:1px solid var(--line);
+  border-radius:16px; padding:14px 14px 12px; box-shadow:0 8px 20px rgba(15,23,42,.04);
+  transition:transform .15s ease, box-shadow .15s ease, border-color .15s ease;
+}
+.kpi:hover { transform:translateY(-2px); box-shadow:0 12px 24px rgba(15,23,42,.08); border-color:#86efac; }
+.kpi.is-active { border-color:#14532d; box-shadow:0 0 0 2px rgba(20,83,45,.18); }
+.kpi .n { font-size:1.65rem; font-weight:800; line-height:1; color:var(--deep); }
+.kpi .l { margin-top:6px; font-size:.78rem; font-weight:750; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+.kpi.pending .n { color:#b45309; }
+.kpi.review .n { color:#1d4ed8; }
+.kpi.approved .n { color:#047857; }
+.kpi.rejected .n { color:#b91c1c; }
+.kpi.rate .n { color:#0369a1; }
 .badge-pending { background:#fef3c7; color:#92400e; }
 .badge-under_review { background:#dbeafe; color:#1e40af; }
 .badge-approved { background:#d1fae5; color:#065f46; }
 .badge-rejected { background:#fee2e2; color:#991b1b; }
+.panel { background:#fff; border:1px solid var(--line); border-radius:16px; overflow:hidden; box-shadow:0 8px 20px rgba(15,23,42,.04); }
+.filters { background:#fff; border:1px solid var(--line); border-radius:16px; padding:12px; margin-bottom:12px; }
+.table-meta { color:var(--muted); font-size:.84rem; margin:0 0 8px; font-weight:650; }
 details summary { cursor:pointer; }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div class="hero">
     <div>
-      <h1 class="h4 mb-1">Malta — ECI student application</h1>
-      <p class="text-muted mb-0">European College of Innovation application form.</p>
+      <h1>Malta — ECI student application</h1>
+      <p>European College of Innovation — live application pipeline.</p>
     </div>
-    <a class="btn btn-dark" href="eci-malta-application.php?staff=1">Add student</a>
+    <a class="btn btn-light px-3 py-2" href="eci-malta-application.php?staff=1">Add student</a>
   </div>
+
+  <div class="kpi-grid" aria-label="ECI Malta application KPIs">
+    <a class="kpi<?= $statusFilter === 'all' ? ' is-active' : '' ?>" href="<?= eci_cell(eci_kpi_href('all', $search)) ?>">
+      <div class="n"><?= (int) $kpi['total'] ?></div>
+      <div class="l">All applications</div>
+    </a>
+    <a class="kpi pending<?= $statusFilter === 'pending' ? ' is-active' : '' ?>" href="<?= eci_cell(eci_kpi_href('pending', $search)) ?>">
+      <div class="n"><?= (int) $kpi['pending'] ?></div>
+      <div class="l">Pending</div>
+    </a>
+    <a class="kpi review<?= $statusFilter === 'under_review' ? ' is-active' : '' ?>" href="<?= eci_cell(eci_kpi_href('under_review', $search)) ?>">
+      <div class="n"><?= (int) $kpi['under_review'] ?></div>
+      <div class="l">Under review</div>
+    </a>
+    <a class="kpi approved<?= $statusFilter === 'approved' ? ' is-active' : '' ?>" href="<?= eci_cell(eci_kpi_href('approved', $search)) ?>">
+      <div class="n"><?= (int) $kpi['approved'] ?></div>
+      <div class="l">Approved</div>
+    </a>
+    <a class="kpi rejected<?= $statusFilter === 'rejected' ? ' is-active' : '' ?>" href="<?= eci_cell(eci_kpi_href('rejected', $search)) ?>">
+      <div class="n"><?= (int) $kpi['rejected'] ?></div>
+      <div class="l">Rejected</div>
+    </a>
+    <div class="kpi rate" aria-label="Approval rate">
+      <div class="n"><?= (int) $approvedRate ?>%</div>
+      <div class="l">Approval rate</div>
+    </div>
+  </div>
+
   <?php if ($notice !== ''): ?><div class="alert alert-success"><?= eci_cell($notice) ?></div><?php endif; ?>
   <?php if ($error !== ''): ?><div class="alert alert-danger"><?= eci_cell($error) ?></div><?php endif; ?>
-  <form class="row g-2 mb-3" method="get">
+  <form class="filters row g-2 align-items-center" method="get">
     <div class="col-md-3">
-      <select class="form-select" name="status">
+      <select class="form-select" name="status" aria-label="Filter by status">
         <?php foreach (['all' => 'All', 'pending' => 'Pending', 'under_review' => 'Under review', 'approved' => 'Approved', 'rejected' => 'Rejected'] as $key => $label): ?>
         <option value="<?= $key ?>" <?= $statusFilter === $key ? 'selected' : '' ?>><?= $label ?></option>
         <?php endforeach; ?>
       </select>
     </div>
-    <div class="col-md-5">
-      <input class="form-control" name="q" value="<?= eci_cell($search) ?>" placeholder="Name, email, reference, course">
+    <div class="col-md-6">
+      <input class="form-control" name="q" value="<?= eci_cell($search) ?>" placeholder="Name, email, reference, course" aria-label="Search applications">
     </div>
-    <div class="col-md-2"><button class="btn btn-outline-dark w-100">Filter</button></div>
+    <div class="col-md-3"><button class="btn btn-success w-100" style="background:#14532d;border-color:#14532d">Filter</button></div>
   </form>
-  <div class="table-responsive bg-white border rounded">
+  <p class="table-meta">Showing <?= count($rows) ?> of <?= (int) $kpi['total'] ?> application<?= $kpi['total'] === 1 ? '' : 's' ?><?= $statusFilter !== 'all' ? (' · status: ' . str_replace('_', ' ', $statusFilter)) : '' ?><?= $search !== '' ? (' · search: “' . eci_cell($search) . '”') : '' ?></p>
+  <div class="table-responsive panel">
     <table class="table table-sm align-middle mb-0">
       <thead class="table-light">
         <tr><th>Student</th><th>Course</th><th>Documents</th><th>Status</th></tr>
       </thead>
       <tbody>
       <?php if ($rows === []): ?>
-        <tr><td colspan="4" class="text-center text-muted py-4">No ECI applications yet.</td></tr>
+        <tr><td colspan="4" class="text-center text-muted py-4">No ECI applications match this view.</td></tr>
       <?php endif; ?>
       <?php foreach ($rows as $row): ?>
         <?php
