@@ -51,7 +51,10 @@ $isSigned = ($contract['status'] === 'signed');
   --border: #d1d5db;
   --soft: #f9fafb;
   --paper: #ffffff;
-  --link: #1d4ed8;
+  --brand-green: #2f5d28;
+  --brand-red: #e21d1e;
+  --brand-coral: #c94a5a;
+  --link: #2f5d28;
   --warn: #b91c1c;
   --success: #15803d;
   --radius-sm: 6px;
@@ -71,14 +74,27 @@ body {
   max-width: 900px;
   margin: auto;
   background: var(--paper);
-  padding: 64px 72px;
+  padding: 28px 56px 40px;
   box-shadow: var(--shadow-paper);
   border-radius: var(--radius-md);
-  font-family: "Georgia", "Times New Roman", serif;
-  font-size: 12.2pt;
-  line-height: 1.75;
+  font-family: "Times New Roman", "Georgia", "Times", serif;
+  font-size: 12pt;
+  line-height: 1.55;
+  color: #111;
   overflow-wrap: anywhere;
   word-wrap: break-word;
+}
+
+.contract-letterhead,
+.contract-letter-footer {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 0 18pt;
+}
+
+.contract-letter-footer {
+  margin: 28pt 0 10pt;
 }
 
 /* Enhanced Mobile Responsive Design */
@@ -221,34 +237,59 @@ body {
 
 .contract-page h1 {
   text-align: center;
-  font-size: 24pt;
+  font-size: 20pt;
   font-weight: 700;
-  letter-spacing: .6px;
+  letter-spacing: .4px;
   text-transform: uppercase;
-  margin-bottom: 32pt;
+  margin: 6pt 0 10pt;
+  color: var(--brand-green);
+}
+
+.contract-subtitle {
+  text-align: center;
+  font-weight: 700;
+  margin: 0 0 4pt;
+  color: #111;
+  font-size: 12pt;
+}
+
+.contract-regions {
+  text-align: center;
+  font-weight: 700;
+  margin: 0 0 18pt;
+  color: #111;
+  font-size: 11.5pt;
 }
 
 .contract-page h2 {
-  font-size: 15pt;
+  font-size: 13.5pt;
   font-weight: 700;
-  margin-top: 28pt;
-  margin-bottom: 12pt;
+  margin-top: 20pt;
+  margin-bottom: 8pt;
+  color: var(--brand-green);
+  border-bottom: none;
 }
 
 .contract-page h3 {
-  font-size: 15pt;
+  font-size: 12.5pt;
   font-weight: 700;
-  margin-top: 34pt;
-  margin-bottom: 14pt;
+  margin-top: 14pt;
+  margin-bottom: 8pt;
+  color: var(--brand-green);
 }
 
 .contract-page p {
-  margin: 0 0 14pt 0;
+  margin: 0 0 10pt 0;
   text-align: justify;
 }
 
 .contract-page strong {
   font-weight: 700;
+}
+
+.contract-page table th {
+  background: #eef5ec !important;
+  color: var(--brand-green);
 }
 
 .contract-page input[type="text"],
@@ -270,9 +311,9 @@ body {
 }
 
 .contract-page input:focus {
-  border-bottom-color: var(--link);
+  border-bottom-color: var(--brand-green);
   background: rgba(255, 255, 255, 1);
-  box-shadow: 0 0 0 3px rgba(31, 79, 216, 0.1);
+  box-shadow: 0 0 0 3px rgba(47, 93, 40, 0.12);
 }
 
 .contract-page input::placeholder {
@@ -281,16 +322,16 @@ body {
 }
 
 .contract-page input:required {
-  border-left: 3px solid var(--link);
+  border-left: 3px solid var(--brand-green);
 }
 
 /* Smart form styling */
 .form-section {
-  background: rgba(31, 79, 216, 0.05);
+  background: rgba(47, 93, 40, 0.05);
   border-radius: 8px;
   padding: 20px;
   margin: 15px 0;
-  border: 1px solid var(--border);
+  border: 1px solid #c9dbc4;
 }
 
 .form-section h4 {
@@ -509,15 +550,20 @@ button {
 #signContract:disabled { background: #9ca3af; cursor: not-allowed; }
 
 .footer-ref {
-  margin-top: 48pt;
+  margin-top: 8pt;
   text-align: center;
-  font-size: 10.5pt;
+  font-size: 10pt;
   color: #6b7280;
 }
 
+#signContract {
+  background: var(--brand-green) !important;
+}
+#signContract:hover { background: #244a1f !important; }
+
 @media print {
   body { background: #ffffff; padding: 0; }
-  .contract-page { box-shadow: none; border-radius: 0; }
+  .contract-page { box-shadow: none; border-radius: 0; padding: 12mm; }
   button { display: none; }
 }
 </style>
@@ -526,13 +572,15 @@ button {
 
 <div class="contract-page">
 
-<h1>STRATEGIC B2B PARTNERSHIP AGREEMENT</h1>
-<p style="text-align:center;font-weight:600;margin-top:-12pt;">International employment, work permits and Canadian permanent residence support</p>
-<p style="text-align:center;font-weight:600;margin-top:-6pt;">CANADA • EUROPE • GULF COOPERATION COUNCIL (GCC)</p>
+<img class="contract-letterhead" src="assets/work-contract/letterhead.png" alt="Parrot Canada Visa Consultant Company">
 
-<h2>1. PARTIES</h2>
+<h1>STRATEGIC B2B PARTNERSHIP AGREEMENT</h1>
+<p class="contract-subtitle">International employment, work permits and Canadian permanent residence support</p>
+<p class="contract-regions">CANADA • EUROPE • GULF COOPERATION COUNCIL (GCC)</p>
+
+<h2>1. Parties</h2>
 <p>This Strategic Partnership Agreement is entered into between:</p>
-<p style="font-weight:700;">Partner Company</p>
+<p style="font-weight:700;color:var(--brand-green);">Partner company</p>
 <div class="form-section">
   <h4>Company Information</h4>
   <div class="input-group">
@@ -581,7 +629,7 @@ Lasalle, Quebec H8R 3M9, Canada
 
 <?php echo pcvc_b2b_work_agreement_body('en', $contract, true); ?>
 
-<h2>16. SIGNATURES</h2>
+<h2>16. Signatures</h2>
 <p>By signing, both authorized representatives confirm that they have read, understood and accepted this agreement, including the 10% discount and worker protection provisions.</p>
 
 
@@ -734,6 +782,7 @@ Draw your signature above
 
 </div>
 
+<img class="contract-letter-footer" src="assets/work-contract/letter-footer.png" alt="Providing Best Study and Travel Abroad Services">
 <div class="footer-ref">
 Contract Reference: <?= htmlspecialchars($contract['contract_token']) ?>
 </div>
