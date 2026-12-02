@@ -56,10 +56,14 @@ function pcvc_staff_level_clearance_catalog(): array
         'rotman_applications' => ['group' => 'Study Abroad', 'label' => 'Canada – Rotman Student Application', 'items' => [
             'rotman-applications.php' => 'View Rotman applications',
             'rotman-application.php' => 'Open Rotman public form',
-            'korea-language-application.php' => 'Korean Language Program form',
-            'korea-language-applications.php' => 'Korean Language applications',
-            'korea-graduate-application.php' => 'Graduate Program form',
-            'korea-graduate-applications.php' => 'Graduate Program applications',
+        ]],
+        'korea_language_applications' => ['group' => 'Study Abroad', 'label' => 'Korea – Korean Language Program', 'items' => [
+            'korea-language-application.php' => 'Open Korean Language public form',
+            'korea-language-applications.php' => 'View Korean Language applications',
+        ]],
+        'korea_graduate_applications' => ['group' => 'Study Abroad', 'label' => 'Korea – Graduate Program', 'items' => [
+            'korea-graduate-application.php' => 'Open Graduate Program public form',
+            'korea-graduate-applications.php' => 'View Graduate Program applications',
         ]],
         'noble_education' => ['group' => 'Study Abroad', 'label' => 'Canada – Noble Education Group', 'items' => [
             'noble-education-applications.php' => 'View Applications',

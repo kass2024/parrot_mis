@@ -548,8 +548,20 @@ $cards = [
     'icon' => 'bi-journal-text',
     'links' => [
       'rotman-applications.php' => 'View Rotman applications',
-      'korea-language-applications.php' => 'Korean Language Program applications',
-      'korea-graduate-applications.php' => 'Graduate Program applications',
+    ]
+  ],
+  'korea_language_applications' => [
+    'title' => 'Korea – Korean Language Program',
+    'icon' => 'bi-journal-text',
+    'links' => [
+      'korea-language-applications.php' => 'View Korean Language applications',
+    ]
+  ],
+  'korea_graduate_applications' => [
+    'title' => 'Korea – Graduate Program',
+    'icon' => 'bi-journal-richtext',
+    'links' => [
+      'korea-graduate-applications.php' => 'View Graduate Program applications',
     ]
   ],
   'canada_workers' => [
@@ -649,6 +661,8 @@ $dashboardRoleKey = pcvc_resolve_dashboard_role_key($role, $sidebarAccess, 'stan
 $allowedSidebarItems = $sidebarAccess[$dashboardRoleKey] ?? $sidebarAccess['standard'];
 if (in_array('eci_malta', $allowedSidebarItems, true)) {
     $allowedSidebarItems[] = 'rotman_applications';
+    $allowedSidebarItems[] = 'korea_language_applications';
+    $allowedSidebarItems[] = 'korea_graduate_applications';
 }
 if (pcvc_current_user_is_staff_or_superadmin($conn) && !in_array('meeting_invitation', $allowedSidebarItems, true)) {
     $allowedSidebarItems[] = 'meeting_invitation';
@@ -2379,7 +2393,7 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
 
     <?php
     $pcvcSidebarGroups = [
-      'study' => ['all_admissions', 'loan_applications', 'I-20_applications', 'credit_transfer', 'german_language_contracts', 'noble_education', 'malta_courses', 'eci_malta', 'rotman_applications', 'contracts', 'student_consent'],
+      'study' => ['all_admissions', 'loan_applications', 'I-20_applications', 'credit_transfer', 'german_language_contracts', 'noble_education', 'malta_courses', 'eci_malta', 'rotman_applications', 'korea_language_applications', 'korea_graduate_applications', 'contracts', 'student_consent'],
       'work' => ['jobsabrod', 'francophonie_mobility', 'canada_workers', 'employment_opportunities', 'employment_agreement', 'dubai_work', 'czech_work'],
       'visit' => ['visit_study_visa', 'canada_medical', 'korea_event_participation', 'korea_invitation_contracts', 'client_consent', 'immigration_records'],
       'partners' => ['staff_reporting', 'staff_attendance', 'commission_request', 'marketing', 'smart_brochure', 'meeting_invitation', 'refund_requests', 'company_accounts', 'partner_contracts', 'agent_contracts', 'special_contracts'],
@@ -2643,20 +2657,44 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
             <i class="bi bi-list-ul"></i> View Rotman applications
           </a>
           <?php endif; ?>
+        </div>
+        <?php endif; ?>
+  <?php if (in_array('korea_language_applications', $allowedSidebarItems, true)): ?>
+        <a href="#korea_language_applications" class="sidebar-link" onclick="toggleSidebarMenu('korea_language_applications'); return false;">
+          <i class="bi bi-journal-text"></i>
+          <span>Korea – Korean Language Program</span>
+          <i class="bi bi-chevron-down arrow"></i>
+        </a>
+        <div class="sidebar-submenu" id="submenu_korea_language_applications">
           <a href="korea-language-application.php" target="_blank" rel="noopener">
-            <i class="bi bi-box-arrow-up-right"></i> Korean Language Program form
+            <i class="bi bi-box-arrow-up-right"></i> Open Korean Language public form
+          </a>
+          <a href="#" onclick="return copyKoreaLanguageShareLink(event)">
+            <i class="bi bi-link-45deg"></i> Copy &amp; share Korean Language link
           </a>
           <?php if (!$isCompanyScopedHome && ($isSuperExecutive || pcvc_is_admission_manager_role($role))): ?>
           <a href="#" onclick="return loadInFrame('korea-language-applications.php', 'Korean Language Program applications')">
-            <i class="bi bi-list-ul"></i> Korean Language applications
+            <i class="bi bi-list-ul"></i> View Korean Language applications
           </a>
           <?php endif; ?>
+        </div>
+        <?php endif; ?>
+  <?php if (in_array('korea_graduate_applications', $allowedSidebarItems, true)): ?>
+        <a href="#korea_graduate_applications" class="sidebar-link" onclick="toggleSidebarMenu('korea_graduate_applications'); return false;">
+          <i class="bi bi-journal-richtext"></i>
+          <span>Korea – Graduate Program</span>
+          <i class="bi bi-chevron-down arrow"></i>
+        </a>
+        <div class="sidebar-submenu" id="submenu_korea_graduate_applications">
           <a href="korea-graduate-application.php" target="_blank" rel="noopener">
-            <i class="bi bi-box-arrow-up-right"></i> Graduate Program form
+            <i class="bi bi-box-arrow-up-right"></i> Open Graduate Program public form
+          </a>
+          <a href="#" onclick="return copyKoreaGraduateShareLink(event)">
+            <i class="bi bi-link-45deg"></i> Copy &amp; share Graduate Program link
           </a>
           <?php if (!$isCompanyScopedHome && ($isSuperExecutive || pcvc_is_admission_manager_role($role))): ?>
           <a href="#" onclick="return loadInFrame('korea-graduate-applications.php', 'Graduate Program applications')">
-            <i class="bi bi-list-ul"></i> Graduate Program applications
+            <i class="bi bi-list-ul"></i> View Graduate Program applications
           </a>
           <?php endif; ?>
         </div>
@@ -4791,15 +4829,15 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
       return false;
     };
 
-    window.copyRotmanShareLink = async function copyRotmanShareLink(event) {
+    window.copyApplicationShareLink = async function copyApplicationShareLink(event, script, title, toastMsg) {
       if (event) event.preventDefault();
-      const url = new URL('rotman-application.php', window.location.href).href;
+      const url = new URL(script, window.location.href).href;
       try {
         if (navigator.share) {
           try {
             await navigator.share({
-              title: 'Rotman application form',
-              text: 'Complete the Rotman international student application',
+              title: title,
+              text: title,
               url
             });
             return false;
@@ -4818,14 +4856,23 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
           input.remove();
         }
         if (typeof showToast === 'function') {
-          showToast('Link copied', 'Rotman form link is ready to share.', 'success');
+          showToast('Link copied', toastMsg, 'success');
         } else {
           alert('Copied: ' + url);
         }
       } catch (err) {
-        prompt('Copy this Rotman form link:', url);
+        prompt('Copy this form link:', url);
       }
       return false;
+    };
+    window.copyRotmanShareLink = async function copyRotmanShareLink(event) {
+      return copyApplicationShareLink(event, 'rotman-application.php', 'Rotman application form', 'Rotman form link is ready to share.');
+    };
+    window.copyKoreaLanguageShareLink = async function copyKoreaLanguageShareLink(event) {
+      return copyApplicationShareLink(event, 'korea-language-application.php', 'Korean Language Program application', 'Korean Language form link is ready to share.');
+    };
+    window.copyKoreaGraduateShareLink = async function copyKoreaGraduateShareLink(event) {
+      return copyApplicationShareLink(event, 'korea-graduate-application.php', 'Graduate Program application', 'Graduate Program form link is ready to share.');
     };
 
     function pcvcExitCompanyView() {
