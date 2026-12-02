@@ -495,7 +495,7 @@ $cards = [
   ],
   'partner_contracts' => [
     'title' => 'Partner Contract',
-    'icon' => 'bi-handshake',
+    'icon' => 'bi-people',
     'links' => [
       'admin-generate-partner-contract.php' => 'Issue partner contract link (English)',
       'admin-generate-partner-contract-french.php' => 'Issue partner contract link (French)',
@@ -3435,7 +3435,7 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
   <?php if (in_array('partner_contracts', $allowedSidebarItems)): ?>
         <!-- Partner contract -->
         <a href="#partner_contracts" class="sidebar-link" onclick="toggleSidebarMenu('partner_contracts')">
-          <i class="bi bi-handshake"></i>
+          <i class="bi bi-people"></i>
           <span>B2B Partner Contracts</span>
           <i class="bi bi-chevron-down arrow"></i>
         </a>
