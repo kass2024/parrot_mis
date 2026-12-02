@@ -7,7 +7,7 @@ require_once __DIR__ . '/helpers/b2b_work_agreement.php';
 
 /**
  * Signed PDF layout matching Parrot Work Visa B2B Updated.docx
- * (letterhead, footer, parties text, clause wording, signature blocks).
+ * Header on first page only; footer on last page only.
  */
 class EnglishWorkContractPDF extends ProfessionalPDFGenerator
 {
@@ -92,8 +92,7 @@ class EnglishWorkContractPDF extends ProfessionalPDFGenerator
         if (!is_file($path)) {
             return '';
         }
-        $mime = 'image/png';
-        return 'data:' . $mime . ';base64,' . base64_encode((string) file_get_contents($path));
+        return 'data:image/png;base64,' . base64_encode((string) file_get_contents($path));
     }
 
     protected function getLetterheadHtml(): string
@@ -102,7 +101,7 @@ class EnglishWorkContractPDF extends ProfessionalPDFGenerator
         if ($src === '') {
             return '';
         }
-        return '<div class="letterhead-fixed"><img class="letterhead-img" src="' . $this->esc($src) . '" alt="Parrot Canada Visa Consultant Company"></div>';
+        return '<div class="letterhead-first"><img class="letterhead-img" src="' . $this->esc($src) . '" alt="Parrot Canada Visa Consultant Company"></div>';
     }
 
     protected function getLetterFooterHtml(): string
@@ -111,7 +110,13 @@ class EnglishWorkContractPDF extends ProfessionalPDFGenerator
         if ($src === '') {
             return '';
         }
-        return '<div class="letter-footer-fixed"><img class="letter-footer-img" src="' . $this->esc($src) . '" alt="Providing Best Study and Travel Abroad Services"></div>';
+        return '<div class="letter-footer-last"><img class="letter-footer-img" src="' . $this->esc($src) . '" alt="Providing Best Study and Travel Abroad Services"></div>';
+    }
+
+    private function filled(string $value, string $fallback = '—'): string
+    {
+        $value = trim($value);
+        return $value !== '' ? $value : $fallback;
     }
 
     protected function getProfessionalStyles(): string
@@ -120,54 +125,51 @@ class EnglishWorkContractPDF extends ProfessionalPDFGenerator
         return <<<CSS
 @page {
     size: A4;
-    margin: 30mm 15mm 24mm 15mm;
+    margin: 14mm 16mm 14mm 16mm;
 }
 * { box-sizing: border-box; }
 body {
     font-family: "Times New Roman", Times, serif;
     font-size: 11pt;
-    line-height: 1.38;
+    line-height: 1.4;
     color: #111;
     margin: 0;
     padding: 0;
 }
 .document { width: 100%; }
-.letterhead-fixed {
-    position: fixed;
-    top: -26mm;
-    left: 0;
-    right: 0;
-    height: 24mm;
-}
-.letter-footer-fixed {
-    position: fixed;
-    bottom: -20mm;
-    left: 0;
-    right: 0;
-    height: 16mm;
+.letterhead-first {
+    margin: 0 0 10pt 0;
+    page-break-after: avoid;
 }
 .letterhead-img {
     display: block;
     width: 100%;
     height: auto;
-    max-height: 24mm;
+}
+.letter-footer-last {
+    margin: 18pt 0 0 0;
+    page-break-before: avoid;
 }
 .letter-footer-img {
     display: block;
     width: 100%;
     height: auto;
-    max-height: 14mm;
 }
-.header { text-align: center; margin: 0 0 8pt 0; border: none; }
+.header {
+    text-align: center;
+    margin: 0 0 10pt 0;
+    border: none;
+    page-break-after: avoid;
+}
 h1 {
     text-align: center;
     color: {$green};
-    font-size: 16pt;
+    font-size: 15pt;
     font-weight: bold;
-    margin: 2pt 0 6pt 0;
-    letter-spacing: 0.3px;
+    margin: 0 0 6pt 0;
+    letter-spacing: 0.2px;
     text-transform: uppercase;
-    line-height: 1.15;
+    line-height: 1.2;
 }
 .subtitle {
     text-align: center;
@@ -182,7 +184,7 @@ h2 {
     color: {$green};
     font-size: 12pt;
     font-weight: bold;
-    margin: 11pt 0 5pt 0;
+    margin: 12pt 0 6pt 0;
     border: none;
     padding: 0;
     page-break-after: avoid;
@@ -191,7 +193,7 @@ p {
     margin: 0 0 7pt 0;
     text-align: justify;
     font-size: 11pt;
-    line-height: 1.38;
+    line-height: 1.4;
     color: #111;
 }
 strong { color: #111; font-weight: bold; }
@@ -214,15 +216,45 @@ strong { color: #111; font-weight: bold; }
     color: {$green};
     font-weight: bold;
 }
-.underline-value {
-    display: inline;
-    border-bottom: 1px solid #111;
-    padding: 0 2pt 1pt;
-    min-width: 40%;
+.party-intro { margin-bottom: 8pt; }
+.partner-id-box {
+    margin: 8pt 0 12pt 0;
+    border: 1.5pt solid {$green};
+    background: #f3f8f1;
+    padding: 8pt 10pt;
+    page-break-inside: avoid;
 }
-.party-block { margin: 0 0 8pt 0; }
+.partner-id-title {
+    color: {$green};
+    font-size: 11.5pt;
+    font-weight: bold;
+    margin: 0 0 8pt 0;
+}
+.partner-id-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+.partner-id-table td {
+    vertical-align: top;
+    padding: 4pt 0;
+    font-size: 11pt;
+    line-height: 1.35;
+}
+.partner-id-table .label {
+    width: 42%;
+    color: {$green};
+    font-weight: bold;
+    padding-right: 8pt;
+}
+.partner-id-table .value {
+    width: 58%;
+    color: #111;
+    font-weight: bold;
+    border-bottom: 1px solid #2f5d28;
+    padding-bottom: 2pt;
+}
 .sig-wrap {
-    margin-top: 14pt;
+    margin-top: 16pt;
     page-break-inside: avoid;
 }
 .sig-table {
@@ -237,7 +269,10 @@ strong { color: #111; font-weight: bold; }
     font-size: 11pt;
     line-height: 1.4;
 }
-.sig-table td + td { padding-left: 12pt; border-left: 1px solid #ddd; }
+.sig-table td + td {
+    padding-left: 12pt;
+    border-left: 1px solid #c9dbc4;
+}
 .sig-title {
     color: {$green};
     font-weight: bold;
@@ -275,34 +310,42 @@ CSS;
 
     protected function getPartiesSection(): string
     {
-        $partnerName = $this->esc($this->contract['company_name'] ?? '');
-        $repName = $this->esc($this->contract['representative_name'] ?? '');
-        $repTitle = $this->esc($this->contract['representative_title'] ?? '');
-        $email = $this->esc(($this->contract['company_email'] ?: $this->contract['representative_email']) ?? '');
-        $phone = $this->esc($this->contract['company_phone'] ?? '');
-        $address = $this->esc($this->contract['company_address'] ?? '');
-        $repCombined = trim($repName . ($repTitle !== '' ? ' / ' . $repTitle : ''));
-        $emailPhone = trim($email . (($email !== '' && $phone !== '') ? ' / ' : '') . $phone);
+        $partnerName = $this->esc($this->filled((string) ($this->contract['company_name'] ?? '')));
+        $repName = $this->esc($this->filled((string) ($this->contract['representative_name'] ?? '')));
+        $repTitle = $this->esc($this->filled((string) ($this->contract['representative_title'] ?? '')));
+        $email = $this->esc($this->filled((string) (($this->contract['company_email'] ?: $this->contract['representative_email']) ?? '')));
+        $phone = $this->esc($this->filled((string) ($this->contract['company_phone'] ?? ''), ''));
+        $address = $this->esc($this->filled((string) ($this->contract['company_address'] ?? '')));
+        $emailPhone = trim($email . ($phone !== '' ? ' / ' . $phone : ''));
+        if ($emailPhone === '') {
+            $emailPhone = '—';
+        }
+        $repCombined = trim($repName . ($repTitle !== '—' && $repTitle !== '' ? ' / ' . $repTitle : ''));
 
         return <<<HTML
 <h2>1. Parties</h2>
-<div class="party-block">
+<div class="party-intro">
 <p><strong>Parrot Canada Visa Consultant Co. Ltd.</strong> (“Parrot”), a private company limited by shares registered in Rwanda on 11 January 2024, company code/TIN 122190556, represented by Dr. Jean Pierre Twajamahoro, Owner &amp; Managing Director. Canadian business presence: Consultant Parrot Canada.</p>
 <p>Registered address: Nduba, Gasabo, Kigali, Rwanda. Client service office: 141 KG 14 Avenue, Gisozi, near ULK Campus, Kigali. Canada business address: 282 Rue Vezina, App. 204, LaSalle, Quebec H8R 3M9. Email: infos@visaconsultantcanada.com | +1 (431) 302-0226.</p>
-<p><strong>Partner company (“Partner”):</strong> <span class="underline-value">{$partnerName}</span></p>
-<p><strong>Registration number / country:</strong> <span class="underline-value">—</span></p>
-<p><strong>Authorized representative / title:</strong> <span class="underline-value">{$repCombined}</span></p>
-<p><strong>Address:</strong> <span class="underline-value">{$address}</span></p>
-<p><strong>Email / telephone:</strong> <span class="underline-value">{$emailPhone}</span></p>
+</div>
+<div class="partner-id-box">
+<p class="partner-id-title">Partner company (“Partner”) — identification</p>
+<table class="partner-id-table">
+<tr><td class="label">Partner company</td><td class="value">{$partnerName}</td></tr>
+<tr><td class="label">Registration number / country</td><td class="value">—</td></tr>
+<tr><td class="label">Authorized representative / title</td><td class="value">{$repCombined}</td></tr>
+<tr><td class="label">Address</td><td class="value">{$address}</td></tr>
+<tr><td class="label">Email / telephone</td><td class="value">{$emailPhone}</td></tr>
+</table>
 </div>
 HTML;
     }
 
     protected function getSignatureSection(): string
     {
-        $partnerName = $this->esc($this->contract['company_name'] ?? '');
-        $repName = $this->esc($this->contract['representative_name'] ?? '');
-        $repTitle = $this->esc($this->contract['representative_title'] ?? '');
+        $partnerName = $this->esc($this->filled((string) ($this->contract['company_name'] ?? '')));
+        $repName = $this->esc($this->filled((string) ($this->contract['representative_name'] ?? '')));
+        $repTitle = $this->esc($this->filled((string) ($this->contract['representative_title'] ?? '')));
         $signedDate = $this->formatSignedDate($this->contract['signed_date'] ?? '');
         $partnerSignature = $this->processSignatureImage($this->contract['signature_image'] ?? null, 'partner-sig-img');
         $managerSignature = $this->getManagerSignature();
@@ -356,13 +399,13 @@ HTML;
             return null;
         }
 
+        // Letterhead first (page 1 only via normal flow); footer last (after signatures).
         $html = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>'
             . $this->esc($this->getContractTitle())
             . '</title><style>'
             . $this->getProfessionalStyles()
             . '</style></head><body><div class="document">'
             . $this->getLetterheadHtml()
-            . $this->getFooterSection()
             . '<div class="header"><h1>'
             . $this->esc($this->getContractTitle())
             . '</h1><div class="subtitle">'
@@ -371,6 +414,7 @@ HTML;
             . $this->getPartiesSection()
             . $this->getMainContent()
             . $this->getSignatureSection()
+            . $this->getFooterSection()
             . '</div></body></html>';
 
         return $this->createPDF($html);
