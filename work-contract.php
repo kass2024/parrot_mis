@@ -292,6 +292,23 @@ body {
   color: var(--brand-green);
 }
 
+.fee-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8pt 0 14pt;
+}
+.fee-table th,
+.fee-table td {
+  border: 1px solid #333;
+  padding: 8px;
+  text-align: left;
+  font-size: 11pt;
+}
+.fee-table th {
+  background: #eef5ec;
+  color: var(--brand-green);
+}
+
 .contract-page input[type="text"],
 .contract-page input[type="email"],
 .contract-page input[type="date"],
@@ -579,53 +596,35 @@ button {
 <p class="contract-regions">CANADA • EUROPE • GULF COOPERATION COUNCIL (GCC)</p>
 
 <h2>1. Parties</h2>
-<p>This Strategic Partnership Agreement is entered into between:</p>
-<p style="font-weight:700;color:var(--brand-green);">Partner company</p>
+<p><strong>Parrot Canada Visa Consultant Co. Ltd.</strong> (“Parrot”), a private company limited by shares registered in Rwanda on 11 January 2024, company code/TIN 122190556, represented by Dr. Jean Pierre Twajamahoro, Owner &amp; Managing Director. Canadian business presence: Consultant Parrot Canada.</p>
+<p>Registered address: Nduba, Gasabo, Kigali, Rwanda. Client service office: 141 KG 14 Avenue, Gisozi, near ULK Campus, Kigali. Canada business address: 282 Rue Vezina, App. 204, LaSalle, Quebec H8R 3M9. Email: infos@visaconsultantcanada.com | +1 (431) 302-0226.</p>
+<p style="font-weight:700;color:var(--brand-green);">Partner company (“Partner”)</p>
 <div class="form-section">
-  <h4>Company Information</h4>
   <div class="input-group">
-    <label for="company_name">Company Name *</label>
-    <input type="text" id="company_name" name="company_name" required placeholder="Enter your company name" value="<?= htmlspecialchars($contract['company_name'] ?? '') ?>">
+    <label for="company_name">Partner company *</label>
+    <input type="text" id="company_name" name="company_name" required placeholder="Partner company name" value="<?= htmlspecialchars($contract['company_name'] ?? '') ?>">
   </div>
   <div class="input-group">
-    <label for="representative_name">Representative Name *</label>
-    <input type="text" id="representative_name" name="representative_name" required placeholder="Enter representative name" value="<?= htmlspecialchars($contract['representative_name'] ?? '') ?>">
+    <label for="representative_name">Authorized representative *</label>
+    <input type="text" id="representative_name" name="representative_name" required placeholder="Authorized representative" value="<?= htmlspecialchars($contract['representative_name'] ?? '') ?>">
   </div>
   <div class="input-group">
     <label for="representative_title">Title *</label>
-    <input type="text" id="representative_title" name="representative_title" required placeholder="Enter your title" value="<?= htmlspecialchars($contract['representative_title'] ?? '') ?>">
+    <input type="text" id="representative_title" name="representative_title" required placeholder="Title" value="<?= htmlspecialchars($contract['representative_title'] ?? '') ?>">
   </div>
   <div class="input-group">
-    <label for="company_email">Company Email *</label>
-    <input type="email" id="company_email" name="company_email" required placeholder="Enter your company email" value="<?= htmlspecialchars($contract['company_email'] ?? '') ?>">
+    <label for="company_email">Email *</label>
+    <input type="email" id="company_email" name="company_email" required placeholder="Email" value="<?= htmlspecialchars($contract['company_email'] ?? '') ?>">
   </div>
   <div class="input-group">
-    <label for="company_phone">Company Phone</label>
-    <input type="tel" id="company_phone" name="company_phone" placeholder="Enter your company phone" value="<?= htmlspecialchars($contract['company_phone'] ?? '') ?>">
+    <label for="company_phone">Telephone</label>
+    <input type="tel" id="company_phone" name="company_phone" placeholder="Telephone" value="<?= htmlspecialchars($contract['company_phone'] ?? '') ?>">
   </div>
   <div class="input-group">
-    <label for="company_address">Full Address</label>
-    <input type="text" id="company_address" name="company_address" placeholder="Enter your full address" value="<?= htmlspecialchars($contract['company_address'] ?? '') ?>">
+    <label for="company_address">Address</label>
+    <input type="text" id="company_address" name="company_address" placeholder="Address" value="<?= htmlspecialchars($contract['company_address'] ?? '') ?>">
   </div>
 </div>
-<p>Hereafter referred to as &ldquo;the Partner.&rdquo;</p>
-<p style="font-weight:700;">And:</p>
-<p>
-<strong>Parrot Canada Visa Consultant Co. Ltd</strong><br>
-Representative: Dr Jean Pierre Twajamahoro<br>
-Position: Owner &amp; Managing Director<br>
-Email: infos@visaconsultantcanada.ca<br>
-Phone: +1 (438) 290-6688<br>
-<strong>Rwanda Address:</strong><br>
-Town Center Building, near Simba Supermarket<br>
-2nd Floor, Door F2B-022C, Nyarugenge<br>
-Kigali, Rwanda<br>
-<strong>Canada Address:</strong><br>
-294 Rue Vezina, App 202<br>
-Lasalle, Quebec H8R 3M9, Canada
-</p>
-<p>Hereafter referred to as &ldquo;Parrot.&rdquo;</p>
-<p>Parrot and the Partner are collectively referred to as &ldquo;the parties.&rdquo;</p>
 
 <?php echo pcvc_b2b_work_agreement_body('en', $contract, true); ?>
 
