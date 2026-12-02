@@ -516,6 +516,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['reset_staff_password'
     exit;
 }
 
+/* ============================================================
+   RESEND STAFF CREDENTIALS (SUPERADMIN ONLY)
+============================================================ */
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['resend_staff_credentials']) && $isSuperAdmin) {
+    $postedToken = (string) ($_POST['csrf_token'] ?? '');
+    if ($postedToken === '' || !hash_equals((string) $_SESSION['staff_csrf'], $postedToken)) {
+        $_SESSION['error'] = 'This request expired. Refresh the page and try again.';
+        header('Location: staff-management.php');
+        exit;
+    }
+
+    $id = (int) ($_POST['id'] ?? 0);
+    if ($id < 1) {
+        $_SESSION['error'] = 'Choose a staff account.';
+        header('Location: staff-management.php');
+        exit;
+    }
+    if ($id === (int) $currentUserId) {
+        $_SESSION['error'] = 'Use Reset password for your own account, or ask another superadmin.';
+        header('Location: staff-management.php');
+        exit;
+    }
+
+    $result = pcvc_resend_account_credentials($conn, $id);
+    if (!empty($result['ok'])) {
+        $_SESSION['success'] = 'New login details were emailed to '
+            . (string) ($result['email'] ?? 'the staff member')
+            . '.';
+    } else {
+        $_SESSION['error'] = (string) ($result['error'] ?? 'Could not resend credentials.');
+    }
+    header('Location: staff-management.php');
+    exit;
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['approve_account']) && $isSuperAdmin) {
     $postedToken = (string) ($_POST['csrf_token'] ?? '');
     if ($postedToken === '' || !hash_equals((string) $_SESSION['staff_csrf'], $postedToken)) {
@@ -1490,7 +1525,7 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['reset_credentials']);
         .fold-chevron { color: #94a3b8; transition: transform .15s ease; }
         .account-fold[open] .fold-chevron { transform: rotate(180deg); }
         .summary-actions { display: flex; gap: 8px; flex: 0 0 auto; }
-        .deactivate-btn, .reactivate-btn {
+        .deactivate-btn, .reactivate-btn, .resend-btn {
             border: 0;
             border-radius: 10px;
             padding: 8px 12px;
@@ -1499,6 +1534,7 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['reset_credentials']);
         }
         .deactivate-btn { background: #fff1f2; color: #be123c; }
         .reactivate-btn { background: #ecfdf3; color: #166534; }
+        .resend-btn { background: #eff6ff; color: #1d4ed8; }
         .fold-body { padding: 0 16px 16px; }
         .company-panel {
             background: #f8fbff;
@@ -1915,6 +1951,9 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['reset_credentials']);
                     </div>
                 </div>
                 <span class="summary-actions" onclick="event.stopPropagation();">
+                    <?php if ($isSuperAdmin && !$isOwnProfile && $accountStatus === 'active' && trim((string) ($row['email'] ?? '')) !== ''): ?>
+                    <button type="submit" class="resend-btn" form="resend-<?= (int) $row['id'] ?>" onclick="return confirm('Generate a new password and email login details to <?= $esc($row['email'] ?? '') ?>? Their current password will stop working.');">Resend credentials</button>
+                    <?php endif; ?>
                     <?php if ($isSuperAdmin && !$isOwnProfile && $accountStatus !== 'inactive'): ?>
                     <button type="submit" class="deactivate-btn" form="deact-<?= (int) $row['id'] ?>" onclick="return confirm('Deactivate this account? They will not be able to sign in.');">Deactivate</button>
                     <?php elseif ($isSuperAdmin && $accountStatus === 'inactive'): ?>
@@ -2095,6 +2134,9 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['reset_credentials']);
                             Change photo
                         </label>
                         <button type="submit" name="update_staff" class="btn btn-success btn-sm" onclick="return confirmUpdate()">Save</button>
+                        <?php if (!$isOwnProfile && $accountStatus === 'active' && trim((string) ($row['email'] ?? '')) !== ''): ?>
+                        <button type="submit" class="resend-btn" form="resend-<?= (int) $row['id'] ?>" onclick="return confirm('Generate a new password and email login details to <?= $esc($row['email'] ?? '') ?>? Their current password will stop working.');">Resend credentials</button>
+                        <?php endif; ?>
                         <button type="button" class="btn btn-warning btn-sm" onclick="openResetPassword(<?= (int) $row['id'] ?>, <?= htmlspecialchars(json_encode((string) ($row['username'] ?? '')), ENT_QUOTES, 'UTF-8') ?>, <?= htmlspecialchars(json_encode($displayName), ENT_QUOTES, 'UTF-8') ?>)">Reset password</button>
                         <?php if (!$isOwnProfile): ?>
                         <button type="submit" class="delete-btn" form="del-<?= (int) $row['id'] ?>" onclick="return confirm('Delete this account permanently?');">Delete</button>
@@ -2107,6 +2149,13 @@ unset($_SESSION['success'], $_SESSION['error'], $_SESSION['reset_credentials']);
                 <form method="post" id="del-<?= (int) $row['id'] ?>">
                     <input type="hidden" name="csrf_token" value="<?= $esc($_SESSION['staff_csrf']) ?>">
                     <input type="hidden" name="delete_account" value="1">
+                    <input type="hidden" name="id" value="<?= (int) $row['id'] ?>">
+                </form>
+                <?php endif; ?>
+                <?php if ($isSuperAdmin && !$isOwnProfile && $accountStatus === 'active' && trim((string) ($row['email'] ?? '')) !== ''): ?>
+                <form method="post" id="resend-<?= (int) $row['id'] ?>">
+                    <input type="hidden" name="csrf_token" value="<?= $esc($_SESSION['staff_csrf']) ?>">
+                    <input type="hidden" name="resend_staff_credentials" value="1">
                     <input type="hidden" name="id" value="<?= (int) $row['id'] ?>">
                 </form>
                 <?php endif; ?>
