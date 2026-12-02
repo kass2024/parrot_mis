@@ -548,6 +548,8 @@ $cards = [
     'icon' => 'bi-journal-text',
     'links' => [
       'rotman-applications.php' => 'View Rotman applications',
+      'korea-language-applications.php' => 'Korean Language Program applications',
+      'korea-graduate-applications.php' => 'Graduate Program applications',
     ]
   ],
   'canada_workers' => [
@@ -2631,14 +2633,30 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
         </a>
         <div class="sidebar-submenu" id="submenu_rotman_applications">
           <a href="rotman-application.php" target="_blank" rel="noopener">
-            <i class="bi bi-box-arrow-up-right"></i> Open public form
+            <i class="bi bi-box-arrow-up-right"></i> Open Rotman public form
           </a>
           <a href="#" onclick="return copyRotmanShareLink(event)">
-            <i class="bi bi-link-45deg"></i> Copy &amp; share link
+            <i class="bi bi-link-45deg"></i> Copy &amp; share Rotman link
           </a>
           <?php if (!$isCompanyScopedHome && ($isSuperExecutive || pcvc_is_admission_manager_role($role))): ?>
           <a href="#" onclick="return loadInFrame('rotman-applications.php', 'Rotman student applications')">
-            <i class="bi bi-list-ul"></i> View applications
+            <i class="bi bi-list-ul"></i> View Rotman applications
+          </a>
+          <?php endif; ?>
+          <a href="korea-language-application.php" target="_blank" rel="noopener">
+            <i class="bi bi-box-arrow-up-right"></i> Korean Language Program form
+          </a>
+          <?php if (!$isCompanyScopedHome && ($isSuperExecutive || pcvc_is_admission_manager_role($role))): ?>
+          <a href="#" onclick="return loadInFrame('korea-language-applications.php', 'Korean Language Program applications')">
+            <i class="bi bi-list-ul"></i> Korean Language applications
+          </a>
+          <?php endif; ?>
+          <a href="korea-graduate-application.php" target="_blank" rel="noopener">
+            <i class="bi bi-box-arrow-up-right"></i> Graduate Program form
+          </a>
+          <?php if (!$isCompanyScopedHome && ($isSuperExecutive || pcvc_is_admission_manager_role($role))): ?>
+          <a href="#" onclick="return loadInFrame('korea-graduate-applications.php', 'Graduate Program applications')">
+            <i class="bi bi-list-ul"></i> Graduate Program applications
           </a>
           <?php endif; ?>
         </div>
