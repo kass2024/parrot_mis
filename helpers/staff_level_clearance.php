@@ -243,6 +243,10 @@ function pcvc_staff_level_clearance_catalog(): array
             'admin-special-contracts.php?only=ccn_burundi' => 'CCN Burundi partnership (English)',
             'admin-special-contracts.php?only=ccn_burundi_fr' => 'CCN Burundi partnership (French)',
         ]],
+        'work_contracts' => ['group' => 'PARROT PartnerConnect', 'label' => 'B2B Work Contracts', 'items' => [
+            'admin-generate-work-contract.php' => 'Issue B2B work contract link',
+            'admin-work-contracts.php' => 'View B2B work contracts',
+        ]],
         'agent_contracts' => ['group' => 'PARROT PartnerConnect', 'label' => 'Individual Agent Contracts', 'items' => [
             'admin-generate-agent-contract.php' => 'Issue agent contract link',
             'admin-agent-contracts.php' => 'View agent contracts',
@@ -422,6 +426,7 @@ function pcvc_company_level_clearance_default_denied_menu_keys(): array
         'refund_requests',
         'company_accounts',
         'partner_contracts',
+        'work_contracts',
         'agent_contracts',
         'special_contracts',
         'canada_partner_clients',
