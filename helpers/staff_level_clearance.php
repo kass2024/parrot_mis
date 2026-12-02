@@ -170,7 +170,7 @@ function pcvc_staff_level_clearance_catalog(): array
             'admin-generate-irs-agreement.php' => 'Issue signing link',
             'admin-irs-agreements.php' => 'Signed agreements',
         ]],
-        'staff_reporting' => ['group' => 'Staff Operations', 'label' => 'Staff Management', 'items' => [
+        'staff_reporting' => ['group' => 'STAFF OPERATIONS', 'label' => 'Staff Management', 'items' => [
             'staff-management.php' => 'Accounts management',
             'admin/contracts-admin.php' => 'Staff Employment Contracts',
             'salary-report.php' => 'Requested Salaries',
@@ -183,7 +183,7 @@ function pcvc_staff_level_clearance_catalog(): array
             'staff-warning-letters.php' => 'Staff Warning Letters',
             'mopay-payment-transactions.php' => 'MoPay Transactions',
         ]],
-        'staff_attendance' => ['group' => 'Staff Operations', 'label' => 'Staff Attendance', 'items' => [
+        'staff_attendance' => ['group' => 'STAFF OPERATIONS', 'label' => 'Staff Attendance', 'items' => [
             'attendance-ui.php' => 'Take Attendance',
             'job_todo_list.php' => 'Job To-Do List',
             'daily-work-report.php' => 'Report Daily work',
@@ -196,24 +196,24 @@ function pcvc_staff_level_clearance_catalog(): array
             'jobs_report.php' => 'Job Report',
             'cards/generate_staff_card.php' => 'Generate your service card',
         ]],
-        'commission_request' => ['group' => 'Staff Operations', 'label' => 'Commission Requests', 'items' => [
+        'commission_request' => ['group' => 'STAFF OPERATIONS', 'label' => 'Commission Requests', 'items' => [
             'Commission-Request.php' => 'Request commission',
             'commission-my-requests.php' => 'My requests',
             'commission-requests-report.php' => 'All Requests',
         ]],
-        'marketing' => ['group' => 'Staff Operations', 'label' => 'Marketing', 'items' => [
+        'marketing' => ['group' => 'STAFF OPERATIONS', 'label' => 'Marketing', 'items' => [
             'upload-materials.php' => 'Upload Marketing Materials',
             'get-materials.php' => 'Get Marketing Materials',
             'weekly-advert.php' => 'Weekly Advert',
         ]],
-        'smart_brochure' => ['group' => 'Staff Operations', 'label' => 'Smart Brochure', 'items' => [
+        'smart_brochure' => ['group' => 'STAFF OPERATIONS', 'label' => 'Smart Brochure', 'items' => [
             'marketing-brochures.php' => 'Smart Brochure Sharing',
         ]],
-        'meeting_invitation' => ['group' => 'Staff Operations', 'label' => 'Meeting Invitations', 'items' => [
+        'meeting_invitation' => ['group' => 'STAFF OPERATIONS', 'label' => 'Meeting Invitations', 'items' => [
             'francophonie-meeting-invitation.php' => 'Meeting Invitation',
             'francophonie-meeting-recordings.php' => 'Meeting Recordings',
         ]],
-        'refund_requests' => ['group' => 'Staff Operations', 'label' => 'Refund Management', 'items' => [
+        'refund_requests' => ['group' => 'STAFF OPERATIONS', 'label' => 'Refund Management', 'items' => [
             'refund-requests-report.php' => 'All Refund Requests',
             'refund-requests-report.php?status=pending' => 'Pending',
             'refund-requests-report.php?status=under_review' => 'Under Review',
