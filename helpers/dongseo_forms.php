@@ -623,6 +623,15 @@ function dongseo_application_pdf(string $programKey, array $values): string
     // Clean sans for filled answers — readable and professional on the printed form.
     $font = $metrics->getFont('DejaVu Sans');
     $ink = [0.05, 0.08, 0.14];
+    // Dompdf CPDF::getFontHeight() matches FontMetrics::getFontBaseline(), NOT getFontHeight().
+    // Canvas::text($x,$y) treats $y as glyph TOP; internal baseline = top + cpdfHeight.
+    $cpdfHeight = static function (float $size) use ($metrics, $font): float {
+        return max(1.0, $metrics->getFontBaseline($font, $size));
+    };
+    $textTop = static function (float $underlineY, float $size) use ($cpdfHeight): float {
+        // Layout Y is writing-line mid/rule; keep a clear ~3pt air gap above the ink.
+        return $underlineY - $cpdfHeight($size) - 4.0;
+    };
     $first = true;
     $drawn = [];
 
@@ -668,16 +677,7 @@ function dongseo_application_pdf(string $programKey, array $values): string
             }
             $widthAt = $metrics->getTextWidth($value, $font, $baseSize);
             $size = max(6.5, $baseSize * min(1.0, ((float) $width - 2) / max(1.0, $widthAt)));
-            // Dompdf Canvas::text() Y is the TOP of the glyph box (not baseline).
-            // Internally it draws baseline at top+fontHeight. Layout Y = printed underline,
-            // so top must be underline - fontHeight - gap for text to sit clearly above the line.
-            $fontHeight = $metrics->getFontHeight($font, $size);
-            // Sit just above the underline (layout Y). Extra lift for name write-lines.
-            $gap = (str_contains($name, '_last') || str_contains($name, '_first') || str_contains($name, '_middle') || str_starts_with($name, 'en_') || str_starts_with($name, 'native_') || str_starts_with($name, 'fin_en') || str_starts_with($name, 'fin_native') || str_starts_with($name, 'sponsor_en') || str_starts_with($name, 'sponsor_native'))
-                ? 2.5
-                : 1.0;
-            $top = (float) $y - $fontHeight - $gap;
-            $canvas->text((float) $x + 1, $top, $value, $font, $size, $ink);
+            $canvas->text((float) $x + 1, $textTop((float) $y, $size), $value, $font, $size, $ink);
         }
 
         foreach ($page['areas'] ?? [] as $name => $area) {
@@ -704,15 +704,16 @@ function dongseo_application_pdf(string $programKey, array $values): string
                 }
                 $wrapped[] = $current;
             }
-            $lineH = $metrics->getFontHeight($font, $areaSize) + 2.0;
-            $lineY = (float) $y;
+            // Area Y is the first ruled line / top writing guide inside the box.
+            $lineH = $cpdfHeight($areaSize) + 3.5;
+            $underline = (float) $y;
             $maxY = (float) $y + (float) $height - 4;
             foreach ($wrapped as $line) {
-                if ($lineY + $lineH > $maxY) {
+                if ($underline > $maxY) {
                     break;
                 }
-                $canvas->text((float) $x + 2, $lineY, $line, $font, $areaSize, $ink);
-                $lineY += $lineH;
+                $canvas->text((float) $x + 2, $textTop($underline, $areaSize), $line, $font, $areaSize, $ink);
+                $underline += $lineH;
             }
         }
 
@@ -721,8 +722,8 @@ function dongseo_application_pdf(string $programKey, array $values): string
             foreach ($options as $value => [, $x, $y]) {
                 if (($values[$name] ?? '') === $value) {
                     // SymbolMT empty-box glyph is tall (~6.6×13.5); tick in the visible square.
-                    $cx = (float) $x + 3.2;
-                    $cy = (float) $y + 9.0;
+                    $cx = (float) $x + 3.6;
+                    $cy = (float) $y + 10.2;
                     $canvas->line($cx - 1.9, $cy + 0.2, $cx - 0.2, $cy + 2.0, $ink, 1.25);
                     $canvas->line($cx - 0.2, $cy + 2.0, $cx + 2.4, $cy - 2.1, $ink, 1.25);
                 }
