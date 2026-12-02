@@ -605,6 +605,46 @@ function dongseo_fit_photo_box(string $absPath, float $boxX, float $boxY, float 
     return [$boxX + ($boxW - $w) / 2.0, $boxY + ($boxH - $h) / 2.0, $w, $h];
 }
 
+/**
+ * Split a date string into three parts for form slots (printed slashes stay on the template).
+ * Two-part values (e.g. 11/17) map to first + third slots (MM/YY or DD/YYYY).
+ *
+ * @return array{0:string,1:string,2:string}
+ */
+function dongseo_date_parts(string $value): array
+{
+    $raw = trim($value);
+    if ($raw === '') {
+        return ['', '', ''];
+    }
+    $normalized = preg_replace('/[\s.\-]+/u', '/', $raw) ?? $raw;
+    $parts = array_values(array_filter(
+        explode('/', $normalized),
+        static fn(string $p): bool => $p !== ''
+    ));
+    if (count($parts) === 1) {
+        $digits = preg_replace('/\D+/', '', $parts[0]) ?? '';
+        if (strlen($digits) === 8) {
+            return [substr($digits, 0, 2), substr($digits, 2, 2), substr($digits, 4, 4)];
+        }
+        if (strlen($digits) === 6) {
+            return [substr($digits, 0, 2), substr($digits, 2, 2), substr($digits, 4, 2)];
+        }
+
+        return [$parts[0], '', ''];
+    }
+    if (count($parts) === 2) {
+        // MM/YY (or DD/YYYY) → first two printed slots; leave the third blank.
+        return [$parts[0], $parts[1], ''];
+    }
+
+    return [
+        (string) ($parts[0] ?? ''),
+        (string) ($parts[1] ?? ''),
+        (string) ($parts[2] ?? ''),
+    ];
+}
+
 function dongseo_application_pdf(string $programKey, array $values): string
 {
     require_once dirname(__DIR__) . '/vendor/autoload.php';
@@ -668,6 +708,27 @@ function dongseo_application_pdf(string $programKey, array $values): string
             $value = trim((string) ($values[$name] ?? ''));
             $drawn[$name] = true;
             if ($value === '') {
+                continue;
+            }
+            $kind = (string) ($field[4] ?? '');
+            // Slotted dates: template already prints / separators (att = MM/DD/YY, dmy = DD/MM/YYYY).
+            if (($kind === 'att' || $kind === 'dmy') && isset($field[5], $field[6])) {
+                [$p1, $p2, $p3] = dongseo_date_parts($value);
+                $slots = [
+                    [(float) $field[1], $p1],
+                    [(float) $field[5], $p2],
+                    [(float) $field[6], $p3],
+                ];
+                $size = $kind === 'att' ? 7.0 : 8.5;
+                $yLine = (float) $field[2];
+                // Slotted dates share the slash/underscore baseline (sit on the printed guides).
+                $slotTop = $yLine - $cpdfHeight($size) - ($kind === 'dmy' ? 0.4 : 0.8);
+                foreach ($slots as [$sx, $part]) {
+                    if ($part === '') {
+                        continue;
+                    }
+                    $canvas->text($sx, $slotTop, $part, $font, $size, $ink);
+                }
                 continue;
             }
             [, $x, $y, $width] = $field;
