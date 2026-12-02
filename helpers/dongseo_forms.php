@@ -513,85 +513,60 @@ function dongseo_application_pdf(string $programKey, array $values): string
 {
     require_once dirname(__DIR__) . '/vendor/autoload.php';
     $p = dongseo_program($programKey);
-    $assets = dirname(__DIR__) . '/assets/' . $p['assets'];
-    $pages = dongseo_form_pages($programKey);
-    $pdf = new Dompdf\Dompdf(new Dompdf\Options([
-        'chroot' => $assets,
-        'isFontSubsettingEnabled' => true,
-        'defaultFont' => 'DejaVu Sans',
-    ]));
-    $pdf->setPaper([0, 0, DONGSEO_PAGE_WIDTH, DONGSEO_PAGE_HEIGHT]);
-    $canvas = $pdf->getCanvas();
-    $metrics = $pdf->getFontMetrics();
-    $font = $metrics->getFont('DejaVu Sans');
-    $ink = [0.05, 0.2, 0.12];
-    $first = true;
-    foreach ($pages as $number => $page) {
-        $image = $assets . '/page-' . $number . '.jpg';
-        if (!is_file($image)) {
-            continue;
+    $fields = dongseo_field_map($programKey);
+    $choices = dongseo_choice_map($programKey);
+    $rows = '';
+    foreach (dongseo_sections($programKey) as $section) {
+        $rows .= '<h2>' . dongseo_html($section['title']) . '</h2>';
+        if (!empty($section['hint'])) {
+            $rows .= '<p class="hint">' . dongseo_html((string) $section['hint']) . '</p>';
         }
-        if (!$first) {
-            $canvas->new_page();
-        }
-        $first = false;
-        $canvas->image($image, 0, 0, DONGSEO_PAGE_WIDTH, DONGSEO_PAGE_HEIGHT);
-        foreach ($page['text'] as $name => $field) {
-            $value = trim((string) ($values[$name] ?? ''));
-            if ($value === '') {
+        foreach ($section['choices'] as $choiceName) {
+            if (!isset($choices[$choiceName])) {
                 continue;
             }
-            [, $x, $y, $width] = $field;
-            $widthAtTen = $metrics->getTextWidth($value, $font, 9);
-            $size = 9 * min(1, ((float) $width - 2) / max(1.0, $widthAtTen));
-            $canvas->text((float) $x + 1, (float) $y + 10 - $metrics->getFontBaseline($font, $size), $value, $font, $size, $ink);
+            $val = (string) ($values[$choiceName] ?? '');
+            $label = $choices[$choiceName][$val] ?? ($val !== '' ? $val : '—');
+            $rows .= '<div class="row"><span class="k">' . dongseo_html(ucwords(str_replace('_', ' ', $choiceName)))
+                . '</span><span class="v">' . dongseo_html($label) . '</span></div>';
         }
-        foreach ($page['areas'] ?? [] as $name => $area) {
-            $value = trim((string) ($values[$name] ?? ''));
-            if ($value === '') {
+        foreach ($section['fields'] as $fieldName) {
+            if (!isset($fields[$fieldName])) {
                 continue;
             }
-            [, $x, $y, $width, $height] = $area;
-            $lines = preg_split('/\R/u', $value) ?: [$value];
-            $wrapped = [];
-            foreach ($lines as $line) {
-                $words = preg_split('/\s+/u', $line) ?: [];
-                $current = '';
-                foreach ($words as $word) {
-                    $trial = $current === '' ? $word : $current . ' ' . $word;
-                    if ($metrics->getTextWidth($trial, $font, 8.5) > ((float) $width - 4) && $current !== '') {
-                        $wrapped[] = $current;
-                        $current = $word;
-                    } else {
-                        $current = $trial;
-                    }
-                }
-                $wrapped[] = $current;
+            $val = trim((string) ($values[$fieldName] ?? ''));
+            if ($val === '') {
+                continue;
             }
-            $lineY = (float) $y + 11;
-            $maxY = (float) $y + (float) $height - 4;
-            foreach ($wrapped as $line) {
-                if ($lineY > $maxY) {
-                    break;
-                }
-                $canvas->text((float) $x + 2, $lineY - $metrics->getFontBaseline($font, 8.5), $line, $font, 8.5, $ink);
-                $lineY += 11;
-            }
-        }
-        foreach ($page['choices'] as $name => $options) {
-            foreach ($options as $value => [, $x, $y]) {
-                if (($values[$name] ?? '') === $value) {
-                    $canvas->line((float) $x + 1, (float) $y + 3.5, (float) $x + 3, (float) $y + 5.5, $ink, 1.1);
-                    $canvas->line((float) $x + 3, (float) $y + 5.5, (float) $x + 6, (float) $y + 1, $ink, 1.1);
-                }
-            }
+            $rows .= '<div class="row"><span class="k">' . dongseo_html($fields[$fieldName][0])
+                . '</span><span class="v">' . nl2br(dongseo_html($val)) . '</span></div>';
         }
     }
-    if ($first) {
-        throw new RuntimeException('Dongseo form page images are missing.');
-    }
+    $name = trim(($values['en_first'] ?? '') . ' ' . ($values['en_last'] ?? ''));
+    $html = '<!DOCTYPE html><html><head><meta charset="UTF-8"><style>
+      body{font-family:DejaVu Sans,sans-serif;font-size:11px;color:#111;margin:24px}
+      h1{font-size:16px;margin:0 0 4px;color:#14532d}
+      .sub{color:#64748b;margin:0 0 14px;font-size:10px}
+      h2{font-size:12px;margin:14px 0 6px;padding-bottom:3px;border-bottom:1px solid #d7e7dc;color:#14532d}
+      .hint{color:#64748b;font-size:10px;margin:0 0 8px}
+      .row{display:table;width:100%;margin:0 0 4px}
+      .k,.v{display:table-cell;vertical-align:top}
+      .k{width:38%;color:#475569;padding-right:8px}
+      .v{width:62%;font-weight:600}
+    </style></head><body>
+      <h1>' . dongseo_html($p['title']) . '</h1>
+      <p class="sub">Dongseo University · International Exchange Center · Filled application for '
+        . dongseo_html($name !== '' ? $name : 'Applicant') . '</p>
+      ' . $rows . '
+    </body></html>';
 
-    return $pdf->output();
+    $options = new Dompdf\Options(['defaultFont' => 'DejaVu Sans', 'isRemoteEnabled' => false]);
+    $dompdf = new Dompdf\Dompdf($options);
+    $dompdf->loadHtml($html, 'UTF-8');
+    $dompdf->setPaper('A4', 'portrait');
+    $dompdf->render();
+
+    return $dompdf->output();
 }
 
 function dongseo_send_submission_receipt(string $programKey, string $email, string $fullName, string $reference): bool
