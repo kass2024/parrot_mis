@@ -124,6 +124,7 @@ function dongseo_language_pages(): array
                     'korean_language' => ['Korean Language Program', 70, 668],
                 ],
             ],
+            'photo' => [465.0, 185.0, 90.0, 120.0],
         ],
         2 => [
             'text' => array_merge($edu, [
@@ -295,6 +296,7 @@ function dongseo_graduate_pages(): array
                     'other' => ['Other', 327, 682],
                 ],
             ],
+            'photo' => [465.0, 175.0, 90.0, 120.0],
         ],
         2 => [
             'text' => array_merge($edu, [

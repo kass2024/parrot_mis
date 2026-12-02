@@ -19,17 +19,6 @@ $longFields = [
     'mailing_address', 'guardian_address', 'personal_statement', 'study_plan', 'sponsor_address',
     'med_notes', 'prof_known', 'prof_courses', 'prof_comments', 'eval_student_address',
 ];
-$assetDir = __DIR__ . '/../assets/' . $program['assets'];
-$pageImages = [];
-if (is_dir($assetDir)) {
-    for ($i = 1; $i <= 12; $i++) {
-        $rel = 'assets/' . $program['assets'] . '/page-' . $i . '.jpg';
-        if (is_file(__DIR__ . '/../' . $rel)) {
-            $pageImages[] = $rel;
-        }
-    }
-}
-
 /**
  * @param array<string,string> $values
  * @param array<string,true> $required
@@ -138,21 +127,10 @@ function dongseo_render_choices(string $choiceName, array $values, array $choice
   <div class="form-banner">
     <p class="eyebrow">Dongseo University · International Exchange Center</p>
     <h1><?= dongseo_html($program['title']) ?></h1>
-    <p>Complete every section to match the official paper form. Works on phone, tablet, and desktop.</p>
+    <p>Complete every section. Your answers and photo are transferred onto the official Dongseo form when approved.</p>
   </div>
 
-  <?php if ($pageImages !== []): ?>
-  <div class="ref-strip" aria-label="Original form page previews">
-    <?php foreach ($pageImages as $idx => $img): ?>
-    <a href="<?= dongseo_html($img) ?>" target="_blank" rel="noopener">
-      <img src="<?= dongseo_html($img) ?>" alt="Original page <?= (int) ($idx + 1) ?>" loading="lazy">
-      <span>Page <?= (int) ($idx + 1) ?></span>
-    </a>
-    <?php endforeach; ?>
-  </div>
-  <?php endif; ?>
-
-  <p class="progress-note">Tip: fill one section at a time. Required fields are marked with <span class="req">*</span>.</p>
+  <p class="progress-note">Tip: fill one section at a time. Required fields are marked with <span class="req">*</span>. Upload a clear passport photo (3×4 cm).</p>
 
   <?php if ($errors !== []): ?>
   <div class="form-errors" role="alert">
@@ -161,8 +139,19 @@ function dongseo_render_choices(string $choiceName, array $values, array $choice
   </div>
   <?php endif; ?>
 
-  <form method="post" action="<?= dongseo_html($program['script']) ?>" novalidate>
+  <form method="post" action="<?= dongseo_html($program['script']) ?>" enctype="multipart/form-data" novalidate>
     <input type="hidden" name="token" value="<?= dongseo_html((string) $_SESSION[$sessionKey]) ?>">
+
+    <section class="m-section">
+      <h3>0. Passport photo (3×4 cm)</h3>
+      <p class="hint">Required. JPG, PNG, or WEBP under 3 MB. Placed in the photo box on the original form.</p>
+      <div class="m-grid">
+        <div class="m-field full">
+          <label for="f_photo">Upload photo <span class="req">*</span></label>
+          <input id="f_photo" type="file" name="photo" accept="image/jpeg,image/png,image/webp" required>
+        </div>
+      </div>
+    </section>
 
     <section class="m-section">
       <h3>1. Semester applying for</h3>

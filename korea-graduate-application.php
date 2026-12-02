@@ -21,38 +21,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = 'Reload the form and try again.';
     } else {
         $values = dongseo_collect_fields($dongseoProgram, $submitted, $errors);
+        $photoFile = isset($_FILES['photo']) && is_array($_FILES['photo']) ? $_FILES['photo'] : ['error' => UPLOAD_ERR_NO_FILE];
         if ($errors === []) {
             mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
             try {
                 require __DIR__ . '/db.php';
                 dongseo_ensure_schema($conn, $dongseoProgram);
                 $reference = 'KGP-' . strtoupper(bin2hex(random_bytes(7)));
-                $payload = json_encode($values, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-                $table = dongseo_program($dongseoProgram)['table'];
-                $stmt = $conn->prepare(
-                    "INSERT INTO `{$table}` (reference_id, given_name, surname, email, form_data) VALUES (?, ?, ?, ?, ?)"
-                );
-                $stmt->bind_param(
-                    'sssss',
-                    $reference,
-                    $values['en_first'],
-                    $values['en_last'],
-                    $values['email'],
-                    $payload
-                );
-                $stmt->execute();
-                $stmt->close();
-                $fullName = trim($values['en_first'] . ' ' . $values['en_last']);
-                try {
-                    dongseo_send_submission_receipt($dongseoProgram, $values['email'], $fullName, $reference);
-                } catch (Throwable $mailError) {
-                    error_log('Korea graduate receipt failed (' . $mailError->getMessage() . ')');
+                $photoPath = dongseo_store_photo($dongseoProgram, $reference, $photoFile, $errors);
+                if ($errors === [] && $photoPath !== null) {
+                    $values['photo_path'] = $photoPath;
+                    $payload = json_encode($values, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+                    $table = dongseo_program($dongseoProgram)['table'];
+                    $stmt = $conn->prepare(
+                        "INSERT INTO `{$table}` (reference_id, given_name, surname, email, form_data) VALUES (?, ?, ?, ?, ?)"
+                    );
+                    $stmt->bind_param(
+                        'sssss',
+                        $reference,
+                        $values['en_first'],
+                        $values['en_last'],
+                        $values['email'],
+                        $payload
+                    );
+                    $stmt->execute();
+                    $stmt->close();
+                    $fullName = trim($values['en_first'] . ' ' . $values['en_last']);
+                    try {
+                        dongseo_send_submission_receipt($dongseoProgram, $values['email'], $fullName, $reference);
+                    } catch (Throwable $mailError) {
+                        error_log('Korea graduate receipt failed (' . $mailError->getMessage() . ')');
+                    }
+                    $_SESSION['dongseo_graduate_receipt'] = $reference;
+                    $_SESSION['dongseo_graduate_receipt_email'] = $values['email'];
+                    $_SESSION[$sessionKey] = bin2hex(random_bytes(32));
+                    header('Location: korea-graduate-application.php?submitted=1', true, 303);
+                    exit;
                 }
-                $_SESSION['dongseo_graduate_receipt'] = $reference;
-                $_SESSION['dongseo_graduate_receipt_email'] = $values['email'];
-                $_SESSION[$sessionKey] = bin2hex(random_bytes(32));
-                header('Location: korea-graduate-application.php?submitted=1', true, 303);
-                exit;
+                http_response_code(422);
             } catch (Throwable $error) {
                 error_log('Korea graduate submit failed (' . $error->getMessage() . ')');
                 $errors[] = 'The application could not be saved. Please try again.';

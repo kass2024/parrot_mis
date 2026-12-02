@@ -207,29 +207,10 @@ main{
   padding:10px 14px;
   border-radius:12px;
 }
-.ref-strip{
-  display:flex;
-  gap:8px;
-  overflow-x:auto;
-  padding:2px 0 10px;
-  margin:0 0 8px;
-  -webkit-overflow-scrolling:touch;
-}
-.ref-strip a{
-  flex:0 0 auto;
-  width:88px;
-  border-radius:10px;
-  overflow:hidden;
-  border:1px solid var(--line);
+.m-field input[type=file]{
+  padding:10px;
   background:#fff;
-  text-decoration:none;
-  color:var(--muted);
-  font-size:.68rem;
-  font-weight:700;
-  text-align:center;
 }
-.ref-strip img{display:block;width:100%;aspect-ratio:3/4;object-fit:cover}
-.ref-strip span{display:block;padding:4px 2px}
 @media (max-width:480px){
   main{padding:10px 10px 100px}
   .m-section{padding:14px 12px;border-radius:16px}

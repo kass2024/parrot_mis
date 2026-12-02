@@ -509,64 +509,240 @@ function dongseo_application_by_id(mysqli $conn, string $programKey, int $id): ?
     return $row;
 }
 
+function dongseo_photo_dir(string $programKey): string
+{
+    return dirname(__DIR__) . '/uploads/dongseo/' . $programKey;
+}
+
+/**
+ * @param array<string,mixed> $file $_FILES entry
+ * @param list<string> $errors
+ */
+function dongseo_store_photo(string $programKey, string $reference, array $file, array &$errors): ?string
+{
+    $err = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
+    if ($err === UPLOAD_ERR_NO_FILE) {
+        $errors[] = 'Passport photo (3×4 cm) is required.';
+        return null;
+    }
+    if ($err !== UPLOAD_ERR_OK) {
+        $errors[] = 'Photo upload failed. Please try again.';
+        return null;
+    }
+    $tmp = (string) ($file['tmp_name'] ?? '');
+    $size = (int) ($file['size'] ?? 0);
+    if ($tmp === '' || !is_uploaded_file($tmp) || $size <= 0 || $size > 3 * 1024 * 1024) {
+        $errors[] = 'Photo must be a JPG/PNG under 3 MB.';
+        return null;
+    }
+    $info = @getimagesize($tmp);
+    if ($info === false || !in_array((int) $info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)) {
+        $errors[] = 'Photo must be a JPG, PNG, or WEBP image.';
+        return null;
+    }
+    $ext = ((int) $info[2] === IMAGETYPE_PNG) ? 'png' : (((int) $info[2] === IMAGETYPE_WEBP) ? 'webp' : 'jpg');
+    $dir = dongseo_photo_dir($programKey);
+    if (!is_dir($dir) && !@mkdir($dir, 0755, true)) {
+        $errors[] = 'Could not store the photo.';
+        return null;
+    }
+    $safeRef = preg_replace('/[^A-Za-z0-9_-]/', '', $reference) ?: 'photo';
+    $name = $safeRef . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
+    $dest = $dir . '/' . $name;
+    if (!move_uploaded_file($tmp, $dest)) {
+        $errors[] = 'Could not save the photo.';
+        return null;
+    }
+    @chmod($dest, 0644);
+
+    return 'uploads/dongseo/' . $programKey . '/' . $name;
+}
+
+function dongseo_photo_absolute_path(string $relative): string
+{
+    $relative = str_replace('\\', '/', ltrim($relative, '/'));
+    if ($relative === '' || str_contains($relative, '..')) {
+        return '';
+    }
+
+    return dirname(__DIR__) . '/' . $relative;
+}
+
+/** @return list<string> */
+function dongseo_layout_mapped_keys(string $programKey): array
+{
+    $keys = [];
+    foreach (dongseo_form_pages($programKey) as $page) {
+        foreach (array_keys($page['text'] ?? []) as $name) {
+            $keys[$name] = true;
+        }
+        foreach (array_keys($page['areas'] ?? []) as $name) {
+            $keys[$name] = true;
+        }
+        foreach (array_keys($page['choices'] ?? []) as $name) {
+            $keys[$name] = true;
+        }
+    }
+
+    return array_keys($keys);
+}
+
 function dongseo_application_pdf(string $programKey, array $values): string
 {
     require_once dirname(__DIR__) . '/vendor/autoload.php';
     $p = dongseo_program($programKey);
-    $fields = dongseo_field_map($programKey);
-    $choices = dongseo_choice_map($programKey);
-    $rows = '';
-    foreach (dongseo_sections($programKey) as $section) {
-        $rows .= '<h2>' . dongseo_html($section['title']) . '</h2>';
-        if (!empty($section['hint'])) {
-            $rows .= '<p class="hint">' . dongseo_html((string) $section['hint']) . '</p>';
+    $assets = dirname(__DIR__) . '/assets/' . $p['assets'];
+    $pages = dongseo_form_pages($programKey);
+    $root = dirname(__DIR__);
+    $pdf = new Dompdf\Dompdf(new Dompdf\Options([
+        'chroot' => $root,
+        'isFontSubsettingEnabled' => true,
+        'defaultFont' => 'DejaVu Sans',
+    ]));
+    $pdf->setPaper([0, 0, DONGSEO_PAGE_WIDTH, DONGSEO_PAGE_HEIGHT]);
+    $canvas = $pdf->getCanvas();
+    $metrics = $pdf->getFontMetrics();
+    $font = $metrics->getFont('DejaVu Sans');
+    $ink = [0.05, 0.18, 0.12];
+    $first = true;
+    $drawn = [];
+
+    foreach ($pages as $number => $page) {
+        $image = $assets . '/page-' . $number . '.jpg';
+        if (!is_file($image)) {
+            continue;
         }
-        foreach ($section['choices'] as $choiceName) {
-            if (!isset($choices[$choiceName])) {
-                continue;
-            }
-            $val = (string) ($values[$choiceName] ?? '');
-            $label = $choices[$choiceName][$val] ?? ($val !== '' ? $val : '—');
-            $rows .= '<div class="row"><span class="k">' . dongseo_html(ucwords(str_replace('_', ' ', $choiceName)))
-                . '</span><span class="v">' . dongseo_html($label) . '</span></div>';
+        if (!$first) {
+            $canvas->new_page();
         }
-        foreach ($section['fields'] as $fieldName) {
-            if (!isset($fields[$fieldName])) {
+        $first = false;
+        $canvas->image($image, 0, 0, DONGSEO_PAGE_WIDTH, DONGSEO_PAGE_HEIGHT);
+
+        if (!empty($page['photo']) && is_array($page['photo'])) {
+            $rel = trim((string) ($values['photo_path'] ?? ''));
+            $abs = $rel !== '' ? dongseo_photo_absolute_path($rel) : '';
+            if ($abs !== '' && is_file($abs)) {
+                [$px, $py, $pw, $ph] = $page['photo'];
+                $canvas->image($abs, (float) $px, (float) $py, (float) $pw, (float) $ph);
+            }
+        }
+
+        foreach ($page['text'] as $name => $field) {
+            $value = trim((string) ($values[$name] ?? ''));
+            $drawn[$name] = true;
+            if ($value === '') {
                 continue;
             }
-            $val = trim((string) ($values[$fieldName] ?? ''));
-            if ($val === '') {
+            [, $x, $y, $width] = $field;
+            $widthAt = $metrics->getTextWidth($value, $font, 9);
+            $size = 9 * min(1, ((float) $width - 2) / max(1.0, $widthAt));
+            $canvas->text((float) $x + 1, (float) $y + 10 - $metrics->getFontBaseline($font, $size), $value, $font, $size, $ink);
+        }
+
+        foreach ($page['areas'] ?? [] as $name => $area) {
+            $value = trim((string) ($values[$name] ?? ''));
+            $drawn[$name] = true;
+            if ($value === '') {
                 continue;
             }
-            $rows .= '<div class="row"><span class="k">' . dongseo_html($fields[$fieldName][0])
-                . '</span><span class="v">' . nl2br(dongseo_html($val)) . '</span></div>';
+            [, $x, $y, $width, $height] = $area;
+            $lines = preg_split('/\R/u', $value) ?: [$value];
+            $wrapped = [];
+            foreach ($lines as $line) {
+                $words = preg_split('/\s+/u', $line) ?: [];
+                $current = '';
+                foreach ($words as $word) {
+                    $trial = $current === '' ? $word : $current . ' ' . $word;
+                    if ($metrics->getTextWidth($trial, $font, 8.5) > ((float) $width - 4) && $current !== '') {
+                        $wrapped[] = $current;
+                        $current = $word;
+                    } else {
+                        $current = $trial;
+                    }
+                }
+                $wrapped[] = $current;
+            }
+            $lineY = (float) $y + 11;
+            $maxY = (float) $y + (float) $height - 4;
+            foreach ($wrapped as $line) {
+                if ($lineY > $maxY) {
+                    break;
+                }
+                $canvas->text((float) $x + 2, $lineY - $metrics->getFontBaseline($font, 8.5), $line, $font, 8.5, $ink);
+                $lineY += 11;
+            }
+        }
+
+        foreach ($page['choices'] as $name => $options) {
+            $drawn[$name] = true;
+            foreach ($options as $value => [, $x, $y]) {
+                if (($values[$name] ?? '') === $value) {
+                    $canvas->line((float) $x + 1, (float) $y + 3.5, (float) $x + 3, (float) $y + 5.5, $ink, 1.1);
+                    $canvas->line((float) $x + 3, (float) $y + 5.5, (float) $x + 6, (float) $y + 1, $ink, 1.1);
+                }
+            }
         }
     }
-    $name = trim(($values['en_first'] ?? '') . ' ' . ($values['en_last'] ?? ''));
-    $html = '<!DOCTYPE html><html><head><meta charset="UTF-8"><style>
-      body{font-family:DejaVu Sans,sans-serif;font-size:11px;color:#111;margin:24px}
-      h1{font-size:16px;margin:0 0 4px;color:#14532d}
-      .sub{color:#64748b;margin:0 0 14px;font-size:10px}
-      h2{font-size:12px;margin:14px 0 6px;padding-bottom:3px;border-bottom:1px solid #d7e7dc;color:#14532d}
-      .hint{color:#64748b;font-size:10px;margin:0 0 8px}
-      .row{display:table;width:100%;margin:0 0 4px}
-      .k,.v{display:table-cell;vertical-align:top}
-      .k{width:38%;color:#475569;padding-right:8px}
-      .v{width:62%;font-weight:600}
-    </style></head><body>
-      <h1>' . dongseo_html($p['title']) . '</h1>
-      <p class="sub">Dongseo University · International Exchange Center · Filled application for '
-        . dongseo_html($name !== '' ? $name : 'Applicant') . '</p>
-      ' . $rows . '
-    </body></html>';
 
-    $options = new Dompdf\Options(['defaultFont' => 'DejaVu Sans', 'isRemoteEnabled' => false]);
-    $dompdf = new Dompdf\Dompdf($options);
-    $dompdf->loadHtml($html, 'UTF-8');
-    $dompdf->setPaper('A4', 'portrait');
-    $dompdf->render();
+    if ($first) {
+        throw new RuntimeException('Dongseo form page images are missing.');
+    }
 
-    return $dompdf->output();
+    // Ensure no filled HTML field is lost: appendix page for unmapped / overflow values.
+    $fields = dongseo_field_map($programKey);
+    $choices = dongseo_choice_map($programKey);
+    $extra = [];
+    foreach ($fields as $name => [$label]) {
+        if (isset($drawn[$name])) {
+            continue;
+        }
+        $val = trim((string) ($values[$name] ?? ''));
+        if ($val !== '') {
+            $extra[] = [$label, $val];
+        }
+    }
+    foreach ($choices as $name => $options) {
+        if (isset($drawn[$name])) {
+            continue;
+        }
+        $val = (string) ($values[$name] ?? '');
+        if ($val !== '') {
+            $extra[] = [ucwords(str_replace('_', ' ', $name)), $options[$val] ?? $val];
+        }
+    }
+    if ($extra !== []) {
+        $canvas->new_page();
+        $y = 40.0;
+        $canvas->text(40, $y, 'Additional transferred answers', $font, 12, $ink);
+        $y += 22;
+        foreach ($extra as [$label, $val]) {
+            $line = $label . ': ' . $val;
+            $chunks = [];
+            $words = preg_split('/\s+/u', $line) ?: [$line];
+            $cur = '';
+            foreach ($words as $w) {
+                $trial = $cur === '' ? $w : $cur . ' ' . $w;
+                if ($metrics->getTextWidth($trial, $font, 9) > 500 && $cur !== '') {
+                    $chunks[] = $cur;
+                    $cur = $w;
+                } else {
+                    $cur = $trial;
+                }
+            }
+            $chunks[] = $cur;
+            foreach ($chunks as $chunk) {
+                if ($y > 800) {
+                    $canvas->new_page();
+                    $y = 40;
+                }
+                $canvas->text(40, $y, $chunk, $font, 9, $ink);
+                $y += 13;
+            }
+            $y += 4;
+        }
+    }
+
+    return $pdf->output();
 }
 
 function dongseo_send_submission_receipt(string $programKey, string $email, string $fullName, string $reference): bool
