@@ -587,6 +587,24 @@ function dongseo_layout_mapped_keys(string $programKey): array
     return array_keys($keys);
 }
 
+/**
+ * Fit an image inside a box (contain), centered. Returns [x, y, w, h] in PDF points.
+ *
+ * @return array{0:float,1:float,2:float,3:float}
+ */
+function dongseo_fit_photo_box(string $absPath, float $boxX, float $boxY, float $boxW, float $boxH): array
+{
+    $info = @getimagesize($absPath);
+    if ($info === false || ($info[0] ?? 0) < 1 || ($info[1] ?? 0) < 1) {
+        return [$boxX, $boxY, $boxW, $boxH];
+    }
+    $scale = min($boxW / (float) $info[0], $boxH / (float) $info[1]);
+    $w = (float) $info[0] * $scale;
+    $h = (float) $info[1] * $scale;
+
+    return [$boxX + ($boxW - $w) / 2.0, $boxY + ($boxH - $h) / 2.0, $w, $h];
+}
+
 function dongseo_application_pdf(string $programKey, array $values): string
 {
     require_once dirname(__DIR__) . '/vendor/autoload.php';
@@ -602,10 +620,9 @@ function dongseo_application_pdf(string $programKey, array $values): string
     $pdf->setPaper([0, 0, DONGSEO_PAGE_WIDTH, DONGSEO_PAGE_HEIGHT]);
     $canvas = $pdf->getCanvas();
     $metrics = $pdf->getFontMetrics();
+    // Clean sans for filled answers — readable and professional on the printed form.
     $font = $metrics->getFont('DejaVu Sans');
-    $ink = [0.05, 0.18, 0.12];
-    // Dompdf CPDF text() uses baseline Y; small lift so glyphs sit on printed underlines.
-    $textYAdjust = -2.0;
+    $ink = [0.05, 0.08, 0.14];
     $first = true;
     $drawn = [];
 
@@ -625,7 +642,16 @@ function dongseo_application_pdf(string $programKey, array $values): string
             $abs = $rel !== '' ? dongseo_photo_absolute_path($rel) : '';
             if ($abs !== '' && is_file($abs)) {
                 [$px, $py, $pw, $ph] = $page['photo'];
-                $canvas->image($abs, (float) $px, (float) $py, (float) $pw, (float) $ph);
+                // Inset slightly inside the printed 3×4cm frame, then contain-fit.
+                $inset = 1.5;
+                [$dx, $dy, $dw, $dh] = dongseo_fit_photo_box(
+                    $abs,
+                    (float) $px + $inset,
+                    (float) $py + $inset,
+                    max(10.0, (float) $pw - 2 * $inset),
+                    max(10.0, (float) $ph - 2 * $inset)
+                );
+                $canvas->image($abs, $dx, $dy, $dw, $dh);
             }
         }
 
@@ -636,10 +662,22 @@ function dongseo_application_pdf(string $programKey, array $values): string
                 continue;
             }
             [, $x, $y, $width] = $field;
-            $widthAt = $metrics->getTextWidth($value, $font, 9);
-            $size = 9 * min(1, ((float) $width - 2) / max(1.0, $widthAt));
-            // Dompdf CPDF y is the text baseline; layout coords are underline/baseline targets.
-            $canvas->text((float) $x + 1, (float) $y + $textYAdjust, $value, $font, $size, $ink);
+            $baseSize = str_contains($name, 'address') || str_contains($name, 'email') ? 8.0 : 9.0;
+            if (str_starts_with($name, 'sec') || str_starts_with($name, 'ps')) {
+                $baseSize = 7.5;
+            }
+            $widthAt = $metrics->getTextWidth($value, $font, $baseSize);
+            $size = max(6.5, $baseSize * min(1.0, ((float) $width - 2) / max(1.0, $widthAt)));
+            // Dompdf Canvas::text() Y is the TOP of the glyph box (not baseline).
+            // Internally it draws baseline at top+fontHeight. Layout Y = printed underline,
+            // so top must be underline - fontHeight - gap for text to sit clearly above the line.
+            $fontHeight = $metrics->getFontHeight($font, $size);
+            // Sit just above the underline (layout Y). Extra lift for name write-lines.
+            $gap = (str_contains($name, '_last') || str_contains($name, '_first') || str_contains($name, '_middle') || str_starts_with($name, 'en_') || str_starts_with($name, 'native_') || str_starts_with($name, 'fin_en') || str_starts_with($name, 'fin_native') || str_starts_with($name, 'sponsor_en') || str_starts_with($name, 'sponsor_native'))
+                ? 2.5
+                : 1.0;
+            $top = (float) $y - $fontHeight - $gap;
+            $canvas->text((float) $x + 1, $top, $value, $font, $size, $ink);
         }
 
         foreach ($page['areas'] ?? [] as $name => $area) {
@@ -649,6 +687,7 @@ function dongseo_application_pdf(string $programKey, array $values): string
                 continue;
             }
             [, $x, $y, $width, $height] = $area;
+            $areaSize = 8.5;
             $lines = preg_split('/\R/u', $value) ?: [$value];
             $wrapped = [];
             foreach ($lines as $line) {
@@ -656,7 +695,7 @@ function dongseo_application_pdf(string $programKey, array $values): string
                 $current = '';
                 foreach ($words as $word) {
                     $trial = $current === '' ? $word : $current . ' ' . $word;
-                    if ($metrics->getTextWidth($trial, $font, 8.5) > ((float) $width - 4) && $current !== '') {
+                    if ($metrics->getTextWidth($trial, $font, $areaSize) > ((float) $width - 4) && $current !== '') {
                         $wrapped[] = $current;
                         $current = $word;
                     } else {
@@ -665,14 +704,15 @@ function dongseo_application_pdf(string $programKey, array $values): string
                 }
                 $wrapped[] = $current;
             }
-            $lineY = (float) $y + 10 + $textYAdjust;
+            $lineH = $metrics->getFontHeight($font, $areaSize) + 2.0;
+            $lineY = (float) $y;
             $maxY = (float) $y + (float) $height - 4;
             foreach ($wrapped as $line) {
-                if ($lineY > $maxY) {
+                if ($lineY + $lineH > $maxY) {
                     break;
                 }
-                $canvas->text((float) $x + 2, $lineY, $line, $font, 8.5, $ink);
-                $lineY += 11;
+                $canvas->text((float) $x + 2, $lineY, $line, $font, $areaSize, $ink);
+                $lineY += $lineH;
             }
         }
 
@@ -680,11 +720,11 @@ function dongseo_application_pdf(string $programKey, array $values): string
             $drawn[$name] = true;
             foreach ($options as $value => [, $x, $y]) {
                 if (($values[$name] ?? '') === $value) {
-                    // SymbolMT empty-box glyph is tall (~6.6×13.5); tick centered on visible square.
-                    $cx = (float) $x + 3.5;
-                    $cy = (float) $y + 8.4;
-                    $canvas->line($cx - 1.8, $cy + 0.3, $cx - 0.15, $cy + 1.9, $ink, 1.2);
-                    $canvas->line($cx - 0.15, $cy + 1.9, $cx + 2.3, $cy - 2.0, $ink, 1.2);
+                    // SymbolMT empty-box glyph is tall (~6.6×13.5); tick in the visible square.
+                    $cx = (float) $x + 3.2;
+                    $cy = (float) $y + 9.0;
+                    $canvas->line($cx - 1.9, $cy + 0.2, $cx - 0.2, $cy + 2.0, $ink, 1.25);
+                    $canvas->line($cx - 0.2, $cy + 2.0, $cx + 2.4, $cy - 2.1, $ink, 1.25);
                 }
             }
         }
@@ -802,7 +842,7 @@ function dongseo_send_approved_application(string $programKey, array $applicatio
                 . dongseo_html($reference) . ' is attached.</p>'
                 . '<p style="color:#64748b;font-size:13px">To: ' . dongseo_html(implode(', ', $recipients))
                 . '<br>CC: ' . dongseo_html(dongseo_approval_cc_email()) . '</p>',
-            [['path' => $attachment, 'name' => $p['prefix'] . '-' . $reference . '.pdf']],
+            [['path' => $attachment, 'name' => (str_starts_with($reference, $p['prefix'] . '-') ? $reference : $p['prefix'] . '-' . $reference) . '.pdf']],
             [],
             static function () {
                 $mail = xander_create_phpmailer_applicant_sender();
