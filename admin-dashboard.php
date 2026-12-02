@@ -2396,8 +2396,8 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
       'study' => ['all_admissions', 'loan_applications', 'I-20_applications', 'credit_transfer', 'german_language_contracts', 'noble_education', 'malta_courses', 'eci_malta', 'rotman_applications', 'korea_language_applications', 'korea_graduate_applications', 'contracts', 'student_consent'],
       'work' => ['jobsabrod', 'francophonie_mobility', 'canada_workers', 'employment_opportunities', 'employment_agreement', 'dubai_work', 'czech_work'],
       'visit' => ['visit_study_visa', 'canada_medical', 'korea_event_participation', 'korea_invitation_contracts', 'client_consent', 'immigration_records'],
-      'partners' => ['staff_reporting', 'staff_attendance', 'commission_request', 'marketing', 'smart_brochure', 'meeting_invitation', 'refund_requests', 'company_accounts', 'partner_contracts', 'agent_contracts', 'special_contracts'],
-      'connect' => ['canada_partner_clients'],
+      'partners' => ['staff_reporting', 'staff_attendance', 'commission_request', 'marketing', 'smart_brochure', 'meeting_invitation', 'refund_requests'],
+      'connect' => ['canada_partner_clients', 'company_accounts', 'partner_contracts', 'agent_contracts', 'special_contracts'],
       'finance' => ['finance'],
       'system' => ['platform', 'website_management', 'job_platforms'],
     ];
@@ -3154,7 +3154,7 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
       <?php if (!empty($pcvcSidebarGroupOpen['partners'])): ?>
       <a href="#group_partners" class="sidebar-link sidebar-group-link" onclick="toggleSidebarGroup('partners'); return false;">
         <i class="bi bi-people"></i>
-        <span>Partners & Operations</span>
+        <span>Staff Operations</span>
         <i class="bi bi-chevron-down arrow"></i>
       </a>
       <div class="sidebar-group" id="group_partners">
@@ -3377,6 +3377,24 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
           </a>
         </div>
         <?php endif; ?>
+      </div>
+      <?php endif; ?>
+
+      <?php if (!empty($pcvcSidebarGroupOpen['connect'])): ?>
+      <a href="#group_connect" class="sidebar-link sidebar-group-link" onclick="toggleSidebarGroup('connect'); return false;">
+        <i class="bi bi-person-lines-fill"></i>
+        <span class="as-written">PARROT PartnerConnect</span>
+        <i class="bi bi-chevron-down arrow"></i>
+      </a>
+      <div class="sidebar-group" id="group_connect">
+        <a href="#" class="sidebar-link" onclick="return loadInFrame('canada-partners.php', 'PARROT PartnerConnect')">
+          <i class="bi bi-grid"></i>
+          <span>Partners and client monitor</span>
+        </a>
+        <a href="#" class="sidebar-link" onclick="return loadInFrame('canada-partners.php#partner-form', 'Add a partner')">
+          <i class="bi bi-person-plus"></i>
+          <span>Add a partner</span>
+        </a>
   <?php if (in_array('company_accounts', $allowedSidebarItems) && ($isSuperExecutive || $pcvcStaffClearanceOn)): ?>
         <a href="#company_accounts" class="sidebar-link" onclick="toggleSidebarMenu('company_accounts')">
           <i class="bi bi-building"></i>
@@ -3471,24 +3489,6 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
           </a>
         </div>
         <?php endif; ?>
-      </div>
-      <?php endif; ?>
-
-      <?php if (!empty($pcvcSidebarGroupOpen['connect'])): ?>
-      <a href="#group_connect" class="sidebar-link sidebar-group-link" onclick="toggleSidebarGroup('connect'); return false;">
-        <i class="bi bi-person-lines-fill"></i>
-        <span class="as-written">PARROT PartnerConnect</span>
-        <i class="bi bi-chevron-down arrow"></i>
-      </a>
-      <div class="sidebar-group" id="group_connect">
-        <a href="#" class="sidebar-link" onclick="return loadInFrame('canada-partners.php', 'PARROT PartnerConnect')">
-          <i class="bi bi-grid"></i>
-          <span>Partners and client monitor</span>
-        </a>
-        <a href="#" class="sidebar-link" onclick="return loadInFrame('canada-partners.php#partner-form', 'Add a partner')">
-          <i class="bi bi-person-plus"></i>
-          <span>Add a partner</span>
-        </a>
       </div>
       <?php endif; ?>
 

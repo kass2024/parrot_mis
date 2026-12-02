@@ -170,7 +170,7 @@ function pcvc_staff_level_clearance_catalog(): array
             'admin-generate-irs-agreement.php' => 'Issue signing link',
             'admin-irs-agreements.php' => 'Signed agreements',
         ]],
-        'staff_reporting' => ['group' => 'Partners & Operations', 'label' => 'Staff Management', 'items' => [
+        'staff_reporting' => ['group' => 'Staff Operations', 'label' => 'Staff Management', 'items' => [
             'staff-management.php' => 'Accounts management',
             'admin/contracts-admin.php' => 'Staff Employment Contracts',
             'salary-report.php' => 'Requested Salaries',
@@ -183,7 +183,7 @@ function pcvc_staff_level_clearance_catalog(): array
             'staff-warning-letters.php' => 'Staff Warning Letters',
             'mopay-payment-transactions.php' => 'MoPay Transactions',
         ]],
-        'staff_attendance' => ['group' => 'Partners & Operations', 'label' => 'Staff Attendance', 'items' => [
+        'staff_attendance' => ['group' => 'Staff Operations', 'label' => 'Staff Attendance', 'items' => [
             'attendance-ui.php' => 'Take Attendance',
             'job_todo_list.php' => 'Job To-Do List',
             'daily-work-report.php' => 'Report Daily work',
@@ -196,24 +196,24 @@ function pcvc_staff_level_clearance_catalog(): array
             'jobs_report.php' => 'Job Report',
             'cards/generate_staff_card.php' => 'Generate your service card',
         ]],
-        'commission_request' => ['group' => 'Partners & Operations', 'label' => 'Commission Requests', 'items' => [
+        'commission_request' => ['group' => 'Staff Operations', 'label' => 'Commission Requests', 'items' => [
             'Commission-Request.php' => 'Request commission',
             'commission-my-requests.php' => 'My requests',
             'commission-requests-report.php' => 'All Requests',
         ]],
-        'marketing' => ['group' => 'Partners & Operations', 'label' => 'Marketing', 'items' => [
+        'marketing' => ['group' => 'Staff Operations', 'label' => 'Marketing', 'items' => [
             'upload-materials.php' => 'Upload Marketing Materials',
             'get-materials.php' => 'Get Marketing Materials',
             'weekly-advert.php' => 'Weekly Advert',
         ]],
-        'smart_brochure' => ['group' => 'Partners & Operations', 'label' => 'Smart Brochure', 'items' => [
+        'smart_brochure' => ['group' => 'Staff Operations', 'label' => 'Smart Brochure', 'items' => [
             'marketing-brochures.php' => 'Smart Brochure Sharing',
         ]],
-        'meeting_invitation' => ['group' => 'Partners & Operations', 'label' => 'Meeting Invitations', 'items' => [
+        'meeting_invitation' => ['group' => 'Staff Operations', 'label' => 'Meeting Invitations', 'items' => [
             'francophonie-meeting-invitation.php' => 'Meeting Invitation',
             'francophonie-meeting-recordings.php' => 'Meeting Recordings',
         ]],
-        'refund_requests' => ['group' => 'Partners & Operations', 'label' => 'Refund Management', 'items' => [
+        'refund_requests' => ['group' => 'Staff Operations', 'label' => 'Refund Management', 'items' => [
             'refund-requests-report.php' => 'All Refund Requests',
             'refund-requests-report.php?status=pending' => 'Pending',
             'refund-requests-report.php?status=under_review' => 'Under Review',
@@ -230,24 +230,24 @@ function pcvc_staff_level_clearance_catalog(): array
             'finance-budget.php' => 'Monthly budget',
             'finance-request.php' => 'Request from a budget line',
         ]],
-        'company_accounts' => ['group' => 'Partners & Operations', 'label' => 'Companies Management', 'items' => [
+        'company_accounts' => ['group' => 'PARROT PartnerConnect', 'label' => 'Companies Management', 'items' => [
             'companies-management.php' => 'Approve and manage companies',
             'companies-management.php?tab=hosted' => 'Hosted company MIS',
             'company-dashboard.php' => 'Company activity dashboard',
             'register.php?type=company' => 'Company signup link',
         ]],
-        'partner_contracts' => ['group' => 'Partners & Operations', 'label' => 'B2B Partner Contracts', 'items' => [
+        'partner_contracts' => ['group' => 'PARROT PartnerConnect', 'label' => 'B2B Partner Contracts', 'items' => [
             'admin-generate-partner-contract.php' => 'Issue partner contract link (English)',
             'admin-generate-partner-contract-french.php' => 'Issue partner contract link (French)',
             'admin-partner-contracts.php' => 'View partner contracts',
             'admin-special-contracts.php?only=ccn_burundi' => 'CCN Burundi partnership (English)',
             'admin-special-contracts.php?only=ccn_burundi_fr' => 'CCN Burundi partnership (French)',
         ]],
-        'agent_contracts' => ['group' => 'Partners & Operations', 'label' => 'Individual Agent Contracts', 'items' => [
+        'agent_contracts' => ['group' => 'PARROT PartnerConnect', 'label' => 'Individual Agent Contracts', 'items' => [
             'admin-generate-agent-contract.php' => 'Issue agent contract link',
             'admin-agent-contracts.php' => 'View agent contracts',
         ]],
-        'special_contracts' => ['group' => 'Partners & Operations', 'label' => 'Special Service Contracts', 'items' => [
+        'special_contracts' => ['group' => 'PARROT PartnerConnect', 'label' => 'Special Service Contracts', 'items' => [
             'admin-special-contracts.php' => 'Special contracts',
         ]],
         'platform' => ['group' => 'System & Account', 'label' => 'Platform Management', 'items' => [
