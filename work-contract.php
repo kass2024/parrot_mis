@@ -605,6 +605,10 @@ button {
     <input type="text" id="company_name" name="company_name" required placeholder="Partner company name" value="<?= htmlspecialchars($contract['company_name'] ?? '') ?>">
   </div>
   <div class="input-group">
+    <label for="registration_number">Registration number / country</label>
+    <input type="text" id="registration_number" name="registration_number" placeholder="Registration number / country" value="<?= htmlspecialchars($contract['registration_number'] ?? '') ?>">
+  </div>
+  <div class="input-group">
     <label for="representative_name">Authorized representative *</label>
     <input type="text" id="representative_name" name="representative_name" required placeholder="Authorized representative" value="<?= htmlspecialchars($contract['representative_name'] ?? '') ?>">
   </div>
@@ -799,6 +803,7 @@ Contract Reference: <?= htmlspecialchars($contract['contract_token']) ?>
   const btnSubmit = document.getElementById('signContract');
 
   const inputCompany = document.getElementById('company_name');
+  const inputRegistration = document.getElementById('registration_number');
   const inputName = document.getElementById('representative_name');
   const inputTitle = document.getElementById('representative_title');
   const inputEmail = document.getElementById('company_email');
@@ -1047,6 +1052,7 @@ Contract Reference: <?= htmlspecialchars($contract['contract_token']) ?>
 
   function syncSignatureDisplay() {
     const companyValue = inputCompany ? inputCompany.value.trim() : '';
+    const registrationValue = inputRegistration ? inputRegistration.value.trim() : '';
     const nameValue = inputName ? inputName.value.trim() : '';
     const titleValue = inputTitle ? inputTitle.value.trim() : '';
     const emailValue = inputEmail ? inputEmail.value.trim() : '';
@@ -1063,6 +1069,7 @@ Contract Reference: <?= htmlspecialchars($contract['contract_token']) ?>
 
     const mirrored = {
       company_name: companyValue,
+      registration_number: registrationValue,
       representative_name: nameValue,
       representative_title: titleValue,
       company_email: emailValue,
@@ -1109,7 +1116,7 @@ Contract Reference: <?= htmlspecialchars($contract['contract_token']) ?>
     if (parrotDate) parrotDate.textContent = today.replace(/-/g, '/');
   }
 
-  [inputCompany, inputName, inputTitle, inputEmail, inputPhone, inputAddress].forEach((el) => {
+  [inputCompany, inputRegistration, inputName, inputTitle, inputEmail, inputPhone, inputAddress].forEach((el) => {
     if (!el) return;
     ['input', 'change', 'keyup', 'paste'].forEach((evt) => {
       el.addEventListener(evt, syncSignatureDisplay);
@@ -1128,6 +1135,7 @@ Contract Reference: <?= htmlspecialchars($contract['contract_token']) ?>
     }
 
     const finalCompany = inputCompany ? inputCompany.value.trim() : '';
+    const finalRegistration = inputRegistration ? inputRegistration.value.trim() : '';
     const finalEmail = inputEmail ? inputEmail.value.trim() : '';
     const finalPhone = inputPhone ? inputPhone.value.trim() : '';
     const finalAddress = inputAddress ? inputAddress.value.trim() : '';
@@ -1174,6 +1182,7 @@ Contract Reference: <?= htmlspecialchars($contract['contract_token']) ?>
       signed_date: signedDate,
       signature: signatureImage,
       company_name: finalCompany,
+      registration_number: finalRegistration,
       company_phone: finalPhone,
       company_address: finalAddress
     };

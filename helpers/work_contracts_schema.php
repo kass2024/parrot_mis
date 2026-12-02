@@ -18,6 +18,7 @@ function pcvc_ensure_work_contracts_schema(mysqli $conn): void
             language VARCHAR(16) NOT NULL DEFAULT 'english',
             status VARCHAR(32) NOT NULL DEFAULT 'pending',
             company_name VARCHAR(255) NULL,
+            registration_number VARCHAR(255) NULL,
             company_email VARCHAR(255) NULL,
             company_phone VARCHAR(64) NULL,
             company_address TEXT NULL,
@@ -35,6 +36,12 @@ function pcvc_ensure_work_contracts_schema(mysqli $conn): void
             KEY idx_work_contracts_status (status)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     ");
+
+    // Existing installs: add registration_number if missing
+    $col = $conn->query("SHOW COLUMNS FROM work_contracts LIKE 'registration_number'");
+    if ($col && $col->num_rows === 0) {
+        $conn->query("ALTER TABLE work_contracts ADD COLUMN registration_number VARCHAR(255) NULL AFTER company_name");
+    }
 
     $conn->query("
         CREATE TABLE IF NOT EXISTS work_signatures (

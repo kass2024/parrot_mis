@@ -22,6 +22,7 @@ class EnglishWorkContractPDF extends ProfessionalPDFGenerator
                 wc.language,
                 wc.status,
                 wc.company_name,
+                wc.registration_number,
                 wc.company_email,
                 wc.company_phone,
                 wc.company_address,
@@ -311,6 +312,7 @@ CSS;
     protected function getPartiesSection(): string
     {
         $partnerName = $this->esc($this->filled((string) ($this->contract['company_name'] ?? '')));
+        $registration = $this->esc($this->filled((string) ($this->contract['registration_number'] ?? '')));
         $repName = $this->esc($this->filled((string) ($this->contract['representative_name'] ?? '')));
         $repTitle = $this->esc($this->filled((string) ($this->contract['representative_title'] ?? '')));
         $email = $this->esc($this->filled((string) (($this->contract['company_email'] ?: $this->contract['representative_email']) ?? '')));
@@ -332,7 +334,7 @@ CSS;
 <p class="partner-id-title">Partner company (“Partner”) — identification</p>
 <table class="partner-id-table">
 <tr><td class="label">Partner company</td><td class="value">{$partnerName}</td></tr>
-<tr><td class="label">Registration number / country</td><td class="value">—</td></tr>
+<tr><td class="label">Registration number / country</td><td class="value">{$registration}</td></tr>
 <tr><td class="label">Authorized representative / title</td><td class="value">{$repCombined}</td></tr>
 <tr><td class="label">Address</td><td class="value">{$address}</td></tr>
 <tr><td class="label">Email / telephone</td><td class="value">{$emailPhone}</td></tr>

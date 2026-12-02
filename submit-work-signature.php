@@ -51,6 +51,7 @@ $email = trim($data['representative_email'] ?? '');
 $signedDate = trim($data['signed_date'] ?? '');
 $signature = $data['signature'] ?? '';
 $companyName = trim($data['company_name'] ?? '');
+$registrationNumber = trim($data['registration_number'] ?? '');
 $companyPhone = trim($data['company_phone'] ?? '');
 $companyAddress = trim($data['company_address'] ?? '');
 $companyEmail = trim($data['representative_email'] ?? '');
@@ -107,14 +108,14 @@ try {
     $stmt->close();
 
     $updateSql = "UPDATE work_contracts SET 
-        company_name = ?, company_email = ?, company_phone = ?, company_address = ?,
+        company_name = ?, registration_number = ?, company_email = ?, company_phone = ?, company_address = ?,
         representative_name = ?, representative_title = ?, representative_email = ?,
         signed_date = ?, status = 'signed', signed_at = NOW(), signature_image = ?
         WHERE id = ? AND contract_token = ?";
 
     $stmt = $conn->prepare($updateSql);
-    $stmt->bind_param("sssssssssis", 
-        $companyName, $companyEmail, $companyPhone, $companyAddress,
+    $stmt->bind_param("ssssssssssis", 
+        $companyName, $registrationNumber, $companyEmail, $companyPhone, $companyAddress,
         $name, $title, $email,
         $signedDate, $signature, $contractId, $token
     );
