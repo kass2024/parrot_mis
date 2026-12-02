@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 /**
  * Absolute field positions (PDF points, upper-left origin) for Dongseo form page images.
+ * Measured from source PDF label geometry + SymbolMT checkbox bboxes.
  * Matches assets/korea-language and assets/korea-graduate page-N.jpg backgrounds.
  */
 
@@ -49,374 +50,424 @@ function dongseo_form_pages(string $programKey): array
         : dongseo_language_pages();
 }
 
-/** @return array<int, array{text:array,choices:array,areas?:array}> */
 function dongseo_language_pages(): array
 {
-    $edu = [];
-    $secYs = [198.0, 230.0, 262.0];
-    foreach ($secYs as $i => $y) {
-        $n = $i + 1;
-        $edu["sec{$n}_name"] = ["Secondary school {$n} — institution", 48, $y, 100];
-        $edu["sec{$n}_from"] = ["Secondary school {$n} — from", 152, $y, 55];
-        $edu["sec{$n}_to"] = ["Secondary school {$n} — to", 152, $y + 14, 55];
-        $edu["sec{$n}_address"] = ["Secondary school {$n} — address", 250, $y, 170];
-        $edu["sec{$n}_degree"] = ["Secondary school {$n} — degree date", 430, $y, 55];
-        $edu["sec{$n}_phone"] = ["Secondary school {$n} — telephone", 500, $y, 42, 'tel'];
-        $edu["sec{$n}_fax"] = ["Secondary school {$n} — fax", 500, $y + 14, 42];
-    }
-    $psYs = [408.0, 440.0, 472.0];
-    foreach ($psYs as $i => $y) {
-        $n = $i + 1;
-        $edu["ps{$n}_name"] = ["Post-secondary {$n} — institution", 48, $y, 100];
-        $edu["ps{$n}_from"] = ["Post-secondary {$n} — from", 152, $y, 55];
-        $edu["ps{$n}_to"] = ["Post-secondary {$n} — to", 152, $y + 14, 55];
-        $edu["ps{$n}_address"] = ["Post-secondary {$n} — address", 250, $y, 170];
-        $edu["ps{$n}_degree"] = ["Post-secondary {$n} — degree date", 430, $y, 55];
-        $edu["ps{$n}_phone"] = ["Post-secondary {$n} — telephone", 500, $y, 42, 'tel'];
-        $edu["ps{$n}_fax"] = ["Post-secondary {$n} — fax", 500, $y + 14, 42];
-    }
-
     return [
         1 => [
             'text' => [
-                'year_applying' => ['Year applying for', 442, 148, 110],
-                'en_last' => ['English last / family name', 100, 220, 95],
-                'en_first' => ['English first name', 230, 220, 95],
-                'en_middle' => ['English middle name', 350, 220, 95],
-                'native_last' => ['First-language last / family name', 100, 250, 95],
-                'native_first' => ['First-language first name', 230, 250, 95],
-                'native_middle' => ['First-language middle name', 350, 250, 95],
-                'birth_date' => ['Date of birth', 132, 306, 160],
-                'passport' => ['Passport number', 150, 324, 160],
-                'nationality' => ['Nationality', 125, 342, 160],
-                'mailing_address' => ['Mailing address', 148, 360, 320],
-                'zip_code' => ['Zip / postal code', 210, 376, 80],
-                'home_phone' => ['Area code & phone number', 455, 376, 100, 'tel'],
-                'cellular' => ['Cellular phone', 140, 394, 200, 'tel'],
-                'email' => ['E-mail address', 142, 412, 250, 'email'],
-                'korea_phone' => ['Contact phone in Korea (if any)', 250, 430, 200, 'tel'],
-                'korean_level' => ['Korean proficiency test level (if any)', 288, 446, 50],
-                'first_language' => ['First language', 140, 464, 180],
-                'guardian_other' => ['Guardian relationship (if Other)', 400, 498, 100],
-                'guardian_name' => ['Guardian full name', 128, 518, 280],
-                'guardian_nationality' => ['Guardian nationality', 128, 538, 140],
-                'guardian_birth' => ['Guardian date of birth', 360, 538, 140],
-                'guardian_address' => ['Guardian mailing address', 70, 556, 280],
-                'guardian_phone' => ['Guardian phone number', 440, 574, 110, 'tel'],
-                'study_from' => ['Period of study — from (DD/MM/YYYY)', 140, 712, 110],
-                'study_to' => ['Period of study — to (DD/MM/YYYY)', 300, 712, 110],
+                'year_applying' => ["Year applying for", 439.39, 146.5, 110.0],
+                'en_last' => ["English last", 168.0, 240.72, 90.0],
+                'en_first' => ["English first", 259.08, 240.72, 90.0],
+                'en_middle' => ["English middle", 369.85, 240.72, 90.0],
+                'native_last' => ["native last", 168.0, 271.35, 90.0],
+                'native_first' => ["native first", 259.08, 271.35, 90.0],
+                'native_middle' => ["native middle", 369.85, 271.35, 90.0],
+                'birth_date' => ["Date of Birth", 129.07, 320.68, 170.0],
+                'passport' => ["Passport Number", 147.14, 339.64, 170.0],
+                'nationality' => ["Nationality", 120.56, 357.16, 160.0],
+                'mailing_address' => ["Mailing Address", 144.05, 374.68, 300.0],
+                'zip_code' => ["Zip Code", 206.0, 392.08, 80.0],
+                'home_phone' => ["home phone", 438.57, 393.19, 100.0, 'tel'],
+                'cellular' => ["Cellular Phone", 136.75, 409.6, 200.0, 'tel'],
+                'email' => ["E-mail Address", 139.13, 427.12, 240.0, 'email'],
+                'korea_phone' => ["Contact Phone Number in Korea", 219.29, 444.52, 200.0, 'tel'],
+                'korean_level' => ["Level", 282.98, 462.04, 50.0],
+                'first_language' => ["first language", 144.37, 480.69, 180.0],
+                'guardian_other' => ["guardian other", 400.0, 505.85, 100.0],
+                'guardian_name' => ["Full Name", 124.87, 532.62, 280.0],
+                'guardian_nationality' => ["gnat", 127.51, 554.01, 140.0],
+                'guardian_birth' => ["gbirth", 356.5, 554.01, 140.0],
+                'guardian_address' => ["gaddr", 145.0, 571.41, 280.0],
+                'guardian_phone' => ["gphone", 388.89, 592.15, 110.0, 'tel'],
+                'study_from' => ["from", 136.94, 729.0, 110.0],
+                'study_to' => ["to", 294.69, 729.0, 110.0],
             ],
             'choices' => [
                 'semester' => [
-                    'fall' => ['Fall Semester (September)', 439, 100],
-                    'spring' => ['Spring Semester (March)', 439, 110],
+                    'fall' => ["Fall", 439.39, 102.92],
+                    'spring' => ["Spring", 439.39, 112.88],
                 ],
                 'sex' => [
-                    'female' => ['Female', 88, 288],
-                    'male' => ['Male', 152, 288],
+                    'female' => ["Female", 88.1, 292.31],
+                    'male' => ["Male", 151.94, 292.31],
                 ],
                 'guardian_rel' => [
-                    'father' => ['Father', 254, 500],
-                    'mother' => ['Mother', 302, 500],
-                    'other' => ['Other', 355, 500],
+                    'father' => ["Father", 253.73, 504.85],
+                    'mother' => ["Mother", 302.09, 504.85],
+                    'other' => ["Other", 354.91, 504.85],
                 ],
                 'program_category' => [
-                    'korean_language' => ['Korean Language Program', 70, 668],
+                    'korean_language' => ["Korean Language Program", 69.98, 672.28],
                 ],
             ],
-            'photo' => [465.0, 185.0, 90.0, 120.0],
+            'photo' => [468.0, 188.0, 88.0, 115.0],
         ],
         2 => [
-            'text' => array_merge($edu, [
-                'signature_name' => ['Applicant signature (full name)', 128, 746, 180],
-                'signature_date' => ['Signature date', 355, 746, 140],
-            ]),
+            'text' => [
+                'sec1_name' => ["sec1", 48.0, 223.37, 95.0],
+                'sec1_from' => ["sec1 from", 118.0, 223.37, 36.0],
+                'sec1_to' => ["sec1 to", 178.0, 223.37, 42.0],
+                'sec1_address' => ["sec1 addr", 250.0, 223.37, 165.0],
+                'sec1_degree' => ["sec1 deg", 430.0, 223.37, 55.0],
+                'sec1_phone' => ["sec1 phone", 500.0, 223.37, 55.0, 'tel'],
+                'sec1_fax' => ["sec1 fax", 500.0, 234.37, 55.0],
+                'sec2_name' => ["sec2", 48.0, 255.77, 95.0],
+                'sec2_from' => ["sec2 from", 118.0, 255.77, 36.0],
+                'sec2_to' => ["sec2 to", 178.0, 255.77, 42.0],
+                'sec2_address' => ["sec2 addr", 250.0, 255.77, 165.0],
+                'sec2_degree' => ["sec2 deg", 430.0, 255.77, 55.0],
+                'sec2_phone' => ["sec2 phone", 500.0, 255.77, 55.0, 'tel'],
+                'sec2_fax' => ["sec2 fax", 500.0, 266.77, 55.0],
+                'sec3_name' => ["sec3", 48.0, 286.4, 95.0],
+                'sec3_from' => ["sec3 from", 118.0, 286.4, 36.0],
+                'sec3_to' => ["sec3 to", 178.0, 286.4, 42.0],
+                'sec3_address' => ["sec3 addr", 250.0, 286.4, 165.0],
+                'sec3_degree' => ["sec3 deg", 430.0, 286.4, 55.0],
+                'sec3_phone' => ["sec3 phone", 500.0, 286.4, 55.0, 'tel'],
+                'sec3_fax' => ["sec3 fax", 500.0, 297.4, 55.0],
+                'ps1_name' => ["ps1", 48.0, 435.2, 95.0],
+                'ps1_from' => ["ps1 from", 118.0, 435.2, 36.0],
+                'ps1_to' => ["ps1 to", 178.0, 435.2, 42.0],
+                'ps1_address' => ["ps1 addr", 250.0, 435.2, 165.0],
+                'ps1_degree' => ["ps1 deg", 430.0, 435.2, 55.0],
+                'ps1_phone' => ["ps1 phone", 500.0, 435.2, 55.0, 'tel'],
+                'ps1_fax' => ["ps1 fax", 500.0, 446.2, 55.0],
+                'ps2_name' => ["ps2", 48.0, 466.42, 95.0],
+                'ps2_from' => ["ps2 from", 118.0, 466.42, 36.0],
+                'ps2_to' => ["ps2 to", 178.0, 466.42, 42.0],
+                'ps2_address' => ["ps2 addr", 250.0, 466.42, 165.0],
+                'ps2_degree' => ["ps2 deg", 430.0, 466.42, 55.0],
+                'ps2_phone' => ["ps2 phone", 500.0, 466.42, 55.0, 'tel'],
+                'ps2_fax' => ["ps2 fax", 500.0, 477.42, 55.0],
+                'ps3_name' => ["ps3", 48.0, 497.74, 95.0],
+                'ps3_from' => ["ps3 from", 118.0, 497.74, 36.0],
+                'ps3_to' => ["ps3 to", 178.0, 497.74, 42.0],
+                'ps3_address' => ["ps3 addr", 250.0, 497.74, 165.0],
+                'ps3_degree' => ["ps3 deg", 430.0, 497.74, 55.0],
+                'ps3_phone' => ["ps3 phone", 500.0, 497.74, 55.0, 'tel'],
+                'ps3_fax' => ["ps3 fax", 500.0, 508.74, 55.0],
+                'signature_name' => ["sig", 126.61, 761.68, 180.0],
+                'signature_date' => ["date", 354.06, 761.68, 140.0],
+            ],
             'choices' => [
                 'dormitory' => [
-                    'yes' => ['Yes — campus dormitory', 70, 600],
-                    'no' => ['No — I will find my own accommodation', 203, 600],
+                    'yes' => ["Yes", 69.98, 604.69],
+                    'no' => ["No", 203.21, 604.69],
                 ],
             ],
         ],
         3 => [
             'text' => [
-                'signature_name' => ['Applicant signature (full name)', 128, 700, 200],
-                'signature_date' => ['Signature date', 375, 700, 130],
+                'signature_name' => ["sig", 128.0, 706.0, 200.0],
+                'signature_date' => ["date", 375.0, 706.0, 130.0],
             ],
-            'choices' => [],
+            'choices' => [
+
+            ],
             'areas' => [
-                'personal_statement' => ['Personal statement (250–500 words)', 52, 150, 490, 430],
+                'personal_statement' => ["statement", 52.0, 148.0, 490.0, 430.0],
             ],
         ],
         4 => [
             'text' => [
-                'fin_en_last' => ['Financial affidavit — applicant English last name', 100, 140, 95],
-                'fin_en_first' => ['Financial affidavit — applicant English first name', 230, 140, 95],
-                'fin_en_middle' => ['Financial affidavit — applicant English middle name', 350, 140, 95],
-                'fin_native_last' => ['Financial affidavit — applicant native last name', 100, 172, 95],
-                'fin_native_first' => ['Financial affidavit — applicant native first name', 230, 172, 95],
-                'fin_birth' => ['Financial affidavit — applicant date of birth', 132, 226, 160],
-                'fin_school' => ['School currently attending', 235, 244, 250],
-                'fin_grad_date' => ['Date of graduation / expected', 160, 264, 180],
-                'sponsor_en_last' => ['Sponsor English last name', 100, 374, 95],
-                'sponsor_en_first' => ['Sponsor English first name', 230, 374, 95],
-                'sponsor_en_middle' => ['Sponsor English middle name', 350, 374, 95],
-                'sponsor_native_last' => ['Sponsor native last name', 100, 406, 95],
-                'sponsor_native_first' => ['Sponsor native first name', 230, 406, 95],
-                'sponsor_relation' => ['Sponsor relationship to applicant', 130, 452, 200],
-                'sponsor_occupation' => ['Sponsor occupation', 125, 470, 220],
-                'sponsor_address' => ['Sponsor mailing address', 148, 488, 250],
-                'sponsor_zip' => ['Sponsor zip code', 465, 506, 80],
-                'sponsor_phone' => ['Sponsor phone', 310, 526, 180, 'tel'],
-                'sponsor_cellular' => ['Sponsor cellular', 140, 548, 200, 'tel'],
-                'sponsor_signature' => ['Sponsor signature (full name)', 110, 662, 210],
-                'sponsor_date' => ['Sponsor signature date', 370, 662, 140],
+                'fin_en_last' => ["", 168.0, 154.8, 90.0],
+                'fin_en_first' => ["", 255.84, 154.8, 90.0],
+                'fin_en_middle' => ["", 366.61, 154.8, 90.0],
+                'fin_native_last' => ["", 168.0, 186.48, 90.0],
+                'fin_native_first' => ["", 255.84, 186.48, 90.0],
+                'fin_birth' => ["Date of Birth", 129.07, 240.37, 160.0],
+                'fin_school' => ["Currently Attending", 235.6, 258.37, 220.0],
+                'fin_grad_date' => ["Graduation", 158.06, 278.8, 160.0],
+                'sponsor_en_last' => ["", 168.0, 389.19, 90.0],
+                'sponsor_en_first' => ["", 255.84, 389.19, 90.0],
+                'sponsor_en_middle' => ["", 366.61, 389.19, 90.0],
+                'sponsor_native_last' => ["", 168.0, 419.19, 90.0],
+                'sponsor_native_first' => ["", 255.84, 419.19, 90.0],
+                'sponsor_relation' => ["Relationship", 126.68, 467.82, 200.0],
+                'sponsor_occupation' => ["Occupation", 121.76, 485.82, 200.0],
+                'sponsor_address' => ["Mailing Address", 144.05, 503.82, 250.0],
+                'sponsor_zip' => ["Zip Code", 464.55, 521.82, 80.0],
+                'sponsor_phone' => ["Phone Number", 137.33, 541.5, 160.0, 'tel'],
+                'sponsor_cellular' => ["Cellular Phone", 136.72, 563.46, 180.0, 'tel'],
+                'sponsor_signature' => ["", 110.0, 670.0, 210.0],
+                'sponsor_date' => ["", 370.0, 670.0, 140.0],
             ],
             'choices' => [
                 'fin_sex' => [
-                    'female' => ['Female', 88, 208],
-                    'male' => ['Male', 157, 208],
+                    'female' => ["Female", 88.1, 211.4],
+                    'male' => ["Male", 157.34, 211.4],
                 ],
                 'sponsor_sex' => [
-                    'female' => ['Female', 88, 436],
-                    'male' => ['Male', 168, 436],
+                    'female' => ["Female", 88.1, 439.43],
+                    'male' => ["Male", 168.26, 439.43],
                 ],
             ],
         ],
         5 => [
             'text' => [
-                'med_name' => ['Medical form — name', 45, 96, 280],
-                'med_birth' => ['Medical form — date of birth', 45, 114, 140],
-                'med_nationality' => ['Medical form — nationality', 305, 114, 160],
-                'med_notes' => ['Medical notes / suggestions', 49, 626, 220],
-                'med_physician' => ['Physician signature / name', 48, 672, 180],
-                'med_date' => ['Medical form date', 294, 672, 120],
+                'med_name' => ["", 45.0, 104.0, 280.0],
+                'med_birth' => ["", 45.0, 122.0, 140.0],
+                'med_nationality' => ["", 305.0, 122.0, 160.0],
+                'med_notes' => ["", 49.0, 634.0, 220.0],
+                'med_physician' => ["", 48.0, 680.0, 180.0],
+                'med_date' => ["", 294.0, 680.0, 120.0],
             ],
             'choices' => [
                 'med_sex' => [
-                    'male' => ['Male', 155, 132],
-                    'female' => ['Female', 283, 132],
+                    'male' => ["Male", 154.82, 136.64],
+                    'female' => ["Female", 283.13, 136.64],
                 ],
                 'tdp_history' => [
-                    'yes' => ['Yes', 118, 230],
-                    'no' => ['No', 118, 242],
-                    'unknown' => ['Unknown', 118, 254],
+                    'yes' => ["Yes", 118.0, 230.0],
+                    'no' => ["No", 118.0, 244.0],
+                    'unknown' => ["Unknown", 118.0, 256.0],
                 ],
                 'mmr_history' => [
-                    'yes' => ['Yes', 118, 278],
-                    'no' => ['No', 118, 300],
-                    'unknown' => ['Unknown', 118, 312],
+                    'yes' => ["Yes", 118.0, 281.0],
+                    'no' => ["No", 118.0, 304.0],
+                    'unknown' => ["Unknown", 118.0, 315.0],
                 ],
             ],
         ],
     ];
 }
 
-/** @return array<int, array{text:array,choices:array,areas?:array}> */
 function dongseo_graduate_pages(): array
 {
-    $edu = [];
-    $secYs = [198.0, 230.0, 262.0];
-    foreach ($secYs as $i => $y) {
-        $n = $i + 1;
-        $edu["sec{$n}_name"] = ["Secondary school {$n} — institution", 48, $y, 100];
-        $edu["sec{$n}_from"] = ["Secondary school {$n} — from", 152, $y, 55];
-        $edu["sec{$n}_to"] = ["Secondary school {$n} — to", 152, $y + 14, 55];
-        $edu["sec{$n}_address"] = ["Secondary school {$n} — address", 250, $y, 150];
-        $edu["sec{$n}_degree"] = ["Secondary school {$n} — degree date", 410, $y, 55];
-        $edu["sec{$n}_phone"] = ["Secondary school {$n} — telephone", 480, $y, 50, 'tel'];
-        $edu["sec{$n}_fax"] = ["Secondary school {$n} — fax", 480, $y + 14, 50];
-    }
-    $psYs = [360.0, 400.0, 440.0];
-    foreach ($psYs as $i => $y) {
-        $n = $i + 1;
-        $edu["ps{$n}_name"] = ["Post-secondary {$n} — institution", 48, $y, 90];
-        $edu["ps{$n}_from"] = ["Post-secondary {$n} — from", 145, $y, 50];
-        $edu["ps{$n}_to"] = ["Post-secondary {$n} — to", 145, $y + 14, 50];
-        $edu["ps{$n}_address"] = ["Post-secondary {$n} — address", 220, $y, 110];
-        $edu["ps{$n}_gpa"] = ["Post-secondary {$n} — GPA (out of)", 340, $y, 55];
-        $edu["ps{$n}_converted"] = ["Post-secondary {$n} — converted score /100", 400, $y, 40];
-        $edu["ps{$n}_degree"] = ["Post-secondary {$n} — degree date", 450, $y, 55];
-        $edu["ps{$n}_phone"] = ["Post-secondary {$n} — telephone", 520, $y, 40, 'tel'];
-        $edu["ps{$n}_fax"] = ["Post-secondary {$n} — fax", 520, $y + 14, 40];
-    }
-
     return [
         1 => [
             'text' => [
-                'year_applying' => ['Year applying for', 442, 148, 110],
-                'en_last' => ['English last / family name', 100, 212, 95],
-                'en_first' => ['English first name', 230, 212, 95],
-                'en_middle' => ['English middle name', 350, 212, 95],
-                'native_last' => ['First-language last / family name', 100, 244, 95],
-                'native_first' => ['First-language first name', 230, 244, 95],
-                'native_middle' => ['First-language middle name', 350, 244, 95],
-                'birth_date' => ['Date of birth', 132, 296, 160],
-                'passport' => ['Passport number', 150, 334, 160],
-                'nationality' => ['Nationality', 125, 352, 160],
-                'mailing_address' => ['Mailing address', 148, 368, 320],
-                'zip_code' => ['Zip / postal code', 210, 386, 80],
-                'home_phone' => ['Area code & phone number', 455, 386, 100, 'tel'],
-                'cellular' => ['Cellular phone', 140, 404, 200, 'tel'],
-                'email' => ['E-mail address', 142, 422, 250, 'email'],
-                'korea_phone' => ['Contact phone in Korea (if any)', 250, 438, 200, 'tel'],
-                'korean_level' => ['Korean proficiency test level (if any)', 288, 456, 50],
-                'first_language' => ['First language', 140, 474, 180],
-                'guardian_other' => ['Guardian relationship (if Other)', 400, 508, 100],
-                'guardian_name' => ['Guardian full name', 128, 528, 280],
-                'guardian_nationality' => ['Guardian nationality', 128, 548, 140],
-                'guardian_birth' => ['Guardian date of birth', 360, 548, 140],
-                'guardian_address' => ['Guardian mailing address', 70, 564, 280],
-                'guardian_phone' => ['Guardian phone number', 440, 582, 110, 'tel'],
-                'degree_other' => ['Other degree (describe)', 370, 680, 160],
-                'grad_school' => ['Graduate school name', 70, 710, 240],
-                'grad_major' => ['Major', 330, 710, 180],
+                'year_applying' => ["Year", 441.67, 146.5, 110.0],
+                'en_last' => ["", 168.0, 231.96, 90.0],
+                'en_first' => ["", 259.08, 231.96, 90.0],
+                'en_middle' => ["", 369.85, 231.96, 90.0],
+                'native_last' => ["", 168.0, 262.56, 90.0],
+                'native_first' => ["", 259.08, 262.56, 90.0],
+                'native_middle' => ["", 369.85, 262.56, 90.0],
+                'birth_date' => ["Date of Birth", 129.31, 311.92, 160.0],
+                'passport' => ["Passport Number", 147.38, 348.88, 160.0],
+                'nationality' => ["Nationality", 120.8, 366.4, 160.0],
+                'mailing_address' => ["Mailing Address", 144.29, 383.92, 300.0],
+                'zip_code' => ["Zip Code", 206.0, 401.32, 80.0],
+                'home_phone' => ["", 455.0, 394.0, 100.0, 'tel'],
+                'cellular' => ["Cellular Phone", 136.99, 418.84, 200.0, 'tel'],
+                'email' => ["E-mail Address", 139.37, 436.36, 240.0, 'email'],
+                'korea_phone' => ["", 250.0, 446.0, 200.0, 'tel'],
+                'korean_level' => ["Level", 282.43, 471.3, 50.0],
+                'first_language' => ["", 140.0, 482.0, 180.0],
+                'guardian_other' => ["", 400.0, 515.57, 100.0],
+                'guardian_name' => ["Full Name", 124.87, 542.34, 280.0],
+                'guardian_nationality' => ["", 127.51, 563.73, 140.0],
+                'guardian_birth' => ["", 356.5, 563.73, 140.0],
+                'guardian_address' => ["", 70.0, 572.0, 280.0],
+                'guardian_phone' => ["", 440.0, 590.0, 110.0, 'tel'],
+                'degree_other' => ["", 370.0, 692.0, 160.0],
+                'grad_school' => ["", 70.0, 718.0, 240.0],
+                'grad_major' => ["", 330.0, 718.0, 180.0],
             ],
             'choices' => [
                 'semester' => [
-                    'fall' => ['Fall Semester (September)', 442, 100],
-                    'spring' => ['Spring Semester (March)', 442, 110],
+                    'fall' => ["Fall", 441.67, 102.92],
+                    'spring' => ["Spring", 441.67, 112.88],
                 ],
                 'sex' => [
-                    'female' => ['Female', 87, 280],
-                    'male' => ['Male', 151, 280],
+                    'female' => ["Female", 87.14, 283.55],
+                    'male' => ["Male", 150.98, 283.55],
                 ],
                 'marital' => [
-                    'single' => ['Single', 134, 316],
-                    'married' => ['Married', 210, 316],
+                    'single' => ["Single", 133.94, 319.55],
+                    'married' => ["Married", 209.93, 319.55],
                 ],
                 'guardian_rel' => [
-                    'father' => ['Father', 254, 510],
-                    'mother' => ['Mother', 302, 510],
-                    'other' => ['Other', 355, 510],
+                    'father' => ["Father", 253.73, 514.57],
+                    'mother' => ["Mother", 302.09, 514.57],
+                    'other' => ["Other", 354.91, 514.57],
                 ],
                 'degree_type' => [
-                    'ma' => ['MA', 70, 682],
-                    'doctoral' => ['Doctoral', 185, 682],
-                    'other' => ['Other', 327, 682],
+                    'ma' => ["MA", 69.98, 685.6],
+                    'doctoral' => ["Doctoral", 185.18, 685.6],
+                    'other' => ["Other", 326.57, 685.6],
                 ],
             ],
-            'photo' => [465.0, 175.0, 90.0, 120.0],
+            'photo' => [468.0, 178.0, 88.0, 115.0],
         ],
         2 => [
-            'text' => array_merge($edu, [
-                'signature_name' => ['Applicant signature (full name)', 128, 746, 180],
-                'signature_date' => ['Signature date', 355, 746, 140],
-            ]),
+            'text' => [
+                'sec1_name' => ["", 48.0, 240.77, 100.0],
+                'sec1_from' => ["", 116.2, 240.77, 36.0],
+                'sec1_to' => ["", 176.2, 240.77, 42.0],
+                'sec1_address' => ["", 250.0, 240.77, 150.0],
+                'sec1_degree' => ["", 410.0, 240.77, 55.0],
+                'sec1_phone' => ["", 480.0, 240.77, 55.0, 'tel'],
+                'sec1_fax' => ["", 480.0, 251.77, 55.0],
+                'sec2_name' => ["", 48.0, 273.2, 100.0],
+                'sec2_from' => ["", 116.2, 273.2, 36.0],
+                'sec2_to' => ["", 176.2, 273.2, 42.0],
+                'sec2_address' => ["", 250.0, 273.2, 150.0],
+                'sec2_degree' => ["", 410.0, 273.2, 55.0],
+                'sec2_phone' => ["", 480.0, 273.2, 55.0, 'tel'],
+                'sec2_fax' => ["", 480.0, 284.2, 55.0],
+                'sec3_name' => ["", 48.0, 303.8, 100.0],
+                'sec3_from' => ["", 116.2, 303.8, 36.0],
+                'sec3_to' => ["", 176.2, 303.8, 42.0],
+                'sec3_address' => ["", 250.0, 303.8, 150.0],
+                'sec3_degree' => ["", 410.0, 303.8, 55.0],
+                'sec3_phone' => ["", 480.0, 303.8, 55.0, 'tel'],
+                'sec3_fax' => ["", 480.0, 314.8, 55.0],
+                'ps1_name' => ["", 48.0, 449.6, 90.0],
+                'ps1_from' => ["", 86.0, 449.6, 36.0],
+                'ps1_to' => ["", 146.0, 449.6, 42.0],
+                'ps1_address' => ["", 220.0, 449.6, 110.0],
+                'ps1_gpa' => ["", 340.0, 449.6, 55.0],
+                'ps1_converted' => ["", 400.0, 449.6, 40.0],
+                'ps1_degree' => ["", 450.0, 449.6, 55.0],
+                'ps1_phone' => ["", 510.0, 449.6, 50.0, 'tel'],
+                'ps1_fax' => ["", 510.0, 460.6, 50.0],
+                'ps2_name' => ["", 48.0, 480.82, 90.0],
+                'ps2_from' => ["", 86.0, 480.82, 36.0],
+                'ps2_to' => ["", 146.0, 480.82, 42.0],
+                'ps2_address' => ["", 220.0, 480.82, 110.0],
+                'ps2_gpa' => ["", 340.0, 480.82, 55.0],
+                'ps2_converted' => ["", 400.0, 480.82, 40.0],
+                'ps2_degree' => ["", 450.0, 480.82, 55.0],
+                'ps2_phone' => ["", 510.0, 480.82, 50.0, 'tel'],
+                'ps2_fax' => ["", 510.0, 491.82, 50.0],
+                'ps3_name' => ["", 48.0, 512.02, 90.0],
+                'ps3_from' => ["", 86.0, 512.02, 36.0],
+                'ps3_to' => ["", 146.0, 512.02, 42.0],
+                'ps3_address' => ["", 220.0, 512.02, 110.0],
+                'ps3_gpa' => ["", 340.0, 512.02, 55.0],
+                'ps3_converted' => ["", 400.0, 512.02, 40.0],
+                'ps3_degree' => ["", 450.0, 512.02, 55.0],
+                'ps3_phone' => ["", 510.0, 512.02, 50.0, 'tel'],
+                'ps3_fax' => ["", 510.0, 523.02, 50.0],
+                'signature_name' => ["", 126.61, 754.48, 180.0],
+                'signature_date' => ["", 354.06, 754.48, 140.0],
+            ],
             'choices' => [
                 'dormitory' => [
-                    'yes' => ['Yes — campus dormitory', 70, 560],
-                    'no' => ['No — I will find my own accommodation', 203, 560],
+                    'yes' => ["Yes", 69.98, 587.77],
+                    'no' => ["No", 203.21, 587.77],
                 ],
             ],
         ],
         3 => [
             'text' => [
-                'signature_name' => ['Applicant signature (full name)', 128, 700, 200],
-                'signature_date' => ['Signature date', 375, 700, 130],
+                'signature_name' => ["", 128.0, 706.0, 200.0],
+                'signature_date' => ["", 375.0, 706.0, 130.0],
             ],
-            'choices' => [],
+            'choices' => [
+
+            ],
             'areas' => [
-                'personal_statement' => ['Personal statement (250–500 words)', 52, 150, 490, 430],
+                'personal_statement' => ["", 52.0, 148.0, 490.0, 430.0],
             ],
         ],
         4 => [
             'text' => [
-                'eval_student_birth' => ['Professor evaluation — student date of birth', 118, 132, 150],
-                'eval_student_gender' => ['Professor evaluation — gender', 340, 132, 120],
-                'eval_student_name' => ['Professor evaluation — student name', 128, 156, 380],
-                'eval_student_address' => ['Professor evaluation — student address', 100, 192, 400],
-                'eval_student_school' => ['Professor evaluation — school currently attended', 168, 228, 300],
-                'prof_name' => ['Professor name', 90, 406, 150],
-                'prof_school' => ['Professor school', 340, 406, 180],
-                'prof_department' => ['Professor department', 112, 430, 170],
-                'prof_major' => ['Professor major', 340, 430, 180],
-                'prof_address' => ['Professor school address', 140, 454, 380],
-                'prof_phone' => ['Professor phone', 95, 478, 100, 'tel'],
-                'prof_fax' => ['Professor fax', 240, 478, 100],
-                'prof_email' => ['Professor email', 390, 478, 140, 'email'],
+                'eval_student_birth' => ["Date of Birth", 112.77, 145.7, 150.0],
+                'eval_student_gender' => ["", 340.0, 140.0, 120.0],
+                'eval_student_name' => ["", 128.0, 164.0, 380.0],
+                'eval_student_address' => ["", 100.0, 200.0, 400.0],
+                'eval_student_school' => ["", 168.0, 236.0, 300.0],
+                'prof_name' => ["", 90.0, 414.0, 150.0],
+                'prof_school' => ["", 340.0, 414.0, 180.0],
+                'prof_department' => ["", 112.0, 438.0, 170.0],
+                'prof_major' => ["", 340.0, 438.0, 180.0],
+                'prof_address' => ["", 140.0, 462.0, 380.0],
+                'prof_phone' => ["", 95.0, 486.0, 100.0, 'tel'],
+                'prof_fax' => ["", 240.0, 486.0, 100.0],
+                'prof_email' => ["", 390.0, 486.0, 140.0, 'email'],
             ],
-            'choices' => [],
+            'choices' => [
+
+            ],
             'areas' => [
-                'prof_known' => ['How long / in what context known', 300, 526, 240, 24],
-                'prof_courses' => ['Courses taught to student', 52, 586, 490, 50],
+                'prof_known' => ["", 300.0, 534.0, 240.0, 24.0],
+                'prof_courses' => ["", 52.0, 594.0, 490.0, 50.0],
             ],
         ],
         5 => [
             'text' => [
-                'prof_signature' => ['Professor signature', 110, 720, 180],
-                'prof_date' => ['Professor signature date', 360, 720, 140],
+                'prof_signature' => ["", 110.0, 728.0, 180.0],
+                'prof_date' => ["", 360.0, 728.0, 140.0],
             ],
-            'choices' => [],
+            'choices' => [
+
+            ],
             'areas' => [
-                'prof_comments' => ['Professor evaluation comments', 52, 165, 490, 240],
+                'prof_comments' => ["", 52.0, 168.0, 490.0, 240.0],
             ],
         ],
         6 => [
             'text' => [
-                'fin_en_last' => ['Financial affidavit — applicant English last name', 100, 140, 95],
-                'fin_en_first' => ['Financial affidavit — applicant English first name', 230, 140, 95],
-                'fin_en_middle' => ['Financial affidavit — applicant English middle name', 350, 140, 95],
-                'fin_native_last' => ['Financial affidavit — applicant native last name', 100, 172, 95],
-                'fin_native_first' => ['Financial affidavit — applicant native first name', 230, 172, 95],
-                'fin_birth' => ['Financial affidavit — applicant date of birth', 132, 224, 160],
-                'fin_school' => ['School currently attending', 270, 248, 220],
-                'fin_grad_date' => ['Date of graduation / expected', 240, 268, 180],
-                'sponsor_en_last' => ['Sponsor English last name', 100, 364, 95],
-                'sponsor_en_first' => ['Sponsor English first name', 230, 364, 95],
-                'sponsor_en_middle' => ['Sponsor English middle name', 350, 364, 95],
-                'sponsor_native_last' => ['Sponsor native last name', 100, 396, 95],
-                'sponsor_native_first' => ['Sponsor native first name', 230, 396, 95],
-                'sponsor_relation' => ['Sponsor relationship to applicant', 168, 448, 200],
-                'sponsor_occupation' => ['Sponsor occupation', 160, 474, 220],
-                'sponsor_address' => ['Sponsor mailing address', 148, 500, 250],
-                'sponsor_zip' => ['Sponsor zip code', 465, 524, 80],
-                'sponsor_phone' => ['Sponsor phone', 340, 550, 160, 'tel'],
-                'sponsor_cellular' => ['Sponsor cellular', 145, 576, 200, 'tel'],
-                'sponsor_signature' => ['Sponsor signature (full name)', 110, 700, 210],
-                'sponsor_date' => ['Sponsor signature date', 370, 700, 140],
+                'fin_en_last' => ["", 168.0, 154.8, 90.0],
+                'fin_en_first' => ["", 253.21, 154.8, 90.0],
+                'fin_en_middle' => ["", 371.96, 154.8, 90.0],
+                'fin_native_last' => ["", 168.0, 186.48, 90.0],
+                'fin_native_first' => ["", 253.09, 186.48, 90.0],
+                'fin_birth' => ["Date of Birth", 129.31, 240.01, 160.0],
+                'fin_school' => ["", 269.4, 262.33, 220.0],
+                'fin_grad_date' => ["", 239.16, 283.36, 180.0],
+                'sponsor_en_last' => ["", 168.0, 378.51, 90.0],
+                'sponsor_en_first' => ["", 250.33, 378.51, 90.0],
+                'sponsor_en_middle' => ["", 366.45, 378.51, 90.0],
+                'sponsor_native_last' => ["", 168.0, 410.19, 90.0],
+                'sponsor_native_first' => ["", 255.84, 410.19, 90.0],
+                'sponsor_relation' => ["", 168.0, 456.0, 200.0],
+                'sponsor_occupation' => ["", 160.0, 482.0, 220.0],
+                'sponsor_address' => ["", 148.0, 508.0, 250.0],
+                'sponsor_zip' => ["", 465.0, 532.0, 80.0],
+                'sponsor_phone' => ["", 340.0, 558.0, 160.0, 'tel'],
+                'sponsor_cellular' => ["", 145.0, 584.0, 200.0, 'tel'],
+                'sponsor_signature' => ["", 110.0, 708.0, 210.0],
+                'sponsor_date' => ["", 370.0, 708.0, 140.0],
             ],
             'choices' => [
                 'fin_sex' => [
-                    'female' => ['Female', 88, 204],
-                    'male' => ['Male', 163, 204],
+                    'female' => ["Female", 88.34, 208.64],
+                    'male' => ["Male", 163.1, 208.64],
                 ],
                 'sponsor_sex' => [
-                    'female' => ['Female', 88, 428],
-                    'male' => ['Male', 163, 428],
+                    'female' => ["Female", 88.34, 431.15],
+                    'male' => ["Male", 163.1, 431.15],
                 ],
             ],
         ],
         7 => [
-            'text' => [],
-            'choices' => [],
+            'text' => [
+
+            ],
+            'choices' => [
+
+            ],
             'areas' => [
-                'study_plan' => ['Study plan at DSU', 52, 120, 490, 580],
+                'study_plan' => ["", 52.0, 120.0, 490.0, 580.0],
             ],
         ],
         8 => [
             'text' => [
-                'med_name' => ['Medical form — name', 45, 96, 280],
-                'med_birth' => ['Medical form — date of birth', 45, 114, 140],
-                'med_nationality' => ['Medical form — nationality', 305, 114, 160],
-                'med_notes' => ['Medical notes / suggestions', 49, 626, 220],
-                'med_physician' => ['Physician signature / name', 48, 672, 180],
-                'med_date' => ['Medical form date', 294, 672, 120],
+                'med_name' => ["", 45.0, 104.0, 280.0],
+                'med_birth' => ["", 45.0, 122.0, 140.0],
+                'med_nationality' => ["", 305.0, 122.0, 160.0],
+                'med_notes' => ["", 49.0, 634.0, 220.0],
+                'med_physician' => ["", 48.0, 680.0, 180.0],
+                'med_date' => ["", 294.0, 680.0, 120.0],
             ],
             'choices' => [
                 'med_sex' => [
-                    'male' => ['Male', 155, 132],
-                    'female' => ['Female', 283, 132],
+                    'male' => ["Male", 154.82, 136.64],
+                    'female' => ["Female", 283.13, 136.64],
                 ],
                 'tdp_history' => [
-                    'yes' => ['Yes', 118, 230],
-                    'no' => ['No', 118, 242],
-                    'unknown' => ['Unknown', 118, 254],
+                    'yes' => ["Yes", 118.0, 230.0],
+                    'no' => ["No", 118.0, 244.0],
+                    'unknown' => ["Unknown", 118.0, 256.0],
                 ],
                 'mmr_history' => [
-                    'yes' => ['Yes', 118, 278],
-                    'no' => ['No', 118, 300],
-                    'unknown' => ['Unknown', 118, 312],
+                    'yes' => ["Yes", 118.0, 281.0],
+                    'no' => ["No", 118.0, 304.0],
+                    'unknown' => ["Unknown", 118.0, 315.0],
                 ],
             ],
         ],

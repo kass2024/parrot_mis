@@ -604,6 +604,8 @@ function dongseo_application_pdf(string $programKey, array $values): string
     $metrics = $pdf->getFontMetrics();
     $font = $metrics->getFont('DejaVu Sans');
     $ink = [0.05, 0.18, 0.12];
+    // Dompdf CPDF text() uses baseline Y; small lift so glyphs sit on printed underlines.
+    $textYAdjust = -2.0;
     $first = true;
     $drawn = [];
 
@@ -636,7 +638,8 @@ function dongseo_application_pdf(string $programKey, array $values): string
             [, $x, $y, $width] = $field;
             $widthAt = $metrics->getTextWidth($value, $font, 9);
             $size = 9 * min(1, ((float) $width - 2) / max(1.0, $widthAt));
-            $canvas->text((float) $x + 1, (float) $y + 10 - $metrics->getFontBaseline($font, $size), $value, $font, $size, $ink);
+            // Dompdf CPDF y is the text baseline; layout coords are underline/baseline targets.
+            $canvas->text((float) $x + 1, (float) $y + $textYAdjust, $value, $font, $size, $ink);
         }
 
         foreach ($page['areas'] ?? [] as $name => $area) {
@@ -662,13 +665,13 @@ function dongseo_application_pdf(string $programKey, array $values): string
                 }
                 $wrapped[] = $current;
             }
-            $lineY = (float) $y + 11;
+            $lineY = (float) $y + 10 + $textYAdjust;
             $maxY = (float) $y + (float) $height - 4;
             foreach ($wrapped as $line) {
                 if ($lineY > $maxY) {
                     break;
                 }
-                $canvas->text((float) $x + 2, $lineY - $metrics->getFontBaseline($font, 8.5), $line, $font, 8.5, $ink);
+                $canvas->text((float) $x + 2, $lineY, $line, $font, 8.5, $ink);
                 $lineY += 11;
             }
         }
@@ -677,8 +680,11 @@ function dongseo_application_pdf(string $programKey, array $values): string
             $drawn[$name] = true;
             foreach ($options as $value => [, $x, $y]) {
                 if (($values[$name] ?? '') === $value) {
-                    $canvas->line((float) $x + 1, (float) $y + 3.5, (float) $x + 3, (float) $y + 5.5, $ink, 1.1);
-                    $canvas->line((float) $x + 3, (float) $y + 5.5, (float) $x + 6, (float) $y + 1, $ink, 1.1);
+                    // SymbolMT empty-box glyph is tall (~6.6×13.5); tick centered on visible square.
+                    $cx = (float) $x + 3.5;
+                    $cy = (float) $y + 8.4;
+                    $canvas->line($cx - 1.8, $cy + 0.3, $cx - 0.15, $cy + 1.9, $ink, 1.2);
+                    $canvas->line($cx - 0.15, $cy + 1.9, $cx + 2.3, $cy - 2.0, $ink, 1.2);
                 }
             }
         }
