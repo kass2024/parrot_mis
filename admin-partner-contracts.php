@@ -341,6 +341,13 @@ tr:last-child td { border-bottom: none; }
            title="Download PDF">
             PDF
         </a>
+        <form class="send-form" method="post" action="<?= $basePath ?>/admin-send-partner-contract.php" style="display:inline;">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>">
+            <input type="hidden" name="contract_id" value="<?= (int) $row['contract_id'] ?>">
+            <button class="btn <?= $hasBeenSent ? 'btn-resend' : 'btn-send' ?>" type="button" onclick="sendPartnerContract(this)" title="<?= $hasBeenSent ? 'Resend signed PDF' : 'Email signed PDF' ?>">
+                <?= $hasBeenSent ? 'Resend' : 'Email' ?>
+            </button>
+        </form>
         <form method="post"
               action="<?= $basePath ?>/admin-delete-partner-contract.php"
               style="display:inline;"
@@ -349,6 +356,9 @@ tr:last-child td { border-bottom: none; }
             <input type="hidden" name="contract_id" value="<?= (int) $row['contract_id'] ?>">
             <button class="btn btn-del" type="submit" title="Delete contract">Delete</button>
         </form>
+        <?php if ($hasBeenSent): ?>
+        <span class="small-text">Sent <?= htmlspecialchars(date('M j', strtotime((string) $row['sent_at']))) ?></span>
+        <?php endif; ?>
     </td>
 </tr>
 <?php endwhile; ?>
@@ -359,5 +369,30 @@ tr:last-child td { border-bottom: none; }
 
 </div>
 
+<script>
+function sendPartnerContract(btn) {
+  const form = btn.closest('form');
+  if (!form) return;
+  const orig = btn.innerHTML;
+  btn.disabled = true;
+  btn.textContent = 'Sending...';
+  fetch(form.action, { method: 'POST', body: new FormData(form) })
+    .then(r => r.json())
+    .then(data => {
+      if (data.success) {
+        window.location.href = <?= json_encode($basePath . '/admin-partner-contracts.php?sent=1') ?>;
+      } else {
+        alert(data.error || 'Failed to send email.');
+        btn.disabled = false;
+        btn.innerHTML = orig;
+      }
+    })
+    .catch(() => {
+      alert('Network error.');
+      btn.disabled = false;
+      btn.innerHTML = orig;
+    });
+}
+</script>
 </body>
 </html>
