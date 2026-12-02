@@ -3154,7 +3154,7 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
       <?php if (!empty($pcvcSidebarGroupOpen['partners'])): ?>
       <a href="#group_partners" class="sidebar-link sidebar-group-link" onclick="toggleSidebarGroup('partners'); return false;">
         <i class="bi bi-people"></i>
-        <span class="as-written">STAFF OPERATIONS</span>
+        <span class="as-written">STAFF &amp; OPERATIONS</span>
         <i class="bi bi-chevron-down arrow"></i>
       </a>
       <div class="sidebar-group" id="group_partners">
