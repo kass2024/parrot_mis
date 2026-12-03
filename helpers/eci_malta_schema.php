@@ -77,8 +77,277 @@ function eci_ensure_schema(mysqli $conn): bool
         error_log('eci_ensure_schema failed: ' . $conn->error);
         return false;
     }
+
+    $cols = [];
+    $res = $conn->query('SHOW COLUMNS FROM `eci_malta_applications`');
+    if ($res) {
+        while ($col = $res->fetch_assoc()) {
+            $cols[strtolower((string) ($col['Field'] ?? ''))] = true;
+        }
+        $res->free();
+    }
+    if (!isset($cols['emailed_at'])) {
+        $conn->query('ALTER TABLE `eci_malta_applications` ADD COLUMN `emailed_at` DATETIME DEFAULT NULL AFTER `admin_notes`');
+    }
+    if (!isset($cols['email_attempted_at'])) {
+        $conn->query('ALTER TABLE `eci_malta_applications` ADD COLUMN `email_attempted_at` DATETIME DEFAULT NULL AFTER `emailed_at`');
+    }
+
     $ok = true;
     return true;
+}
+
+const ECI_APPROVAL_CC = 'infos@visaconsultantcanada.com';
+
+/** @return array<string,string> */
+function eci_approval_to_options(): array
+{
+    return [
+        'info@eci.com.mt' => 'info@eci.com.mt',
+        'info@globaleducationsystem.ca' => 'info@globaleducationsystem.ca',
+        'infos@visaconsultantcanada.com' => 'infos@visaconsultantcanada.com',
+    ];
+}
+
+function eci_approval_cc_email(): string
+{
+    return ECI_APPROVAL_CC;
+}
+
+/**
+ * @param mixed $raw
+ * @return list<string>
+ */
+function eci_normalize_approval_recipients($raw): array
+{
+    $allowed = array_keys(eci_approval_to_options());
+    $default = ['info@eci.com.mt', 'info@globaleducationsystem.ca'];
+    $picked = [];
+    if (is_string($raw)) {
+        $raw = [$raw];
+    }
+    if (!is_array($raw)) {
+        return $default;
+    }
+    foreach ($raw as $email) {
+        if (!is_string($email)) {
+            continue;
+        }
+        $email = strtolower(trim($email));
+        if (in_array($email, $allowed, true) && !in_array($email, $picked, true)) {
+            $picked[] = $email;
+        }
+    }
+
+    return $picked !== [] ? $picked : $default;
+}
+
+function eci_recipients_prefs_path(): string
+{
+    return dirname(__DIR__) . '/logs/eci_malta_mail_recipients.json';
+}
+
+/** @return list<string> */
+function eci_load_recipient_prefs(): array
+{
+    $path = eci_recipients_prefs_path();
+    if (!is_file($path)) {
+        return eci_normalize_approval_recipients(null);
+    }
+    $json = json_decode((string) file_get_contents($path), true);
+
+    return eci_normalize_approval_recipients(is_array($json) ? ($json['to'] ?? []) : []);
+}
+
+/** @param list<string> $recipients */
+function eci_save_recipient_prefs(array $recipients): void
+{
+    $dir = dirname(eci_recipients_prefs_path());
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0755, true);
+    }
+    file_put_contents(
+        eci_recipients_prefs_path(),
+        json_encode([
+            'to' => eci_normalize_approval_recipients($recipients),
+            'cc' => eci_approval_cc_email(),
+        ], JSON_PRETTY_PRINT),
+        LOCK_EX
+    );
+}
+
+/**
+ * @param array<string,mixed> $row
+ * @return array{labels:array<string,string>, files:array<string,string>}
+ */
+function eci_application_email_payload(array $row): array
+{
+    $quals = json_decode((string) ($row['qualifications_json'] ?? ''), true);
+    if (!is_array($quals)) {
+        $quals = [];
+    }
+    $qualLines = [];
+    foreach ($quals as $index => $qual) {
+        if (!is_array($qual)) {
+            continue;
+        }
+        $qualLines[] = ($index + 1) . '. '
+            . trim((string) ($qual['qualification'] ?? '')) . ' | '
+            . trim((string) ($qual['grade'] ?? '')) . ' | '
+            . trim((string) ($qual['completion'] ?? '')) . ' | '
+            . trim((string) ($qual['establishment'] ?? ''));
+    }
+
+    return [
+        'labels' => [
+            'Reference' => (string) ($row['reference_id'] ?? ''),
+            'Course' => (string) ($row['course_title'] ?? ''),
+            'Entry' => trim((string) ($row['entry_month'] ?? '') . ' ' . (string) ($row['entry_year'] ?? '')),
+            'Mode of study' => (string) ($row['study_mode'] ?? ''),
+            'Surname' => (string) ($row['last_name'] ?? ''),
+            'Forename(s)' => (string) ($row['first_name'] ?? ''),
+            'Title' => (string) ($row['title'] ?? ''),
+            'Previous family name' => (string) ($row['previous_family_name'] ?? ''),
+            'Gender' => (string) ($row['gender'] ?? ''),
+            'Date of birth' => (string) ($row['date_of_birth'] ?? ''),
+            'Nationality' => (string) ($row['nationality'] ?? ''),
+            'English first language' => (string) ($row['english_first'] ?? ''),
+            'Disability' => (string) ($row['disability'] ?? ''),
+            'Previously studied at ECI' => trim((string) ($row['studied_before'] ?? '') . (
+                trim((string) ($row['studied_details'] ?? '')) !== ''
+                    ? ' — ' . (string) $row['studied_details']
+                    : ''
+            )),
+            'Permanent address' => (string) ($row['permanent_address'] ?? ''),
+            'Correspondence address' => (string) ($row['correspondence_address'] ?? ''),
+            'Phone' => (string) ($row['phone'] ?? ''),
+            'WhatsApp / Skype' => (string) ($row['whatsapp'] ?? ''),
+            'LinkedIn' => (string) ($row['linkedin'] ?? ''),
+            'Email' => (string) ($row['email'] ?? ''),
+            'Qualifications' => implode("\n", $qualLines),
+            'Criminal conviction' => (string) ($row['criminal_conviction'] ?? ''),
+            'Ethnic origin' => (string) ($row['ethnic_origin'] ?? ''),
+            'English test' => trim((string) ($row['english_test'] ?? '') . (
+                trim((string) ($row['english_result'] ?? '')) !== ''
+                    ? ' — ' . (string) $row['english_result']
+                    : ''
+            )),
+            'Agent' => trim((string) ($row['via_agent'] ?? '') . (
+                trim((string) ($row['agent_details'] ?? '')) !== ''
+                    ? ' — ' . (string) $row['agent_details']
+                    : ''
+            )),
+            'Signature' => (string) ($row['signature_name'] ?? ''),
+            'Signature date' => (string) ($row['signature_date'] ?? ''),
+            'Status' => (string) ($row['status'] ?? ''),
+        ],
+        'files' => [
+            'passport' => (string) ($row['passport_file'] ?? ''),
+            'transcripts' => (string) ($row['transcripts_file'] ?? ''),
+            'cv' => (string) ($row['cv_file'] ?? ''),
+            'english' => (string) ($row['english_file'] ?? ''),
+            'photo' => (string) ($row['photo_file'] ?? ''),
+        ],
+    ];
+}
+
+/**
+ * Send approved ECI application package to checked recipients (+ CC).
+ *
+ * @param array<string,mixed> $row
+ * @param list<string>|null $toEmails
+ * @return array{ok:bool, error?:string, recipients?:list<string>}
+ */
+function eci_send_approved_application(array $row, ?array $toEmails = null): array
+{
+    try {
+        require_once __DIR__ . '/mail_smtp.php';
+        $recipients = eci_normalize_approval_recipients($toEmails ?? eci_load_recipient_prefs());
+        $primary = $recipients[0];
+        $extraTo = array_slice($recipients, 1);
+        $cc = array_values(array_unique(array_merge($extraTo, [eci_approval_cc_email()])));
+
+        $payload = eci_application_email_payload($row);
+        $esc = static function (string $value): string {
+            return htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
+        };
+        $body = '<div style="font-family:Arial,sans-serif;color:#111;line-height:1.45">';
+        $body .= '<h2 style="margin:0 0 8px">Approved ECI Malta student application</h2>';
+        $body .= '<p style="margin:0 0 14px">This approved European College of Innovation application package includes the form details and supporting documents.</p>';
+        $body .= '<p style="color:#64748b;font-size:13px">To: ' . $esc(implode(', ', $recipients))
+            . '<br>CC: ' . $esc(eci_approval_cc_email()) . '</p>';
+        $body .= '<table cellpadding="8" cellspacing="0" style="border-collapse:collapse;width:100%;max-width:720px">';
+        foreach ($payload['labels'] as $label => $value) {
+            $body .= '<tr><td style="border:1px solid #ccc;font-weight:700;width:220px;background:#f6f6f6">'
+                . $esc($label) . '</td><td style="border:1px solid #ccc">' . nl2br($esc((string) $value)) . '</td></tr>';
+        }
+        $body .= '</table></div>';
+
+        $root = dirname(__DIR__);
+        $labels = [
+            'passport' => 'Passport-ID',
+            'transcripts' => 'Academic-transcripts',
+            'cv' => 'CV',
+            'english' => 'English-language-evidence',
+            'photo' => 'Passport-photo',
+        ];
+        $attachments = [];
+        foreach ($labels as $key => $label) {
+            $rel = str_replace('\\', '/', (string) ($payload['files'][$key] ?? ''));
+            if ($rel === '' || str_contains($rel, '..')) {
+                continue;
+            }
+            $path = $root . '/' . ltrim($rel, '/');
+            if (!is_file($path)) {
+                continue;
+            }
+            $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+            $attachments[] = [
+                'path' => $path,
+                'name' => $label . ($ext !== '' ? '.' . $ext : ''),
+            ];
+        }
+
+        $reference = (string) ($row['reference_id'] ?? '');
+        $name = trim((string) ($row['title'] ?? '') . ' ' . (string) ($row['first_name'] ?? '') . ' ' . (string) ($row['last_name'] ?? ''));
+        $replyTo = trim((string) ($row['email'] ?? ''));
+        if ($replyTo !== '' && !filter_var($replyTo, FILTER_VALIDATE_EMAIL)) {
+            $replyTo = '';
+        }
+
+        $result = sendSMTPMailDetailed(
+            $primary,
+            'Approved ECI Malta application ' . $reference . ' — ' . $name,
+            $body,
+            $attachments,
+            [],
+            static function () {
+                $mail = xander_create_phpmailer_applicant_sender();
+                $mail->isHTML(true);
+                $mail->CharSet = 'UTF-8';
+                return $mail;
+            },
+            $cc,
+            $replyTo !== '' ? $replyTo : null
+        );
+
+        if (empty($result['ok'])) {
+            $err = (string) ($result['error'] ?? 'send failed');
+            @file_put_contents(
+                $root . '/logs/eci_malta_email.log',
+                date('c') . ' approval ' . $reference . ' ' . $err . PHP_EOL,
+                FILE_APPEND
+            );
+
+            return ['ok' => false, 'error' => $err, 'recipients' => $recipients];
+        }
+
+        return ['ok' => true, 'recipients' => $recipients];
+    } catch (Throwable $e) {
+        error_log('eci malta approval email failed: ' . $e->getMessage());
+
+        return ['ok' => false, 'error' => $e->getMessage()];
+    }
 }
 
 /**

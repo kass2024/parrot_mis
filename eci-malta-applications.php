@@ -17,21 +17,77 @@ if ($adminId <= 0) {
 
 $notice = '';
 $error = '';
+$defaultRecipients = eci_load_recipient_prefs();
+$toOptions = eci_approval_to_options();
+$ccEmail = eci_approval_cc_email();
+
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
-    $appId = (int) ($_POST['application_id'] ?? 0);
-    $status = (string) ($_POST['status'] ?? '');
-    $allowed = ['pending', 'under_review', 'approved', 'rejected'];
-    if ($appId > 0 && in_array($status, $allowed, true)) {
-        $note = trim((string) ($_POST['admin_notes'] ?? ''));
-        $stmt = $conn->prepare('UPDATE eci_malta_applications SET status = ?, admin_notes = ? WHERE id = ?');
-        if ($stmt) {
-            $stmt->bind_param('ssi', $status, $note, $appId);
-            $stmt->execute();
-            $stmt->close();
-            $notice = 'Application updated.';
-        }
+    $action = (string) ($_POST['action'] ?? 'update_status');
+
+    if ($action === 'save_recipients') {
+        $picked = eci_normalize_approval_recipients($_POST['recipients'] ?? []);
+        eci_save_recipient_prefs($picked);
+        $defaultRecipients = $picked;
+        $notice = 'Approval email recipients saved. CC stays ' . $ccEmail . '.';
     } else {
-        $error = 'Could not update that application.';
+        $appId = (int) ($_POST['application_id'] ?? 0);
+        $status = (string) ($_POST['status'] ?? '');
+        $allowed = ['pending', 'under_review', 'approved', 'rejected'];
+        $recipients = eci_normalize_approval_recipients($_POST['recipients'] ?? $defaultRecipients);
+
+        if ($appId <= 0) {
+            $error = 'Could not update that application.';
+        } else {
+            $fetch = $conn->prepare('SELECT * FROM eci_malta_applications WHERE id = ? LIMIT 1');
+            $app = null;
+            if ($fetch) {
+                $fetch->bind_param('i', $appId);
+                $fetch->execute();
+                $app = $fetch->get_result()->fetch_assoc();
+                $fetch->close();
+            }
+            if (!is_array($app)) {
+                $error = 'Application not found.';
+            } elseif ($action === 'resend_email') {
+                if ((string) ($app['status'] ?? '') !== 'approved') {
+                    $error = 'Only approved applications can be emailed.';
+                } else {
+                    $conn->query('UPDATE eci_malta_applications SET email_attempted_at = NOW() WHERE id = ' . $appId);
+                    $result = eci_send_approved_application($app, $recipients);
+                    if (!empty($result['ok'])) {
+                        $conn->query('UPDATE eci_malta_applications SET emailed_at = NOW() WHERE id = ' . $appId);
+                        $notice = 'Approval email resent to ' . implode(', ', $result['recipients'] ?? $recipients) . ' (CC: ' . $ccEmail . ').';
+                    } else {
+                        $error = 'Email failed: ' . (string) ($result['error'] ?? 'unknown error');
+                    }
+                }
+            } elseif (in_array($status, $allowed, true)) {
+                $note = trim((string) ($_POST['admin_notes'] ?? ''));
+                $stmt = $conn->prepare('UPDATE eci_malta_applications SET status = ?, admin_notes = ? WHERE id = ?');
+                if (!$stmt) {
+                    $error = 'Could not update that application.';
+                } else {
+                    $stmt->bind_param('ssi', $status, $note, $appId);
+                    $stmt->execute();
+                    $stmt->close();
+                    $notice = 'Application updated.';
+
+                    if ($status === 'approved') {
+                        $app['status'] = 'approved';
+                        $conn->query('UPDATE eci_malta_applications SET email_attempted_at = NOW() WHERE id = ' . $appId);
+                        $result = eci_send_approved_application($app, $recipients);
+                        if (!empty($result['ok'])) {
+                            $conn->query('UPDATE eci_malta_applications SET emailed_at = NOW() WHERE id = ' . $appId);
+                            $notice = 'Approved and emailed to ' . implode(', ', $result['recipients'] ?? $recipients) . ' (CC: ' . $ccEmail . ').';
+                        } else {
+                            $notice = 'Approved, but email failed: ' . (string) ($result['error'] ?? 'unknown error') . ' Use Resend email.';
+                        }
+                    }
+                }
+            } else {
+                $error = 'Could not update that application.';
+            }
+        }
     }
 }
 
@@ -255,6 +311,34 @@ details summary { cursor:pointer; }
     </div>
   </div>
 
+  <?php if ($notice !== ''): ?><p class="alert alert-success" role="status"><?= eci_cell($notice) ?></p><?php endif; ?>
+  <?php if ($error !== ''): ?><p class="alert alert-danger" role="alert"><?= eci_cell($error) ?></p><?php endif; ?>
+
+  <div class="panel p-3 mb-3">
+    <h2 class="h6 mb-2">Send approved application to</h2>
+    <p class="text-muted small mb-2">Tick which addresses receive the approved package (form + documents). CC is always included.</p>
+    <form method="post" class="row g-2 align-items-end">
+      <input type="hidden" name="action" value="save_recipients">
+      <?php foreach ($toOptions as $email => $label): ?>
+      <div class="col-md-4">
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" name="recipients[]" value="<?= eci_cell($email) ?>" id="pref_<?= md5($email) ?>" <?= in_array($email, $defaultRecipients, true) ? 'checked' : '' ?>>
+          <label class="form-check-label" for="pref_<?= md5($email) ?>"><?= eci_cell($label) ?></label>
+        </div>
+      </div>
+      <?php endforeach; ?>
+      <div class="col-md-8">
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" checked disabled id="pref_cc">
+          <label class="form-check-label" for="pref_cc">CC: <?= eci_cell($ccEmail) ?> (always)</label>
+        </div>
+      </div>
+      <div class="col-12">
+        <button type="submit" class="btn btn-sm btn-dark">Save email defaults</button>
+      </div>
+    </form>
+  </div>
+
   <div class="kpi-grid" aria-label="ECI Malta application KPIs">
     <a class="kpi<?= $statusFilter === 'all' ? ' is-active' : '' ?>" href="<?= eci_cell(eci_kpi_href('all', $search)) ?>">
       <div class="n"><?= (int) $kpi['total'] ?></div>
@@ -282,8 +366,6 @@ details summary { cursor:pointer; }
     </div>
   </div>
 
-  <?php if ($notice !== ''): ?><div class="alert alert-success"><?= eci_cell($notice) ?></div><?php endif; ?>
-  <?php if ($error !== ''): ?><div class="alert alert-danger"><?= eci_cell($error) ?></div><?php endif; ?>
   <form class="filters row g-2 align-items-center" method="get">
     <div class="col-md-3">
       <select class="form-select" name="status" aria-label="Filter by status">
@@ -301,11 +383,11 @@ details summary { cursor:pointer; }
   <div class="table-responsive panel">
     <table class="table table-sm align-middle mb-0">
       <thead class="table-light">
-        <tr><th>Student</th><th>Course</th><th>Documents</th><th>Status</th></tr>
+        <tr><th>Student</th><th>Course</th><th>Documents</th><th>Status</th><th>Actions</th></tr>
       </thead>
       <tbody>
       <?php if ($rows === []): ?>
-        <tr><td colspan="4" class="text-center text-muted py-4">No ECI applications match this view.</td></tr>
+        <tr><td colspan="5" class="text-center text-muted py-4">No ECI applications match this view.</td></tr>
       <?php endif; ?>
       <?php foreach ($rows as $row): ?>
         <?php
@@ -320,6 +402,9 @@ details summary { cursor:pointer; }
               eci_doc_link((string) $row['english_file'], 'English'),
               eci_doc_link((string) $row['photo_file'], 'Photo'),
           ]);
+          $rowId = (int) $row['id'];
+          $isApproved = (string) ($row['status'] ?? '') === 'approved';
+          $emailedAt = $row['emailed_at'] ?? null;
         ?>
         <tr>
           <td>
@@ -334,20 +419,49 @@ details summary { cursor:pointer; }
           <td class="small"><?= $docs === [] ? '—' : implode(' · ', $docs) ?></td>
           <td>
             <span class="badge badge-<?= eci_cell((string) $row['status']) ?>"><?= eci_cell(str_replace('_', ' ', (string) $row['status'])) ?></span>
+            <?php if ($isApproved): ?>
+              <br><small class="text-muted"><?= $emailedAt !== null && $emailedAt !== '' ? ('Email sent ' . eci_cell((string) $emailedAt)) : (!empty($row['email_attempted_at']) ? 'Email unconfirmed' : 'Email pending') ?></small>
+            <?php endif; ?>
             <form method="post" class="d-flex gap-1 mt-2">
-              <input type="hidden" name="application_id" value="<?= (int) $row['id'] ?>">
+              <input type="hidden" name="action" value="update_status">
+              <input type="hidden" name="application_id" value="<?= $rowId ?>">
               <input type="hidden" name="admin_notes" value="<?= eci_cell((string) ($row['admin_notes'] ?? '')) ?>">
+              <?php foreach ($defaultRecipients as $email): ?>
+              <input type="hidden" name="recipients[]" value="<?= eci_cell($email) ?>">
+              <?php endforeach; ?>
               <select name="status" class="form-select form-select-sm">
                 <?php foreach (['pending', 'under_review', 'approved', 'rejected'] as $st): ?>
                 <option value="<?= $st ?>" <?= $row['status'] === $st ? 'selected' : '' ?>><?= str_replace('_', ' ', $st) ?></option>
                 <?php endforeach; ?>
               </select>
-              <button class="btn btn-sm btn-outline-dark">Save</button>
+              <button class="btn btn-sm btn-outline-dark" type="submit" title="<?= $isApproved ? 'Save status' : 'Saving as approved also emails the checked recipients' ?>">Save</button>
+            </form>
+          </td>
+          <td style="min-width:220px">
+            <form method="post" class="d-flex flex-column gap-1">
+              <input type="hidden" name="application_id" value="<?= $rowId ?>">
+              <input type="hidden" name="admin_notes" value="<?= eci_cell((string) ($row['admin_notes'] ?? '')) ?>">
+              <div class="small text-muted">Send package to:</div>
+              <?php foreach ($toOptions as $email => $label): ?>
+              <div class="form-check m-0">
+                <input class="form-check-input" type="checkbox" name="recipients[]" value="<?= eci_cell($email) ?>" id="r<?= $rowId ?>_<?= md5($email) ?>" <?= in_array($email, $defaultRecipients, true) ? 'checked' : '' ?>>
+                <label class="form-check-label small" for="r<?= $rowId ?>_<?= md5($email) ?>"><?= eci_cell($label) ?></label>
+              </div>
+              <?php endforeach; ?>
+              <div class="small text-muted mb-1">CC: <?= eci_cell($ccEmail) ?></div>
+              <?php if ($isApproved): ?>
+              <input type="hidden" name="action" value="resend_email">
+              <button class="btn btn-sm btn-outline-success" type="submit" onclick="return confirm('Resend approved application email with attachments to the checked addresses?');">Resend email</button>
+              <?php else: ?>
+              <input type="hidden" name="action" value="update_status">
+              <input type="hidden" name="status" value="approved">
+              <button class="btn btn-sm btn-success" type="submit" onclick="return confirm('Approve and email this application to the checked addresses?');">Approve &amp; email</button>
+              <?php endif; ?>
             </form>
           </td>
         </tr>
         <tr>
-          <td colspan="4" class="bg-light">
+          <td colspan="5" class="bg-light">
             <details>
               <summary>Full application</summary>
               <div class="row small py-2">
