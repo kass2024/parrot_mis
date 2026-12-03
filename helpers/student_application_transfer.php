@@ -430,6 +430,24 @@ function pcvc_transfer_student_applications(
         $transferred[] = $applicationId;
     }
 
+    $sync = null;
+    if ($transferred !== [] && $destKind === 'mis_company') {
+        require_once __DIR__ . '/company_mis_transfer_sync.php';
+        $sync = pcvc_company_mis_sync_transferred_apps(
+            $conn,
+            $transferred,
+            $destinationAdminId,
+            $destEmail
+        );
+        if (is_array($sync) && empty($sync['ok']) && empty($sync['skipped'])) {
+            $failed[] = [
+                'id' => 0,
+                'error' => 'Transferred on HQ, but company MIS sync failed: '
+                    . (string) ($sync['error'] ?? 'unknown error'),
+            ];
+        }
+    }
+
     return [
         'ok' => $transferred !== [],
         'error' => $transferred === [] ? 'No applications were transferred.' : '',
@@ -437,5 +455,6 @@ function pcvc_transfer_student_applications(
         'failed' => $failed,
         'destination_label' => $destLabel,
         'destination_kind' => $destKind,
+        'company_mis_sync' => $sync,
     ];
 }

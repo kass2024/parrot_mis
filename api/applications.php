@@ -1422,18 +1422,23 @@ if (!empty($_GET['application_status']) && in_array((string)$_GET['application_s
     /* ======================================================
        REQUIRE AT LEAST ONE UPLOADED DOCUMENT
        (HIDE EMPTY APPLICATIONS FROM SIDEBAR)
+       Company dashboards / independent company MIS show all students.
     ====================================================== */
-    $where[] = "(
-        (sa.degree_transcripts IS NOT NULL AND sa.degree_transcripts != '[]')
-        OR sa.high_school_degree IS NOT NULL
-        OR sa.valid_passport IS NOT NULL
-        OR sa.cv_resume IS NOT NULL
-        OR sa.personal_statement IS NOT NULL
-        OR sa.recommendation_letters IS NOT NULL
-        OR sa.english_certificate IS NOT NULL
-        OR sa.birth_certificate IS NOT NULL
-        OR sa.payment_proof IS NOT NULL
-    )";
+    $skipDocFilter = (($reportViewer['account_type'] ?? '') === 'company')
+        || (defined('PCVC_INDEPENDENT_COMPANY_MIS') && PCVC_INDEPENDENT_COMPANY_MIS);
+    if (!$skipDocFilter) {
+        $where[] = "(
+            (sa.degree_transcripts IS NOT NULL AND sa.degree_transcripts != '[]')
+            OR sa.high_school_degree IS NOT NULL
+            OR sa.valid_passport IS NOT NULL
+            OR sa.cv_resume IS NOT NULL
+            OR sa.personal_statement IS NOT NULL
+            OR sa.recommendation_letters IS NOT NULL
+            OR sa.english_certificate IS NOT NULL
+            OR sa.birth_certificate IS NOT NULL
+            OR sa.payment_proof IS NOT NULL
+        )";
+    }
 
     $adminCols = [];
     $colRes = $conn->query('SHOW COLUMNS FROM admins');

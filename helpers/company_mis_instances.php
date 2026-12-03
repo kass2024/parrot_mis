@@ -83,6 +83,14 @@ function pcvc_company_mis_get_password(string $slug): string
     return is_string($pass) ? $pass : '';
 }
 
+function pcvc_company_mis_get_import_token(string $slug): string
+{
+    $secrets = pcvc_company_mis_load_secrets();
+    $slug = strtolower(trim($slug));
+    $token = $secrets[$slug]['import_token'] ?? '';
+    return is_string($token) ? trim($token) : '';
+}
+
 /**
  * @return list<array<string,mixed>>
  */
