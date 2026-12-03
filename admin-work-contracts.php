@@ -24,6 +24,7 @@ $sql = "
     SELECT
         c.id AS contract_id,
         c.contract_token,
+        c.language,
         c.status,
         c.signed_at,
         c.sent_at,
@@ -307,6 +308,7 @@ tr:last-child td { border-bottom: none; }
 <thead>
 <tr>
     <th>#</th>
+    <th>Lang</th>
     <th>Company</th>
     <th>Representative</th>
     <th>Email</th>
@@ -319,7 +321,7 @@ tr:last-child td { border-bottom: none; }
 
 <?php if ($result->num_rows === 0): ?>
 <tr>
-    <td colspan="7" class="empty-state">
+    <td colspan="8" class="empty-state">
         <div> No signed B2B work contracts found</div>
         <p>Contracts will appear here once partners sign them</p>
     </td>
@@ -327,9 +329,14 @@ tr:last-child td { border-bottom: none; }
 <?php endif; ?>
 
 <?php $i = 1; while ($row = $result->fetch_assoc()): ?>
-<?php $hasBeenSent = !empty($row['sent_at']); ?>
+<?php
+$hasBeenSent = !empty($row['sent_at']);
+$lang = strtolower((string) ($row['language'] ?? 'english'));
+$langLabel = $lang === 'french' ? 'FR' : 'EN';
+?>
 <tr>
     <td><?= $i++ ?></td>
+    <td><?= htmlspecialchars($langLabel, ENT_QUOTES, 'UTF-8') ?></td>
     <td><?= htmlspecialchars($row['company_name'] ?? '') ?></td>
     <td><?= htmlspecialchars($row['representative_name'] ?? '') ?></td>
     <td><?= htmlspecialchars($row['company_email'] ?? '') ?></td>

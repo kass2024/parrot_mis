@@ -508,8 +508,17 @@ $cards = [
     'title' => 'B2B Work Contract',
     'icon' => 'bi-briefcase',
     'links' => [
-      'admin-generate-work-contract.php' => 'Issue B2B work contract link',
+      'admin-generate-work-contract.php' => 'Issue B2B work contract link (English)',
+      'admin-generate-work-contract-french.php' => 'Issue B2B work contract link (French)',
       'admin-work-contracts.php' => 'View B2B work contracts',
+    ]
+  ],
+  'qatar_work' => [
+    'title' => 'Qatar – Work Contract',
+    'icon' => 'bi-briefcase',
+    'links' => [
+      'admin-generate-qatar-contract.php' => 'Issue Qatar work contract',
+      'admin-qatar-contracts.php' => 'View Qatar work contracts',
     ]
   ],
   'korea_invitation_contracts' => [
@@ -637,7 +646,7 @@ $sidebarAccess = [
   'superadmin' => [
     'all_admissions', 'loan_applications', 'I-20_applications', 'staff_reporting',
     'commission_request', 'credit_transfer', 'visit_study_visa', 'staff_attendance',
-    'university_portal', 'marketing', 'smart_brochure', 'jobsabrod', 'canada_medical', 'francophonie_mobility', 'employment_opportunities', 'meeting_invitation', 'refund_requests', 'platform', 'website_management', 'job_platforms', 'contracts', 'student_consent', 'company_accounts', 'partner_contracts', 'work_contracts', 'canada_partner_clients', 'finance', 'client_consent', 'employment_agreement', 'dubai_work', 'czech_work', 'korea_invitation_contracts', 'korea_event_participation', 'noble_education', 'malta_courses', 'eci_malta', 'canada_workers', 'agent_contracts', 'german_language_contracts', 'special_contracts',
+    'university_portal', 'marketing', 'smart_brochure', 'jobsabrod', 'canada_medical', 'francophonie_mobility', 'employment_opportunities', 'meeting_invitation', 'refund_requests', 'platform', 'website_management', 'job_platforms', 'contracts', 'student_consent', 'company_accounts', 'partner_contracts', 'work_contracts', 'canada_partner_clients', 'finance', 'client_consent', 'employment_agreement', 'dubai_work', 'czech_work', 'qatar_work', 'korea_invitation_contracts', 'korea_event_participation', 'noble_education', 'malta_courses', 'eci_malta', 'canada_workers', 'agent_contracts', 'german_language_contracts', 'special_contracts',
   ],
   'agent' => [
     'staff_attendance', 'agent_report', 'university_portal', 'commission_request',
@@ -2402,7 +2411,7 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
     <?php
     $pcvcSidebarGroups = [
       'study' => ['all_admissions', 'loan_applications', 'I-20_applications', 'credit_transfer', 'german_language_contracts', 'noble_education', 'malta_courses', 'eci_malta', 'rotman_applications', 'korea_language_applications', 'korea_graduate_applications', 'contracts', 'student_consent'],
-      'work' => ['jobsabrod', 'francophonie_mobility', 'canada_workers', 'employment_opportunities', 'employment_agreement', 'dubai_work', 'czech_work'],
+      'work' => ['jobsabrod', 'francophonie_mobility', 'canada_workers', 'employment_opportunities', 'employment_agreement', 'dubai_work', 'czech_work', 'qatar_work'],
       'visit' => ['visit_study_visa', 'canada_medical', 'korea_event_participation', 'korea_invitation_contracts', 'client_consent', 'immigration_records'],
       'partners' => ['staff_reporting', 'staff_attendance', 'commission_request', 'marketing', 'smart_brochure', 'meeting_invitation', 'refund_requests'],
       'connect' => ['canada_partner_clients', 'company_accounts', 'partner_contracts', 'work_contracts', 'agent_contracts', 'special_contracts'],
@@ -3005,6 +3014,23 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
           </a>
         </div>
         <?php endif; ?>
+  <?php if (in_array('qatar_work', $allowedSidebarItems)): ?>
+        <a href="#qatar_work" class="sidebar-link" onclick="toggleSidebarMenu('qatar_work')">
+          <i class="bi bi-briefcase"></i>
+          <span>Qatar – Work Contract</span>
+          <i class="bi bi-chevron-down arrow"></i>
+        </a>
+        <div class="sidebar-submenu" id="submenu_qatar_work">
+          <a href="#" onclick="loadInFrame('admin-generate-qatar-contract.php', 'Issue Qatar work contract')">
+            <i class="bi bi-link"></i>
+            Issue Qatar work contract
+          </a>
+          <a href="#" onclick="loadInFrame('admin-qatar-contracts.php', 'View Qatar work contracts')">
+            <i class="bi bi-files"></i>
+            View Qatar work contracts
+          </a>
+        </div>
+        <?php endif; ?>
       </div>
       <?php endif; ?>
 
@@ -3470,9 +3496,13 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
           <i class="bi bi-chevron-down arrow"></i>
         </a>
         <div class="sidebar-submenu" id="submenu_work_contracts">
-          <a href="#" onclick="loadInFrame('admin-generate-work-contract.php', 'Issue B2B Work Contract Link')">
+          <a href="#" onclick="loadInFrame('admin-generate-work-contract.php', 'Issue B2B Work Contract Link (English)')">
             <i class="bi bi-link"></i>
-            Issue B2B work contract link
+            Issue B2B work contract link (English)
+          </a>
+          <a href="#" onclick="loadInFrame('admin-generate-work-contract-french.php', 'Issue B2B Work Contract Link (French)')">
+            <i class="bi bi-link"></i>
+            Issue B2B work contract link (French)
           </a>
           <a href="#" onclick="loadInFrame('admin-work-contracts.php', 'View B2B Work Contracts')">
             <i class="bi bi-files"></i>

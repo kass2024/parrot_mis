@@ -24,8 +24,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     
     $stmt = $conn->prepare("
         INSERT INTO work_contracts
-        (contract_token, created_at)
-        VALUES (?, NOW())
+        (contract_token, language, created_at)
+        VALUES (?, 'english', NOW())
     ");
     $stmt->bind_param("s", $token);
     

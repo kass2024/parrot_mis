@@ -138,6 +138,10 @@ function pcvc_staff_level_clearance_catalog(): array
             'admin-czech-contracts.php' => 'View Czech work permit agreements',
             'czech-record-invoice.php' => 'Record Invoice',
         ]],
+        'qatar_work' => ['group' => 'Work Abroad', 'label' => 'Qatar – Work Contract', 'items' => [
+            'admin-generate-qatar-contract.php' => 'Issue Qatar work contract',
+            'admin-qatar-contracts.php' => 'View Qatar work contracts',
+        ]],
         'visit_study_visa' => ['group' => 'Visit & Immigration', 'label' => 'Visitor & Study Visa Applications', 'items' => [
             'visa-report.php' => 'Visa Applicant List',
             'visa-report.php?process_status=rejected' => 'Rejected',
@@ -244,7 +248,8 @@ function pcvc_staff_level_clearance_catalog(): array
             'admin-special-contracts.php?only=ccn_burundi_fr' => 'CCN Burundi partnership (French)',
         ]],
         'work_contracts' => ['group' => 'PARROT PartnerConnect', 'label' => 'B2B Work Contracts', 'items' => [
-            'admin-generate-work-contract.php' => 'Issue B2B work contract link',
+            'admin-generate-work-contract.php' => 'Issue B2B work contract link (English)',
+            'admin-generate-work-contract-french.php' => 'Issue B2B work contract link (French)',
             'admin-work-contracts.php' => 'View B2B work contracts',
         ]],
         'agent_contracts' => ['group' => 'PARROT PartnerConnect', 'label' => 'Individual Agent Contracts', 'items' => [
