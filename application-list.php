@@ -635,9 +635,6 @@ th {
 
                     <section id="transferStudentPanel" class="card p-6 hidden" aria-labelledby="transferStudentHeading">
                         <div id="transferStudentHeading" class="section-title">Transfer a student</div>
-                        <p class="text-xs text-slate-600 mb-4 leading-snug">
-                            Live-search main student applications, tick who to move, then pick staff, an agent, an inline company, or an independent company MIS. After transfer, ownership leaves the previous assignee and appears under the new destination only.
-                        </p>
                         <div class="grid gap-4 lg:grid-cols-2">
                             <div>
                                 <label class="block text-xs font-medium text-slate-700 mb-1" for="transferStudentSearch">Find students</label>
