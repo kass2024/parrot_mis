@@ -632,6 +632,44 @@ th {
                         </div>
                         <p id="assignmentSaveStatus" class="mt-2 min-h-[1.25rem] text-xs text-slate-600" role="status"></p>
                     </section>
+
+                    <section id="transferStudentPanel" class="card p-6 hidden" aria-labelledby="transferStudentHeading">
+                        <div id="transferStudentHeading" class="section-title">Transfer a student</div>
+                        <p class="text-xs text-slate-600 mb-4 leading-snug">
+                            Live-search main student applications, tick who to move, then pick staff, an agent, an inline company, or an independent company MIS. After transfer, ownership leaves the previous assignee and appears under the new destination only.
+                        </p>
+                        <div class="grid gap-4 lg:grid-cols-2">
+                            <div>
+                                <label class="block text-xs font-medium text-slate-700 mb-1" for="transferStudentSearch">Find students</label>
+                                <input
+                                    type="search"
+                                    id="transferStudentSearch"
+                                    class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                                    placeholder="Search name, email, phone, or ID"
+                                    autocomplete="off"
+                                >
+                                <div id="transferStudentResults" class="mt-2 max-h-56 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 divide-y divide-slate-200"></div>
+                                <p id="transferStudentSelectedMeta" class="mt-2 text-xs text-slate-500">No students selected yet.</p>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-700 mb-1" for="transferDestinationSelect">Transfer to</label>
+                                <select
+                                    id="transferDestinationSelect"
+                                    class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                                >
+                                    <option value="">Select destination…</option>
+                                </select>
+                                <button
+                                    type="button"
+                                    id="btnTransferStudents"
+                                    class="mt-3 inline-flex w-full items-center justify-center rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                    Transfer selected students
+                                </button>
+                                <p id="transferStudentStatus" class="mt-2 min-h-[1.25rem] text-xs text-slate-600" role="status"></p>
+                            </div>
+                        </div>
+                    </section>
                     <?php endif; ?>
 
                     <!-- PERSONAL INFO -->

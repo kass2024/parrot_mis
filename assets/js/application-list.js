@@ -103,6 +103,10 @@ document.addEventListener("DOMContentLoaded", () => {
     wireStudyChoiceAddFormOnce();
     wireMissingDocsModalOnce();
     document.getElementById("btnSaveAssignment")?.addEventListener("click", saveApplicationAssignment);
+    document.getElementById("btnTransferStudents")?.addEventListener("click", submitStudentTransfer);
+    document
+        .getElementById("transferStudentSearch")
+        ?.addEventListener("input", debounce(runTransferStudentSearch, 280));
 });
 
 /**
@@ -263,6 +267,7 @@ function renderStudentItem(app) {
 
     const li = document.createElement("li");
     li.className = "pcvc-sidebar-app-item p-3 cursor-pointer hover:bg-slate-100";
+    li.dataset.id = String(app.id || "");
 
     const firstName = String(bio.first_name ?? "").trim();
     const lastName = String(bio.last_name ?? "").trim();
@@ -952,6 +957,308 @@ async function saveApplicationAssignment() {
     }
 }
 
+/** @type {Record<number, {id:number,name:string,email:string,assigned_display?:string}>} */
+window.pcvcTransferSelectedStudents = window.pcvcTransferSelectedStudents || {};
+window.pcvcTransferDestinationsLoaded = false;
+
+function destroyTransferDestinationSelect2IfAny(el) {
+    if (!el || typeof window.jQuery !== "function" || !window.jQuery.fn.select2) {
+        return;
+    }
+    const $el = window.jQuery(el);
+    if ($el.length && $el.hasClass("select2-hidden-accessible")) {
+        $el.select2("destroy");
+    }
+}
+
+function mountTransferDestinationSelect2() {
+    const el = document.getElementById("transferDestinationSelect");
+    if (!el || typeof window.jQuery !== "function" || !window.jQuery.fn.select2) {
+        return;
+    }
+    const $el = window.jQuery(el);
+    if ($el.hasClass("select2-hidden-accessible")) {
+        $el.select2("destroy");
+    }
+    $el.select2({
+        theme: "bootstrap-5",
+        width: "100%",
+        minimumResultsForSearch: 0,
+        dropdownParent: window.jQuery(document.body),
+        placeholder: "Select destination…"
+    });
+}
+
+function getTransferDestinationValue() {
+    const sel = document.getElementById("transferDestinationSelect");
+    if (!sel) return 0;
+    if (typeof window.jQuery === "function" && window.jQuery.fn.select2) {
+        const $el = window.jQuery(sel);
+        if ($el.hasClass("select2-hidden-accessible")) {
+            return parseInt(String($el.val() || "0"), 10) || 0;
+        }
+    }
+    return parseInt(String(sel.value || "0"), 10) || 0;
+}
+
+function appendTransferDestinationGroup(sel, label, rows) {
+    if (!sel || !Array.isArray(rows) || rows.length === 0) return;
+    const group = document.createElement("optgroup");
+    group.label = label;
+    rows.forEach((row) => {
+        const id = Number(row?.id || 0);
+        if (!id) return;
+        const opt = document.createElement("option");
+        opt.value = String(id);
+        const name = String(row.label || `Account #${id}`).trim();
+        const em = String(row.email || "").trim();
+        const ph = String(row.phone || "").trim();
+        const mis = String(row.mis_url || row.mis_slug || "").trim();
+        const bits = [name];
+        if (em) bits.push(em);
+        if (ph) bits.push(ph);
+        if (mis) bits.push(mis);
+        opt.textContent = bits.join(" · ");
+        group.appendChild(opt);
+    });
+    sel.appendChild(group);
+}
+
+async function ensureTransferDestinationsLoaded() {
+    if (window.pcvcTransferDestinationsLoaded) {
+        return;
+    }
+    const sel = document.getElementById("transferDestinationSelect");
+    if (!sel) return;
+    destroyTransferDestinationSelect2IfAny(sel);
+    sel.innerHTML = '<option value="">Select destination…</option>';
+    try {
+        const res = await fetch(
+            projectApiPath("api/applications.php?action=transfer_destinations"),
+            { cache: "no-store", credentials: "same-origin" }
+        );
+        const json = await res.json();
+        if (!json?.success || !json?.data) return;
+        const d = json.data;
+        appendTransferDestinationGroup(sel, "Staff", d.staff);
+        appendTransferDestinationGroup(sel, "Agents", d.agents);
+        appendTransferDestinationGroup(sel, "Inline companies", d.companies);
+        appendTransferDestinationGroup(sel, "Independent company MIS", d.mis_companies);
+        window.pcvcTransferDestinationsLoaded = true;
+        mountTransferDestinationSelect2();
+    } catch (err) {
+        console.error(err);
+    }
+}
+
+function updateTransferSelectedMeta() {
+    const meta = document.getElementById("transferStudentSelectedMeta");
+    if (!meta) return;
+    const selected = Object.values(window.pcvcTransferSelectedStudents || {});
+    if (!selected.length) {
+        meta.textContent = "No students selected yet.";
+        return;
+    }
+    meta.textContent =
+        selected.length === 1
+            ? `1 student selected: ${selected[0].name}`
+            : `${selected.length} students selected.`;
+}
+
+function renderTransferStudentResults(students) {
+    const box = document.getElementById("transferStudentResults");
+    if (!box) return;
+    box.innerHTML = "";
+    if (!Array.isArray(students) || students.length === 0) {
+        box.innerHTML =
+            '<p class="px-3 py-3 text-xs text-slate-500">No matching students.</p>';
+        return;
+    }
+    students.forEach((row) => {
+        const id = Number(row?.id || 0);
+        if (!id) return;
+        const checked = !!window.pcvcTransferSelectedStudents[id];
+        const label = document.createElement("label");
+        label.className =
+            "flex cursor-pointer items-start gap-2 px-3 py-2 text-sm hover:bg-white";
+        label.innerHTML = `
+            <input type="checkbox" class="mt-1" data-transfer-student-id="${id}" ${checked ? "checked" : ""}>
+            <span class="min-w-0">
+                <span class="font-semibold text-slate-900 block truncate">${escapeHTML(row.name || "")}</span>
+                <span class="text-xs text-slate-500 block truncate">${escapeHTML(row.email || "")}${row.assigned_display ? " · " + escapeHTML(row.assigned_display) : ""}</span>
+            </span>
+        `;
+        const cb = label.querySelector("input");
+        cb?.addEventListener("change", () => {
+            if (cb.checked) {
+                window.pcvcTransferSelectedStudents[id] = {
+                    id,
+                    name: String(row.name || `Application #${id}`),
+                    email: String(row.email || ""),
+                    assigned_display: String(row.assigned_display || "")
+                };
+            } else {
+                delete window.pcvcTransferSelectedStudents[id];
+            }
+            updateTransferSelectedMeta();
+        });
+        box.appendChild(label);
+    });
+}
+
+async function runTransferStudentSearch() {
+    const input = document.getElementById("transferStudentSearch");
+    const box = document.getElementById("transferStudentResults");
+    if (!input || !box) return;
+    const q = String(input.value || "").trim();
+    box.innerHTML = '<p class="px-3 py-3 text-xs text-slate-500">Searching…</p>';
+    try {
+        const res = await fetch(
+            projectApiPath(
+                "api/applications.php?action=transfer_student_search&q=" +
+                    encodeURIComponent(q)
+            ),
+            { cache: "no-store", credentials: "same-origin" }
+        );
+        const json = await res.json();
+        const students = Array.isArray(json?.data?.students) ? json.data.students : [];
+        renderTransferStudentResults(students);
+    } catch (err) {
+        console.error(err);
+        box.innerHTML =
+            '<p class="px-3 py-3 text-xs text-rose-600">Search failed.</p>';
+    }
+}
+
+function seedTransferSelectionFromCurrent(data, applicationNumericId) {
+    const id = Number(applicationNumericId || 0);
+    if (!id) return;
+    const bio = data?.bio || {};
+    const meta = data?.meta || {};
+    const name = `${bio.first_name || ""} ${bio.last_name || ""}`.trim() || `Application #${id}`;
+    window.pcvcTransferSelectedStudents[id] = {
+        id,
+        name,
+        email: String(bio.email || ""),
+        assigned_display: String(meta.assigned_display || "")
+    };
+    updateTransferSelectedMeta();
+}
+
+function renderTransferStudentPanel(data, applicationNumericId) {
+    const panel = document.getElementById("transferStudentPanel");
+    if (!panel) return;
+    if (!resolveCanEditAssignment(data)) {
+        destroyTransferDestinationSelect2IfAny(
+            document.getElementById("transferDestinationSelect")
+        );
+        panel.classList.add("hidden");
+        return;
+    }
+    panel.classList.remove("hidden");
+    seedTransferSelectionFromCurrent(data, applicationNumericId);
+    ensureTransferDestinationsLoaded();
+    const statusEl = document.getElementById("transferStudentStatus");
+    if (statusEl) statusEl.textContent = "";
+    const search = document.getElementById("transferStudentSearch");
+    if (search && !String(search.value || "").trim()) {
+        runTransferStudentSearch();
+    } else if (search) {
+        runTransferStudentSearch();
+    }
+}
+
+function removeTransferredAppsFromUi(ids) {
+    const idSet = new Set((ids || []).map((n) => Number(n)).filter((n) => n > 0));
+    if (!idSet.size) return;
+    idSet.forEach((id) => {
+        delete window.pcvcTransferSelectedStudents[id];
+        studentListEl
+            ?.querySelectorAll(`li.pcvc-sidebar-app-item[data-id="${id}"]`)
+            .forEach((el) => el.remove());
+    });
+    updateTransferSelectedMeta();
+    if (idSet.has(Number(currentViewApplicationId || 0))) {
+        currentViewApplicationId = null;
+        const details = document.getElementById("applicationDetails");
+        if (details) details.classList.add("hidden");
+        const empty = document.getElementById("emptyState");
+        if (empty) empty.classList.remove("hidden");
+    }
+}
+
+async function submitStudentTransfer() {
+    const panel = document.getElementById("transferStudentPanel");
+    if (!panel || panel.classList.contains("hidden")) return;
+    const statusEl = document.getElementById("transferStudentStatus");
+    const btn = document.getElementById("btnTransferStudents");
+    const selected = Object.values(window.pcvcTransferSelectedStudents || {});
+    const destinationId = getTransferDestinationValue();
+    if (!selected.length) {
+        if (statusEl) statusEl.textContent = "Select at least one student.";
+        return;
+    }
+    if (!destinationId) {
+        if (statusEl) statusEl.textContent = "Choose where to transfer.";
+        return;
+    }
+    if (
+        !confirm(
+            `Transfer ${selected.length} student${selected.length > 1 ? "s" : ""} to the selected destination? They will leave the previous owner immediately.`
+        )
+    ) {
+        return;
+    }
+
+    const prevText = btn ? btn.textContent : "";
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = "Transferring…";
+    }
+    if (statusEl) statusEl.textContent = "";
+
+    const fd = new FormData();
+    fd.append("destination_admin_id", String(destinationId));
+    selected.forEach((row) => fd.append("application_ids[]", String(row.id)));
+
+    try {
+        const res = await fetch(
+            projectApiPath("api/applications.php?action=transfer_students"),
+            { method: "POST", body: fd, credentials: "same-origin" }
+        );
+        const raw = await res.text();
+        let json;
+        try {
+            json = JSON.parse(raw);
+        } catch (e) {
+            if (statusEl) statusEl.textContent = "Invalid server response.";
+            return;
+        }
+        if (!json?.success) {
+            if (statusEl) statusEl.textContent = json?.message || "Transfer failed.";
+            return;
+        }
+        const d = json.data || {};
+        const moved = Array.isArray(d.transferred) ? d.transferred : [];
+        const destLabel = String(d.destination_label || "destination");
+        const msg = `Transferred ${moved.length} student${moved.length > 1 ? "s" : ""} to ${destLabel}. Removed from previous owner.`;
+        if (statusEl) statusEl.textContent = msg;
+        showToast(msg, null, "Transfer");
+        removeTransferredAppsFromUi(moved);
+        loadStudents();
+        const search = document.getElementById("transferStudentSearch");
+        if (search) runTransferStudentSearch();
+    } catch (err) {
+        console.error(err);
+        if (statusEl) statusEl.textContent = "Network error.";
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.textContent = prevText || "Transfer selected students";
+        }
+    }
+}
+
 /**
  * =====================================================
  * RENDER FULL APPLICATION
@@ -1041,6 +1348,7 @@ function renderApplication(data, applicationNumericId) {
 
     renderDeleteControls(applicationNumericId, canDelete);
     renderAssignmentEditor(data);
+    renderTransferStudentPanel(data, applicationNumericId);
     const scPanel = document.getElementById("studyChoiceAddPanel");
     if (scPanel) {
         scPanel.classList.remove("hidden");

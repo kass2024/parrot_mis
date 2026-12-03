@@ -607,6 +607,72 @@ if ($action === 'update_assignment' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
 /**
  * ======================================================
+ * TRANSFER A STUDENT — destinations / live search / move ownership
+ * ======================================================
+ */
+if ($action === 'transfer_destinations' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    require_once __DIR__ . '/../helpers/student_application_transfer.php';
+    if (!pcvc_can_assign_application_staff($conn)) {
+        jsonResponse('Forbidden', false, 403);
+    }
+    jsonResponse(pcvc_transfer_destination_groups($conn));
+    exit;
+}
+
+if ($action === 'transfer_student_search' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    require_once __DIR__ . '/../helpers/student_application_transfer.php';
+    if (!pcvc_can_assign_application_staff($conn)) {
+        jsonResponse('Forbidden', false, 403);
+    }
+    $q = trim((string) ($_GET['q'] ?? ''));
+    jsonResponse(['students' => pcvc_transfer_search_students($conn, $q, 30)]);
+    exit;
+}
+
+if ($action === 'transfer_students' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    require_once __DIR__ . '/../helpers/student_application_transfer.php';
+    if (!pcvc_can_assign_application_staff($conn)) {
+        jsonResponse('Forbidden', false, 403);
+    }
+
+    $adminId = 0;
+    if (!empty($_SESSION['id'])) {
+        $adminId = (int) $_SESSION['id'];
+    } elseif (!empty($_SESSION['admin_id'])) {
+        $adminId = (int) $_SESSION['admin_id'];
+    }
+    if ($adminId <= 0) {
+        jsonResponse('Unauthorized', false, 401);
+    }
+
+    $destinationAdminId = (int) ($_POST['destination_admin_id'] ?? 0);
+    $rawIds = $_POST['application_ids'] ?? [];
+    if (is_string($rawIds)) {
+        $decoded = json_decode($rawIds, true);
+        $rawIds = is_array($decoded) ? $decoded : (preg_split('/\s*,\s*/', $rawIds) ?: []);
+    }
+    if (!is_array($rawIds)) {
+        $rawIds = [];
+    }
+
+    $result = pcvc_transfer_student_applications($conn, $rawIds, $destinationAdminId, $adminId);
+    if (empty($result['ok'])) {
+        $errMsg = trim((string) ($result['error'] ?? ''));
+        jsonResponse($errMsg !== '' ? $errMsg : 'Transfer failed.', false, 422);
+    }
+
+    jsonResponse([
+        'transferred' => $result['transferred'],
+        'failed' => $result['failed'],
+        'destination_label' => $result['destination_label'],
+        'destination_kind' => $result['destination_kind'] ?? '',
+        'count' => count($result['transferred']),
+    ]);
+    exit;
+}
+
+/**
+ * ======================================================
  * SEARCH STUDENTS (superadmin — change recruiting agent from dashboard)
  * ======================================================
  */
