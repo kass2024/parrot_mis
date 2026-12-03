@@ -507,7 +507,7 @@ $today = date('Y-m-d');
   <?php if ($doneRef !== ''): ?>
   <div class="ok">
     <h2>Application received</h2>
-    <p><?php if ($eciMailSent): ?>This application and the supporting documents were emailed to info@eci.com.mt, with a copy to infos@visaconsultantcanada.com.<?php else: ?>The application is saved. The email to info@eci.com.mt could not be sent, so please forward the form and documents.<?php endif; ?><?php if ($doneEmail !== ''): ?> A confirmation was sent to <?= eci_h($doneEmail) ?>.<?php endif; ?></p>
+    <p><?php if ($eciMailSent): ?>This application and the supporting documents were emailed to info@globaleducationsystem.ca, with a copy to infos@visaconsultantcanada.com.<?php else: ?>The application is saved. The email to info@globaleducationsystem.ca could not be sent, so please forward the form and documents.<?php endif; ?><?php if ($doneEmail !== ''): ?> A confirmation was sent to <?= eci_h($doneEmail) ?>.<?php endif; ?></p>
     <div class="ref"><?= eci_h($doneRef) ?></div>
     <p>Application ID: <?= eci_h($doneUser) ?></p>
     <?php if ($isStaffAdd): ?>
@@ -522,7 +522,7 @@ $today = date('Y-m-d');
     <?php if ($isStaffAdd): ?><input type="hidden" name="staff_add" value="1"><?php endif; ?>
     <div class="intro">
       <h2>Student Application Form <span>(Please complete this form in BLOCK CAPITALS)</span></h2>
-      <p class="mail">When you submit, this form and the attached documents are emailed to info@eci.com.mt, with a copy to infos@visaconsultantcanada.com.</p>
+      <p class="mail">When you submit, this form and the attached documents are emailed to info@globaleducationsystem.ca, with a copy to infos@visaconsultantcanada.com.</p>
     </div>
     <p class="via">This copy is submitted through Parrot Canada Visa Consultant. The college layout is kept so the application matches the ECI form.</p>
 
@@ -771,7 +771,7 @@ $today = date('Y-m-d');
       </div>
       <?php endforeach; ?>
     </div>
-    <p class="mail" style="padding:0 12px">Submitting this form emails the application and supporting documents to info@eci.com.mt, with a copy to infos@visaconsultantcanada.com.</p>
+    <p class="mail" style="padding:0 12px">Submitting this form emails the application and supporting documents to info@globaleducationsystem.ca, with a copy to infos@visaconsultantcanada.com.</p>
     <button type="submit"><?= $isStaffAdd ? 'SAVE APPLICATION' : 'SUBMIT APPLICATION' ?></button>
   </form>
   <script>

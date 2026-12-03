@@ -103,7 +103,6 @@ const ECI_APPROVAL_CC = 'infos@visaconsultantcanada.com';
 function eci_approval_to_options(): array
 {
     return [
-        'info@eci.com.mt' => 'info@eci.com.mt',
         'info@globaleducationsystem.ca' => 'info@globaleducationsystem.ca',
         'infos@visaconsultantcanada.com' => 'infos@visaconsultantcanada.com',
     ];
@@ -121,7 +120,7 @@ function eci_approval_cc_email(): string
 function eci_normalize_approval_recipients($raw): array
 {
     $allowed = array_keys(eci_approval_to_options());
-    $default = ['info@eci.com.mt', 'info@globaleducationsystem.ca'];
+    $default = ['info@globaleducationsystem.ca'];
     $picked = [];
     if (is_string($raw)) {
         $raw = [$raw];
@@ -501,7 +500,7 @@ function eci_email_application_copy(array $application, array $files): array
             return $mail;
         };
         $result = sendSMTPMailDetailed(
-            'info@eci.com.mt',
+            'info@globaleducationsystem.ca',
             'ECI Malta application ' . $reference . ' — ' . $name,
             $body,
             $attachments,
