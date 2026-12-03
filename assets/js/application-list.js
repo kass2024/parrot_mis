@@ -168,16 +168,39 @@ async function loadFilterOptions() {
 
         if (filterAssignedStaff) {
             const keepStaff = filterAssignedStaff.value;
-            filterAssignedStaff.innerHTML =
-                '<option value="">All staff</option><option value="-1">Unassigned</option>';
-            staff.forEach((row) => {
-                const id = row?.id;
-                if (!id) return;
-                const opt = document.createElement("option");
-                opt.value = String(id);
-                opt.textContent = row.label || `Staff #${id}`;
-                filterAssignedStaff.appendChild(opt);
-            });
+            filterAssignedStaff.innerHTML = "";
+            const allOpt = document.createElement("option");
+            allOpt.value = "";
+            allOpt.textContent = "All assignees";
+            filterAssignedStaff.appendChild(allOpt);
+            const unOpt = document.createElement("option");
+            unOpt.value = "-1";
+            unOpt.textContent = "Unassigned";
+            filterAssignedStaff.appendChild(unOpt);
+
+            const appendGroup = (label, rows) => {
+                if (!Array.isArray(rows) || !rows.length) return;
+                const group = document.createElement("optgroup");
+                group.label = label;
+                rows.forEach((row) => {
+                    const id = row?.id;
+                    if (!id) return;
+                    const opt = document.createElement("option");
+                    opt.value = String(id);
+                    const em = String(row.email || "").trim();
+                    opt.textContent = em
+                        ? `${row.label || `#${id}`} · ${em}`
+                        : row.label || `#${id}`;
+                    group.appendChild(opt);
+                });
+                filterAssignedStaff.appendChild(group);
+            };
+
+            appendGroup("Independent company MIS", json.data.mis_companies);
+            appendGroup("Inline companies", json.data.companies);
+            appendGroup("Agents", json.data.agents);
+            appendGroup("Staff", staff);
+
             if (keepStaff && [...filterAssignedStaff.options].some((o) => o.value === keepStaff)) {
                 filterAssignedStaff.value = keepStaff;
             }
@@ -366,10 +389,20 @@ function applicationIsNew(app) {
 }
 
 function chargeKindLabel(kind) {
+    if (kind === "mis_company") return "Company MIS";
     if (kind === "company") return "Company";
     if (kind === "agent") return "Agent";
     if (kind === "unassigned") return "Unassigned";
     return "Staff";
+}
+
+function chargeKindSortRank(kind) {
+    if (kind === "mis_company") return 0;
+    if (kind === "company") return 1;
+    if (kind === "agent") return 2;
+    if (kind === "staff") return 3;
+    if (kind === "unassigned") return 9;
+    return 4;
 }
 
 function renderAgentGroups(apps) {
@@ -408,8 +441,8 @@ function renderAgentGroups(apps) {
         const aNew = a.items.some(applicationIsNew) ? 0 : 1;
         const bNew = b.items.some(applicationIsNew) ? 0 : 1;
         if (aNew !== bNew) return aNew - bNew;
-        if (a.kind === "unassigned") return 1;
-        if (b.kind === "unassigned") return -1;
+        const rank = chargeKindSortRank(a.kind) - chargeKindSortRank(b.kind);
+        if (rank !== 0) return rank;
         return a.name.localeCompare(b.name);
     });
 

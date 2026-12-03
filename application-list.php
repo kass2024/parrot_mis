@@ -509,7 +509,7 @@ th {
             <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500"><?= $seesAllApplications ? 'Track by assignee &amp; status' : 'Track by status' ?></div>
             <?php if ($seesAllApplications): ?>
             <select id="filterAssignedStaff" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white">
-                <option value="">All staff</option>
+                <option value="">All assignees</option>
                 <option value="-1">Unassigned</option>
             </select>
             <?php endif; ?>

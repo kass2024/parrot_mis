@@ -26,7 +26,130 @@ function pcvc_require_visible_application(mysqli $conn, int $applicationId): voi
     }
 }
 
-function pcvc_application_charge_from_row(array $r): array
+/**
+ * Maps used to roll applications into inline / independent company folds.
+ *
+ * @return array{
+ *   companies:array<int,array{id:int,name:string,email:string,kind:string}>,
+ *   member_to_company:array<int,int>,
+ *   email_to_company:array<string,int>,
+ *   share_to_company:array<int,int>
+ * }
+ */
+function pcvc_application_company_charge_maps(mysqli $conn): array
+{
+    static $cache = null;
+    if (is_array($cache)) {
+        return $cache;
+    }
+
+    $maps = [
+        'companies' => [],
+        'member_to_company' => [],
+        'email_to_company' => [],
+        'share_to_company' => [],
+    ];
+
+    if (!function_exists('pcvc_company_member_admin_ids') && is_file(__DIR__ . '/../helpers/company_view_as.php')) {
+        require_once __DIR__ . '/../helpers/company_view_as.php';
+    }
+    if (!function_exists('pcvc_company_mis_ensure_schema') && is_file(__DIR__ . '/../helpers/company_mis_instances.php')) {
+        require_once __DIR__ . '/../helpers/company_mis_instances.php';
+    }
+
+    $misByAdmin = [];
+    if (function_exists('pcvc_company_mis_ensure_schema')) {
+        pcvc_company_mis_ensure_schema($conn);
+        $misRes = @$conn->query(
+            "SELECT linked_admin_id, company_name, slug, public_url
+             FROM company_mis_instances
+             WHERE status = 'active' AND linked_admin_id IS NOT NULL AND linked_admin_id > 0"
+        );
+        if ($misRes) {
+            while ($row = $misRes->fetch_assoc()) {
+                $aid = (int) ($row['linked_admin_id'] ?? 0);
+                if ($aid > 0) {
+                    $misByAdmin[$aid] = $row;
+                }
+            }
+            $misRes->free();
+        }
+    }
+
+    $coRes = @$conn->query(
+        "SELECT id, email, company_name, account_type, role
+         FROM admins
+         WHERE id > 0
+           AND (
+             LOWER(TRIM(COALESCE(account_type,''))) = 'company'
+             OR (company_name IS NOT NULL AND TRIM(company_name) <> '' AND LOWER(TRIM(COALESCE(role,''))) = 'agent')
+           )"
+    );
+    if ($coRes) {
+        while ($row = $coRes->fetch_assoc()) {
+            $id = (int) ($row['id'] ?? 0);
+            if ($id < 1) {
+                continue;
+            }
+            $name = trim((string) ($row['company_name'] ?? ''));
+            if ($name === '') {
+                $name = trim((string) ($row['email'] ?? '')) !== ''
+                    ? trim((string) $row['email'])
+                    : ('Company #' . $id);
+            }
+            $email = strtolower(trim((string) ($row['email'] ?? '')));
+            $kind = isset($misByAdmin[$id]) ? 'mis_company' : 'company';
+            if (isset($misByAdmin[$id])) {
+                $misName = trim((string) ($misByAdmin[$id]['company_name'] ?? ''));
+                if ($misName !== '') {
+                    $name = $misName;
+                }
+            }
+            $maps['companies'][$id] = [
+                'id' => $id,
+                'name' => $name,
+                'email' => $email,
+                'kind' => $kind,
+            ];
+            $maps['member_to_company'][$id] = $id;
+            if ($email !== '') {
+                $maps['email_to_company'][$email] = $id;
+            }
+            if (function_exists('pcvc_company_member_admin_ids')) {
+                foreach (pcvc_company_member_admin_ids($conn, $id) as $memberId) {
+                    $memberId = (int) $memberId;
+                    if ($memberId > 0) {
+                        $maps['member_to_company'][$memberId] = $id;
+                    }
+                }
+            }
+        }
+        $coRes->free();
+    }
+
+    if (function_exists('pcvc_company_app_shares_ensure_schema')) {
+        pcvc_company_app_shares_ensure_schema($conn);
+        $shareRes = @$conn->query(
+            'SELECT application_id, company_admin_id FROM application_company_shares'
+        );
+        if ($shareRes) {
+            while ($row = $shareRes->fetch_assoc()) {
+                $appId = (int) ($row['application_id'] ?? 0);
+                $coId = (int) ($row['company_admin_id'] ?? 0);
+                if ($appId > 0 && $coId > 0 && isset($maps['companies'][$coId])) {
+                    $maps['share_to_company'][$appId] = $coId;
+                }
+            }
+            $shareRes->free();
+        }
+    }
+
+    $cache = $maps;
+
+    return $cache;
+}
+
+function pcvc_application_charge_from_row(array $r, ?array $companyMaps = null): array
 {
     $assignedId = (int) ($r['assigned_to_admin_id'] ?? 0);
     $assigneeType = strtolower(trim((string) ($r['assignee_account_type'] ?? '')));
@@ -39,15 +162,64 @@ function pcvc_application_charge_from_row(array $r): array
     $agentType = strtolower(trim((string) ($r['agent_account_type'] ?? '')));
     $agentCompany = trim((string) ($r['agent_company_name'] ?? ''));
     $agentRole = (string) ($r['agent_admin_role'] ?? '');
+    $appId = (int) ($r['id'] ?? 0);
+
+    $companyCharge = static function (int $companyId, array $maps): ?array {
+        if ($companyId < 1 || !isset($maps['companies'][$companyId])) {
+            return null;
+        }
+        $co = $maps['companies'][$companyId];
+        $kind = (string) ($co['kind'] ?? 'company');
+        $prefix = $kind === 'mis_company' ? 'mis' : 'company';
+
+        return [
+            'key' => $prefix . ':' . $companyId,
+            'name' => (string) ($co['name'] ?? ('Company #' . $companyId)),
+            'email' => (string) ($co['email'] ?? ''),
+            'kind' => $kind,
+        ];
+    };
+
+    if (is_array($companyMaps)) {
+        if ($assignedId > 0 && isset($companyMaps['member_to_company'][$assignedId])) {
+            $hit = $companyCharge((int) $companyMaps['member_to_company'][$assignedId], $companyMaps);
+            if ($hit !== null) {
+                return $hit;
+            }
+        }
+        if ($agentEmail !== '' && isset($companyMaps['email_to_company'][$agentEmail])) {
+            $hit = $companyCharge((int) $companyMaps['email_to_company'][$agentEmail], $companyMaps);
+            if ($hit !== null) {
+                return $hit;
+            }
+        }
+        if ($appId > 0 && isset($companyMaps['share_to_company'][$appId])) {
+            $hit = $companyCharge((int) $companyMaps['share_to_company'][$appId], $companyMaps);
+            if ($hit !== null) {
+                return $hit;
+            }
+        }
+    }
 
     if ($assignedId > 0) {
         $kind = pcvc_charge_kind($assigneeType, $assigneeRole, $assigneeCompany);
-        $name = $kind === 'company' && $assigneeCompany !== ''
-            ? $assigneeCompany
-            : ($assigneeName !== '' ? $assigneeName : ($assigneeEmail !== '' ? $assigneeEmail : ('Staff #' . $assignedId)));
+        if (in_array($kind, ['company', 'mis_company'], true)) {
+            $name = $assigneeCompany !== ''
+                ? $assigneeCompany
+                : ($assigneeName !== '' ? $assigneeName : ($assigneeEmail !== '' ? $assigneeEmail : ('Company #' . $assignedId)));
+            $prefix = $kind === 'mis_company' ? 'mis' : 'company';
+
+            return [
+                'key' => $prefix . ':' . $assignedId,
+                'name' => $name,
+                'email' => $assigneeEmail,
+                'kind' => $kind,
+            ];
+        }
+        $name = $assigneeName !== '' ? $assigneeName : ($assigneeEmail !== '' ? $assigneeEmail : ('Staff #' . $assignedId));
 
         return [
-            'key' => 'staff:' . $assignedId,
+            'key' => ($kind === 'agent' ? 'agent-id:' : 'staff:') . $assignedId,
             'name' => $name,
             'email' => $assigneeEmail,
             'kind' => $kind,
@@ -55,16 +227,25 @@ function pcvc_application_charge_from_row(array $r): array
     }
 
     if ($agentEmail !== '' || $agentName !== '') {
-        $kind = pcvc_charge_kind($agentType, $agentRole, $agentCompany);
-        $name = $kind === 'company' && $agentCompany !== ''
-            ? $agentCompany
-            : ($agentName !== '' ? $agentName : $agentEmail);
+        $kind = pcvc_charge_kind($agentType, $agentRole, $agentCompany, true);
+        if (in_array($kind, ['company', 'mis_company'], true)) {
+            $name = $agentCompany !== '' ? $agentCompany : ($agentName !== '' ? $agentName : $agentEmail);
+            $prefix = $kind === 'mis_company' ? 'mis' : 'company';
+
+            return [
+                'key' => $agentEmail !== '' ? ($prefix . '-email:' . $agentEmail) : ($prefix . '-name:' . strtolower($name)),
+                'name' => $name,
+                'email' => $agentEmail,
+                'kind' => $kind,
+            ];
+        }
+        $name = $agentName !== '' ? $agentName : $agentEmail;
 
         return [
             'key' => $agentEmail !== '' ? ('agent:' . $agentEmail) : ('agent-name:' . strtolower($name)),
             'name' => $name,
             'email' => $agentEmail,
-            'kind' => $kind,
+            'kind' => $kind === 'staff' ? 'agent' : $kind,
         ];
     }
 
@@ -76,12 +257,18 @@ function pcvc_application_charge_from_row(array $r): array
     ];
 }
 
-function pcvc_charge_kind(string $accountType, string $role, string $companyName): string
+function pcvc_charge_kind(string $accountType, string $role, string $companyName, bool $fromAgentFields = false): string
 {
     if ($accountType === 'company') {
         return 'company';
     }
+    if ($companyName !== '' && ($accountType === 'company' || pcvc_is_agent_role($role))) {
+        return 'company';
+    }
     if (pcvc_is_agent_role($role)) {
+        return 'agent';
+    }
+    if ($fromAgentFields) {
         return 'agent';
     }
 
@@ -95,6 +282,9 @@ function pcvc_charge_kind(string $accountType, string $role, string $companyName
  */
 if ($action === 'filter_options') {
     $staff = [];
+    $agents = [];
+    $companies = [];
+    $misCompanies = [];
     $viewerOpts = pcvc_application_report_viewer($conn);
     $staffSql = "
         SELECT
@@ -136,7 +326,52 @@ if ($action === 'filter_options') {
                 'label' => $label !== '' ? $label : ('Staff #' . $id),
                 'email' => trim((string) ($row['email'] ?? '')),
                 'phone' => trim((string) ($row['phone_number'] ?? '')),
+                'kind' => 'staff',
             ];
+        }
+    }
+
+    if (($viewerOpts['scope'] ?? '') === 'all') {
+        $companyMaps = pcvc_application_company_charge_maps($conn);
+        foreach ($companyMaps['companies'] as $co) {
+            $item = [
+                'id' => (int) $co['id'],
+                'label' => (string) $co['name'],
+                'email' => (string) ($co['email'] ?? ''),
+                'phone' => '',
+                'kind' => (string) ($co['kind'] ?? 'company'),
+            ];
+            if (($co['kind'] ?? '') === 'mis_company') {
+                $misCompanies[] = $item;
+            } else {
+                $companies[] = $item;
+            }
+        }
+        $agentRes = $conn->query(
+            "SELECT id,
+                    COALESCE(NULLIF(TRIM(full_name), ''), TRIM(CONCAT(COALESCE(first_name,''),' ',COALESCE(last_name,'')))) AS display_name,
+                    email, phone_number
+             FROM admins
+             WHERE LOWER(TRIM(COALESCE(role,''))) = 'agent'
+               AND LOWER(TRIM(COALESCE(account_type,''))) <> 'company'
+               AND (company_name IS NULL OR TRIM(company_name) = '')
+             ORDER BY last_name ASC, first_name ASC, id ASC"
+        );
+        if ($agentRes) {
+            while ($row = $agentRes->fetch_assoc()) {
+                $id = (int) ($row['id'] ?? 0);
+                if ($id < 1) {
+                    continue;
+                }
+                $label = trim((string) ($row['display_name'] ?? ''));
+                $agents[] = [
+                    'id' => $id,
+                    'label' => $label !== '' ? $label : ('Agent #' . $id),
+                    'email' => trim((string) ($row['email'] ?? '')),
+                    'phone' => trim((string) ($row['phone_number'] ?? '')),
+                    'kind' => 'agent',
+                ];
+            }
         }
     }
 
@@ -151,6 +386,9 @@ if ($action === 'filter_options') {
 
     jsonResponse([
         'staff' => $staff,
+        'agents' => $agents,
+        'companies' => $companies,
+        'mis_companies' => $misCompanies,
         'statuses' => $statuses,
     ]);
     exit;
@@ -1102,9 +1340,23 @@ if ($reportViewer['scope'] === 'all' && $hasAssignedCol && isset($_GET['assigned
     } else {
         $aid = (int)$ato;
         if ($aid > 0) {
-            $where[] = 'sa.assigned_to_admin_id = ?';
-            $types .= 'i';
-            $values[] = $aid;
+            $companyMapsForFilter = pcvc_application_company_charge_maps($conn);
+            if (isset($companyMapsForFilter['companies'][$aid])) {
+                if (!function_exists('pcvc_company_applications_where_sql') && is_file(__DIR__ . '/../helpers/company_view_as.php')) {
+                    require_once __DIR__ . '/../helpers/company_view_as.php';
+                }
+                if (function_exists('pcvc_company_applications_where_sql')) {
+                    $where[] = pcvc_company_applications_where_sql($conn, $aid, 'sa');
+                } else {
+                    $where[] = 'sa.assigned_to_admin_id = ?';
+                    $types .= 'i';
+                    $values[] = $aid;
+                }
+            } else {
+                $where[] = 'sa.assigned_to_admin_id = ?';
+                $types .= 'i';
+                $values[] = $aid;
+            }
         }
     }
 }
@@ -1276,9 +1528,16 @@ $sql .= "
     $stmt->execute();
 
    $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+$companyMaps = ($reportViewer['scope'] ?? '') === 'all'
+    ? pcvc_application_company_charge_maps($conn)
+    : null;
 
-$data = array_map(function ($r) {
+$data = array_map(function ($r) use ($companyMaps) {
+    $charge = pcvc_application_charge_from_row($r, $companyMaps);
     $assignRaw = trim((string) ($r['assigned_person_name'] ?? ''));
+    if ($assignRaw === '' && in_array((string) ($charge['kind'] ?? ''), ['company', 'mis_company'], true)) {
+        $assignRaw = trim((string) ($charge['name'] ?? ''));
+    }
     $assignDisplay = $assignRaw !== ''
         ? $assignRaw
         : PCVC_DEFAULT_ASSIGNED_PERSON_LABEL;
@@ -1313,7 +1572,7 @@ $data = array_map(function ($r) {
             "first_name" => trim((string) ($r["agent_first_name"] ?? '')),
             "last_name" => trim((string) ($r["agent_last_name"] ?? '')),
         ],
-        "charge" => pcvc_application_charge_from_row($r),
+        "charge" => $charge,
     ];
 }, $rows);
 
