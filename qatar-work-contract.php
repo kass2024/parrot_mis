@@ -25,6 +25,10 @@ if (!is_array($row)) {
     http_response_code(404);
     exit('This contract link is invalid.');
 }
+if (qatar_work_contract_lang($row) === 'french') {
+    header('Location: qatar-work-contract-french.php?token=' . rawurlencode($token));
+    exit;
+}
 $signed = ($row['status'] ?? '') === 'signed';
 ?>
 <!DOCTYPE html>

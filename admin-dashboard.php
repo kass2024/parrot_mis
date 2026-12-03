@@ -517,7 +517,8 @@ $cards = [
     'title' => 'Qatar – Work Contract',
     'icon' => 'bi-briefcase',
     'links' => [
-      'admin-generate-qatar-contract.php' => 'Issue Qatar work contract',
+      'admin-generate-qatar-contract.php' => 'Issue Qatar work contract (English)',
+      'admin-generate-qatar-contract-french.php' => 'Issue Qatar work contract (French)',
       'admin-qatar-contracts.php' => 'View Qatar work contracts',
     ]
   ],
@@ -3021,9 +3022,13 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
           <i class="bi bi-chevron-down arrow"></i>
         </a>
         <div class="sidebar-submenu" id="submenu_qatar_work">
-          <a href="#" onclick="loadInFrame('admin-generate-qatar-contract.php', 'Issue Qatar work contract')">
+          <a href="#" onclick="loadInFrame('admin-generate-qatar-contract.php', 'Issue Qatar work contract (English)')">
             <i class="bi bi-link"></i>
-            Issue Qatar work contract
+            Issue Qatar work contract (English)
+          </a>
+          <a href="#" onclick="loadInFrame('admin-generate-qatar-contract-french.php', 'Issue Qatar work contract (French)')">
+            <i class="bi bi-link"></i>
+            Issue Qatar work contract (French)
           </a>
           <a href="#" onclick="loadInFrame('admin-qatar-contracts.php', 'View Qatar work contracts')">
             <i class="bi bi-files"></i>

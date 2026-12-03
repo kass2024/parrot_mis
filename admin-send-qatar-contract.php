@@ -29,7 +29,7 @@ if (!isset($_POST['contract_id']) || !ctype_digit((string) $_POST['contract_id']
 }
 
 $contractId = (int) $_POST['contract_id'];
-$stmt = $conn->prepare("SELECT id, pdf_path, client_name, email, reference_number FROM qatar_work_contracts WHERE id = ? AND status = 'signed' LIMIT 1");
+$stmt = $conn->prepare("SELECT id, pdf_path, client_name, email, reference_number, language FROM qatar_work_contracts WHERE id = ? AND status = 'signed' LIMIT 1");
 $stmt->bind_param('i', $contractId);
 $stmt->execute();
 $row = $stmt->get_result()->fetch_assoc();
@@ -59,7 +59,22 @@ if (!filter_var($clientEmail, FILTER_VALIDATE_EMAIL)) {
 }
 
 $safeName = htmlspecialchars($clientName, ENT_QUOTES, 'UTF-8');
-$body = "
+$isFrench = qatar_work_contract_lang($row) === 'french';
+if ($isFrench) {
+    $subject = 'Votre contrat de travail Qatar signé - Parrot Canada Visa Consultant';
+    $pdfName = 'Contrat_Travail_Qatar_' . $contractId . '.pdf';
+    $body = "
+<div style='font-family:Arial,sans-serif;font-size:14px;color:#222;line-height:1.6'>
+    <p><strong>Parrot Canada Visa Consultant</strong></p>
+    <p>Bonjour {$safeName},</p>
+    <p>Veuillez trouver ci-joint votre <strong>Accord de service – Travail au Qatar</strong> signé.</p>
+    <p>Conservez cette copie pour vos dossiers. Pour toute question, répondez à ce courriel.</p>
+    <p style='margin-top:30px'>Cordialement,<br><strong>Parrot Canada Visa Consultant</strong></p>
+</div>";
+} else {
+    $subject = 'Your Signed Qatar Work Contract - Parrot Canada Visa Consultant';
+    $pdfName = 'Qatar_Work_Contract_' . $contractId . '.pdf';
+    $body = "
 <div style='font-family:Arial,sans-serif;font-size:14px;color:#222;line-height:1.6'>
     <p><strong>Parrot Canada Visa Consultant</strong></p>
     <p>Dear {$safeName},</p>
@@ -67,12 +82,13 @@ $body = "
     <p>Keep this copy for your records. If you have any questions, reply to this email.</p>
     <p style='margin-top:30px'>Kind regards,<br><strong>Parrot Canada Visa Consultant</strong></p>
 </div>";
+}
 
 $sent = sendSMTPMail(
     $clientEmail,
-    'Your Signed Qatar Work Contract - Parrot Canada Visa Consultant',
+    $subject,
     $body,
-    [['path' => $absolute, 'name' => 'Qatar_Work_Contract_' . $contractId . '.pdf']]
+    [['path' => $absolute, 'name' => $pdfName]]
 );
 
 if (!$sent) {

@@ -8,6 +8,7 @@ function qatar_work_contract_ensure_schema(mysqli $conn): void
             id INT UNSIGNED NOT NULL AUTO_INCREMENT,
             contract_token CHAR(32) NOT NULL,
             reference_number VARCHAR(40) DEFAULT NULL,
+            language VARCHAR(16) NOT NULL DEFAULT 'english',
             status VARCHAR(20) NOT NULL DEFAULT 'pending',
             client_name VARCHAR(255) DEFAULT NULL,
             passport_number VARCHAR(80) DEFAULT NULL,
@@ -24,6 +25,25 @@ function qatar_work_contract_ensure_schema(mysqli $conn): void
             UNIQUE KEY uq_qatar_work_token (contract_token)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
     );
+
+    $cols = [];
+    $res = $conn->query('SHOW COLUMNS FROM `qatar_work_contracts`');
+    if ($res) {
+        while ($col = $res->fetch_assoc()) {
+            $cols[strtolower((string) ($col['Field'] ?? ''))] = true;
+        }
+        $res->free();
+    }
+    if (!isset($cols['language'])) {
+        $conn->query("ALTER TABLE `qatar_work_contracts` ADD COLUMN `language` VARCHAR(16) NOT NULL DEFAULT 'english' AFTER `reference_number`");
+    }
+}
+
+function qatar_work_contract_lang(array $row): string
+{
+    $lang = strtolower(trim((string) ($row['language'] ?? 'english')));
+
+    return $lang === 'french' ? 'french' : 'english';
 }
 
 function qatar_work_contract_h(string $value): string
@@ -52,6 +72,27 @@ function qatar_work_contract_today(): string
 /**
  * @param array<string, mixed> $row
  */
+function qatar_work_contract_format_date(string $value, string $lang): string
+{
+    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) !== 1) {
+        return $value;
+    }
+    $day = DateTime::createFromFormat('Y-m-d', $value);
+    if (!$day instanceof DateTime) {
+        return $value;
+    }
+    if ($lang === 'french') {
+        $months = [
+            1 => 'janvier', 2 => 'février', 3 => 'mars', 4 => 'avril', 5 => 'mai', 6 => 'juin',
+            7 => 'juillet', 8 => 'août', 9 => 'septembre', 10 => 'octobre', 11 => 'novembre', 12 => 'décembre',
+        ];
+
+        return (int) $day->format('j') . ' ' . $months[(int) $day->format('n')] . ' ' . $day->format('Y');
+    }
+
+    return $day->format('j F Y');
+}
+
 function qatar_work_contract_field(string $key, array $row, bool $live, string $placeholder, string $type = 'text'): string
 {
     $value = trim((string) ($row[$key] ?? ''));
@@ -59,9 +100,8 @@ function qatar_work_contract_field(string $key, array $row, bool $live, string $
         $value = qatar_work_contract_today();
     }
     if (!$live) {
-        if ($key === 'agreement_date' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) === 1) {
-            $day = DateTime::createFromFormat('Y-m-d', $value);
-            $value = $day instanceof DateTime ? $day->format('j F Y') : $value;
+        if ($key === 'agreement_date') {
+            $value = qatar_work_contract_format_date($value, qatar_work_contract_lang($row));
         }
 
         return '<span class="qt-value">' . qatar_work_contract_h($value !== '' ? $value : '—') . '</span>';
@@ -106,6 +146,8 @@ CSS;
  */
 function qatar_work_contract_html(array $row, bool $live): string
 {
+    $lang = qatar_work_contract_lang($row);
+    $fr = $lang === 'french';
     $root = dirname(__DIR__);
     $letterhead = qatar_work_contract_image($root . '/assets/qatar-contract/letterhead.png');
     $footer = qatar_work_contract_image($root . '/assets/qatar-contract/letter-footer.png');
@@ -114,16 +156,16 @@ function qatar_work_contract_html(array $row, bool $live): string
 
     $companySign = '';
     if ($sig !== '') {
-        $companySign .= '<img class="qt-sig" alt="Company signature" src="' . $sig . '">';
+        $companySign .= '<img class="qt-sig" alt="' . ($fr ? 'Signature de l’entreprise' : 'Company signature') . '" src="' . $sig . '">';
     }
     if ($stamp !== '') {
-        $companySign .= '<img class="qt-stamp" alt="Company stamp" src="' . $stamp . '">';
+        $companySign .= '<img class="qt-stamp" alt="' . ($fr ? 'Cachet de l’entreprise' : 'Company stamp') . '" src="' . $stamp . '">';
     }
 
     $clientSign = '';
     $drawn = (string) ($row['signature_image'] ?? '');
     if (str_starts_with($drawn, 'data:image/png;base64,')) {
-        $clientSign = '<img class="qt-sig" alt="Client signature" src="' . qatar_work_contract_h($drawn) . '">';
+        $clientSign = '<img class="qt-sig" alt="' . ($fr ? 'Signature du client' : 'Client signature') . '" src="' . qatar_work_contract_h($drawn) . '">';
     }
     if ($live) {
         $clientSign .= '<canvas class="qt-pad" id="clientPad"></canvas>';
@@ -136,52 +178,116 @@ function qatar_work_contract_html(array $row, bool $live): string
         return qatar_work_contract_field($key, $row, $live, $placeholder, $type);
     };
 
+    $t = $fr ? [
+        'title' => 'Travail au Qatar – Accord de service',
+        'ref' => 'Référence',
+        'intro' => 'Le présent accord est conclu entre <strong>PARROT CANADA VISA CONSULTANT CO. LTD.</strong> (l’Entreprise) et le candidat soussigné (le Client).',
+        's1' => '1. Informations du client',
+        'full_name' => 'Nom complet',
+        'passport' => 'Numéro de passeport',
+        'nationality' => 'Nationalité',
+        'phone' => 'Téléphone',
+        'email' => 'Courriel',
+        'date' => 'Date de l’accord',
+        's2' => '2. Portée des services',
+        'scope' => 'Assistance à la demande d’emploi et au placement, soutien documentaire pour le visa de travail, billet d’avion vers le Qatar et orientation avant le départ.',
+        's3' => '3. Forfait et calendrier de paiement',
+        'milestone' => 'Étape',
+        'amount' => 'Montant',
+        'm1' => 'Paiement initial – avant le début du processus',
+        'm2' => 'Après l’approbation officielle du visa de travail',
+        'm3' => 'Forfait total (billet d’avion inclus)',
+        's4' => '4. Politique de remboursement',
+        'refund' => 'Le paiement initial de 1 000 USD est entièrement remboursable sans déduction si le visa de travail n’est pas approuvé. Les 2 000 USD restants ne sont exigibles qu’après l’approbation officielle du visa de travail.',
+        's5' => '5. Responsabilités et conditions juridiques',
+        'legal' => 'Le Client fournit des documents authentiques et exacts et collabore tout au long du processus. Les décisions de visa appartiennent aux autorités compétentes. Aucun frais de recrutement interdit ne peut être perçu ; tous les paiements sont soumis aux lois applicables en matière de recrutement, d’emploi et d’immigration.',
+        's6' => '6. Signatures',
+        'ack' => 'Les deux parties reconnaissent et acceptent les termes du présent accord.',
+        'company' => 'Pour l’Entreprise',
+        'owner' => 'Propriétaire et directeur général',
+        'client' => 'Client',
+        'date_label' => 'Date',
+        'date_live' => 'La date saisie ci-dessus',
+        'name_live' => 'Le nom saisi ci-dessus',
+    ] : [
+        'title' => 'Work in Qatar – Service Agreement',
+        'ref' => 'Reference',
+        'intro' => 'This agreement is between <strong>PARROT CANADA VISA CONSULTANT CO. LTD.</strong> (the Company) and the undersigned applicant (the Client).',
+        's1' => '1. Client information',
+        'full_name' => 'Full name',
+        'passport' => 'Passport number',
+        'nationality' => 'Nationality',
+        'phone' => 'Telephone',
+        'email' => 'Email',
+        'date' => 'Agreement date',
+        's2' => '2. Scope of services',
+        'scope' => 'Employment application and placement assistance, work visa documentation support, flight ticket to Qatar and pre-departure guidance.',
+        's3' => '3. Package and payment schedule',
+        'milestone' => 'Milestone',
+        'amount' => 'Amount',
+        'm1' => 'Initial payment – before starting the process',
+        'm2' => 'After official work visa approval',
+        'm3' => 'Total package (including flight ticket)',
+        's4' => '4. Refund policy',
+        'refund' => 'The initial $1,000 USD is fully refundable without deductions if the work visa is not approved. The remaining $2,000 USD is payable only after official work visa approval.',
+        's5' => '5. Responsibilities and legal conditions',
+        'legal' => 'The Client shall provide genuine and accurate documents and cooperate throughout the process. Visa decisions rest with the competent authorities. No prohibited recruitment fees may be collected; all payments are subject to applicable recruitment, employment and immigration laws.',
+        's6' => '6. Signatures',
+        'ack' => 'Both parties acknowledge and accept the terms of this agreement.',
+        'company' => 'For the Company',
+        'owner' => 'Owner &amp; Managing Director',
+        'client' => 'Client',
+        'date_label' => 'Date',
+        'date_live' => 'The date entered above',
+        'name_live' => 'The name entered above',
+    ];
+
     $html = '<article class="qt">';
     if ($letterhead !== '') {
         $html .= '<img class="qt-letterhead" alt="Parrot Canada Visa Consultant Company" src="' . $letterhead . '">';
     }
-    $html .= '<h1 class="qt-title">Work in Qatar – Service Agreement</h1>';
-    $html .= '<p class="qt-meta">Reference: ' . qatar_work_contract_h($ref !== '' ? $ref : '—') . '</p>';
-    $html .= '<p class="qt-intro">This agreement is between <strong>PARROT CANADA VISA CONSULTANT CO. LTD.</strong> (the Company) and the undersigned applicant (the Client).</p>';
+    $html .= '<h1 class="qt-title">' . $t['title'] . '</h1>';
+    $html .= '<p class="qt-meta">' . $t['ref'] . ' : ' . qatar_work_contract_h($ref !== '' ? $ref : '—') . '</p>';
+    $html .= '<p class="qt-intro">' . $t['intro'] . '</p>';
 
-    $html .= '<h2>1. Client information</h2>';
+    $html .= '<h2>' . $t['s1'] . '</h2>';
     $html .= '<div class="qt-box">';
-    $html .= '<span class="qt-label">Full name</span>' . $f('client_name', 'Full name');
-    $html .= '<table class="qt-grid"><tr><td><span class="qt-label">Passport number</span>' . $f('passport_number', 'Passport number') . '</td>';
-    $html .= '<td><span class="qt-label">Nationality</span>' . $f('nationality', 'Nationality') . '</td></tr></table>';
-    $html .= '<table class="qt-grid"><tr><td><span class="qt-label">Telephone</span>' . $f('phone', 'Telephone') . '</td>';
-    $html .= '<td><span class="qt-label">Email</span>' . $f('email', 'Email', 'email') . '</td></tr></table>';
-    $html .= '<span class="qt-label">Agreement date</span>' . $f('agreement_date', 'Date', 'date');
+    $html .= '<span class="qt-label">' . $t['full_name'] . '</span>' . $f('client_name', $t['full_name']);
+    $html .= '<table class="qt-grid"><tr><td><span class="qt-label">' . $t['passport'] . '</span>' . $f('passport_number', $t['passport']) . '</td>';
+    $html .= '<td><span class="qt-label">' . $t['nationality'] . '</span>' . $f('nationality', $t['nationality']) . '</td></tr></table>';
+    $html .= '<table class="qt-grid"><tr><td><span class="qt-label">' . $t['phone'] . '</span>' . $f('phone', $t['phone']) . '</td>';
+    $html .= '<td><span class="qt-label">' . $t['email'] . '</span>' . $f('email', $t['email'], 'email') . '</td></tr></table>';
+    $html .= '<span class="qt-label">' . $t['date'] . '</span>' . $f('agreement_date', $t['date'], 'date');
     $html .= '</div>';
 
-    $html .= '<h2>2. Scope of services</h2>';
-    $html .= '<p>Employment application and placement assistance, work visa documentation support, flight ticket to Qatar and pre-departure guidance.</p>';
+    $html .= '<h2>' . $t['s2'] . '</h2>';
+    $html .= '<p>' . $t['scope'] . '</p>';
 
-    $html .= '<h2>3. Package and payment schedule</h2>';
-    $html .= '<table class="qt-pack"><thead><tr><th>Milestone</th><th>Amount</th></tr></thead><tbody>';
-    $html .= '<tr><td>Initial payment – before starting the process</td><td><strong>USD 1,000</strong></td></tr>';
-    $html .= '<tr><td>After official work visa approval</td><td><strong>USD 2,000</strong></td></tr>';
-    $html .= '<tr><td>Total package (including flight ticket)</td><td><strong>USD 3,000</strong></td></tr>';
+    $html .= '<h2>' . $t['s3'] . '</h2>';
+    $html .= '<table class="qt-pack"><thead><tr><th>' . $t['milestone'] . '</th><th>' . $t['amount'] . '</th></tr></thead><tbody>';
+    $html .= '<tr><td>' . $t['m1'] . '</td><td><strong>USD 1,000</strong></td></tr>';
+    $html .= '<tr><td>' . $t['m2'] . '</td><td><strong>USD 2,000</strong></td></tr>';
+    $html .= '<tr><td>' . $t['m3'] . '</td><td><strong>USD 3,000</strong></td></tr>';
     $html .= '</tbody></table>';
 
-    $html .= '<h2>4. Refund policy</h2>';
-    $html .= '<p>The initial $1,000 USD is fully refundable without deductions if the work visa is not approved. The remaining $2,000 USD is payable only after official work visa approval.</p>';
+    $html .= '<h2>' . $t['s4'] . '</h2>';
+    $html .= '<p>' . $t['refund'] . '</p>';
 
-    $html .= '<h2>5. Responsibilities and legal conditions</h2>';
-    $html .= '<p>The Client shall provide genuine and accurate documents and cooperate throughout the process. Visa decisions rest with the competent authorities. No prohibited recruitment fees may be collected; all payments are subject to applicable recruitment, employment and immigration laws.</p>';
+    $html .= '<h2>' . $t['s5'] . '</h2>';
+    $html .= '<p>' . $t['legal'] . '</p>';
 
-    $html .= '<h2>6. Signatures</h2>';
-    $html .= '<p>Both parties acknowledge and accept the terms of this agreement.</p>';
+    $html .= '<h2>' . $t['s6'] . '</h2>';
+    $html .= '<p>' . $t['ack'] . '</p>';
     if ($live) {
-        $dateLine = '<span class="qt-value">The date entered above</span>';
-        $clientLine = '<span class="qt-value">The name entered above</span>';
+        $dateLine = '<span class="qt-value">' . $t['date_live'] . '</span>';
+        $clientLine = '<span class="qt-value">' . $t['name_live'] . '</span>';
     } else {
-        $dateLine = qatar_work_contract_field('agreement_date', $row, false, 'Date', 'date');
-        $clientLine = qatar_work_contract_field('client_name', $row, false, 'Full name');
+        $dateLine = qatar_work_contract_field('agreement_date', $row, false, $t['date'], 'date');
+        $clientLine = qatar_work_contract_field('client_name', $row, false, $t['full_name']);
     }
     $html .= '<table class="qt-sign"><tr>';
-    $html .= '<td><h3>For the Company</h3><p><strong>Dr. Jean Pierre Twajamahoro</strong><br>Owner &amp; Managing Director</p>' . $companySign . '<p><span class="qt-label">Date</span> ' . $dateLine . '</p></td>';
-    $html .= '<td><h3>Client</h3><p>' . $clientLine . '</p>' . $clientSign . '<p><span class="qt-label">Date</span> ' . $dateLine . '</p></td>';
+    $html .= '<td><h3>' . $t['company'] . '</h3><p><strong>Dr. Jean Pierre Twajamahoro</strong><br>' . $t['owner'] . '</p>' . $companySign . '<p><span class="qt-label">' . $t['date_label'] . '</span> ' . $dateLine . '</p></td>';
+    $html .= '<td><h3>' . $t['client'] . '</h3><p>' . $clientLine . '</p>' . $clientSign . '<p><span class="qt-label">' . $t['date_label'] . '</span> ' . $dateLine . '</p></td>';
     $html .= '</tr></table>';
 
     if ($footer !== '') {

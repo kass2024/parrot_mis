@@ -16,7 +16,7 @@ $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $token = bin2hex(random_bytes(16));
     $reference = 'QAT-' . date('Ymd') . '-' . strtoupper(substr($token, 0, 4));
-    $stmt = $conn->prepare("INSERT INTO qatar_work_contracts (contract_token, reference_number, status, agreement_date, created_at) VALUES (?, ?, 'pending', CURDATE(), NOW())");
+    $stmt = $conn->prepare("INSERT INTO qatar_work_contracts (contract_token, reference_number, language, status, agreement_date, created_at) VALUES (?, ?, 'english', 'pending', CURDATE(), NOW())");
     if (!$stmt) {
         $error = 'Could not create the contract link.';
     } else {
@@ -51,8 +51,8 @@ input { width: 100%; box-sizing: border-box; margin: 8px 0 12px; padding: 10px; 
 </head>
 <body>
 <div class="card">
-  <h1>Qatar work contract</h1>
-  <p>Each click creates a new signing link for the Work in Qatar service agreement (USD 3,000 package). The client fills identity details, draws a signature, and submits.</p>
+  <h1>Qatar work contract (English)</h1>
+  <p>Each click creates a new English signing link for the Work in Qatar service agreement (USD 3,000 package). The client fills identity details, draws a signature, and submits.</p>
   <?php if ($error !== ''): ?><p class="err"><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></p><?php endif; ?>
   <?php if ($link !== ''): ?>
     <p>Share this link:</p>

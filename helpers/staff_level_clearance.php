@@ -139,7 +139,8 @@ function pcvc_staff_level_clearance_catalog(): array
             'czech-record-invoice.php' => 'Record Invoice',
         ]],
         'qatar_work' => ['group' => 'Work Abroad', 'label' => 'Qatar – Work Contract', 'items' => [
-            'admin-generate-qatar-contract.php' => 'Issue Qatar work contract',
+            'admin-generate-qatar-contract.php' => 'Issue Qatar work contract (English)',
+            'admin-generate-qatar-contract-french.php' => 'Issue Qatar work contract (French)',
             'admin-qatar-contracts.php' => 'View Qatar work contracts',
         ]],
         'visit_study_visa' => ['group' => 'Visit & Immigration', 'label' => 'Visitor & Study Visa Applications', 'items' => [

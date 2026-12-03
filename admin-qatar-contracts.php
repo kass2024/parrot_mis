@@ -15,7 +15,7 @@ if (empty($_SESSION['csrf_token'])) {
 }
 
 qatar_work_contract_ensure_schema($conn);
-$result = $conn->query('SELECT id, contract_token, reference_number, status, client_name, email, phone, sent_at, created_at, signed_at FROM qatar_work_contracts ORDER BY id DESC');
+$result = $conn->query('SELECT id, contract_token, reference_number, language, status, client_name, email, phone, sent_at, created_at, signed_at FROM qatar_work_contracts ORDER BY id DESC');
 $https = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
 $base = ($https ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'mis.visaconsultantcanada.com')
     . rtrim(dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '')), '/\\');
@@ -47,18 +47,21 @@ a.btn, button.btn { display: inline-block; margin: 0 6px 6px 0; background: #2f5
   <h1>Qatar work contracts</h1>
   <?php if ($showSent): ?><div class="ok">Email sent successfully.</div><?php endif; ?>
   <table>
-    <thead><tr><th>Reference</th><th>Client</th><th>Status</th><th>Actions</th></tr></thead>
+    <thead><tr><th>Reference</th><th>Lang</th><th>Client</th><th>Status</th><th>Actions</th></tr></thead>
     <tbody>
     <?php if (!$result || $result->num_rows === 0): ?>
-      <tr><td colspan="4" class="empty">No Qatar contracts yet. Create a sign link first.</td></tr>
+      <tr><td colspan="5" class="empty">No Qatar contracts yet. Create a sign link first.</td></tr>
     <?php endif; ?>
     <?php if ($result): while ($row = $result->fetch_assoc()): ?>
       <?php
-        $url = $base . '/qatar-work-contract.php?token=' . rawurlencode((string) $row['contract_token']);
+        $isFrench = qatar_work_contract_lang($row) === 'french';
+        $url = $base . '/' . ($isFrench ? 'qatar-work-contract-french.php' : 'qatar-work-contract.php')
+            . '?token=' . rawurlencode((string) $row['contract_token']);
         $hasBeenSent = !empty($row['sent_at']);
       ?>
       <tr>
         <td><?= htmlspecialchars((string) ($row['reference_number'] ?: '—'), ENT_QUOTES, 'UTF-8') ?><br><span class="small"><?= htmlspecialchars((string) ($row['created_at'] ?? ''), ENT_QUOTES, 'UTF-8') ?></span></td>
+        <td><?= $isFrench ? 'FR' : 'EN' ?></td>
         <td><?= htmlspecialchars((string) ($row['client_name'] ?: 'Not signed yet'), ENT_QUOTES, 'UTF-8') ?><br><?= htmlspecialchars((string) ($row['email'] ?: ''), ENT_QUOTES, 'UTF-8') ?></td>
         <td><?= htmlspecialchars((string) ($row['status'] ?? ''), ENT_QUOTES, 'UTF-8') ?><?php if ($hasBeenSent): ?><br><span class="small">Sent <?= htmlspecialchars(date('M j', strtotime((string) $row['sent_at']))) ?></span><?php endif; ?></td>
         <td>
