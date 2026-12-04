@@ -579,6 +579,15 @@ $cards = [
       'canada-short-courses-applications.php' => 'View applications',
     ]
   ],
+  'turkish_aviation' => [
+    'title' => 'Turkish Aviation Training by UK Company',
+    'icon' => 'bi-journal-richtext',
+    'links' => [
+      'turkish-aviation-share-link.php' => 'Issue private link',
+      'turkish-aviation-application.php?staff=1' => 'Add student',
+      'turkish-aviation-applications.php' => 'View applications',
+    ]
+  ],
   'rotman_applications' => [
     'title' => 'Canada – Rotman Student Application',
     'icon' => 'bi-journal-text',
@@ -666,7 +675,7 @@ $sidebarAccess = [
   'superadmin' => [
     'all_admissions', 'loan_applications', 'I-20_applications', 'staff_reporting',
     'commission_request', 'credit_transfer', 'visit_study_visa', 'staff_attendance',
-    'university_portal', 'marketing', 'smart_brochure', 'jobsabrod', 'canada_medical', 'francophonie_mobility', 'employment_opportunities', 'meeting_invitation', 'refund_requests', 'platform', 'website_management', 'job_platforms', 'contracts', 'student_consent', 'company_accounts', 'partner_contracts', 'work_contracts', 'canada_partner_clients', 'finance', 'client_consent', 'employment_agreement', 'dubai_work', 'czech_work', 'qatar_work', 'poland_work', 'korea_invitation_contracts', 'korea_event_participation', 'noble_education', 'malta_courses', 'eci_malta', 'canada_short_courses', 'canada_workers', 'agent_contracts', 'german_language_contracts', 'special_contracts',
+    'university_portal', 'marketing', 'smart_brochure', 'jobsabrod', 'canada_medical', 'francophonie_mobility', 'employment_opportunities', 'meeting_invitation', 'refund_requests', 'platform', 'website_management', 'job_platforms', 'contracts', 'student_consent', 'company_accounts', 'partner_contracts', 'work_contracts', 'canada_partner_clients', 'finance', 'client_consent', 'employment_agreement', 'dubai_work', 'czech_work', 'qatar_work', 'poland_work', 'korea_invitation_contracts', 'korea_event_participation', 'noble_education', 'malta_courses', 'eci_malta', 'canada_short_courses', 'turkish_aviation', 'canada_workers', 'agent_contracts', 'german_language_contracts', 'special_contracts',
   ],
   'agent' => [
     'staff_attendance', 'agent_report', 'university_portal', 'commission_request',
@@ -674,13 +683,13 @@ $sidebarAccess = [
   ],
   'staff' => [
     'staff_attendance', 'agent_report', 'university_portal', 'commission_request',
-    'all_admissions', 'loan_applications', 'schools', 'marketing', 'smart_brochure', 'contracts', 'student_consent', 'jobsabrod','credit_transfer', 'visit_study_visa', 'employment_opportunities', 'meeting_invitation', 'korea_event_participation', 'malta_courses', 'eci_malta', 'canada_short_courses', 'platform', 'agent_contracts', 'german_language_contracts', 'special_contracts', 'finance'
+    'all_admissions', 'loan_applications', 'schools', 'marketing', 'smart_brochure', 'contracts', 'student_consent', 'jobsabrod','credit_transfer', 'visit_study_visa', 'employment_opportunities', 'meeting_invitation', 'korea_event_participation', 'malta_courses', 'eci_malta', 'canada_short_courses', 'turkish_aviation', 'platform', 'agent_contracts', 'german_language_contracts', 'special_contracts', 'finance'
   ],
   'admission_manager' => [
     'all_admissions', 'loan_applications', 'I-20_applications', 'credit_transfer', 'visit_study_visa',
     'staff_attendance', 'agent_report', 'university_portal', 'commission_request', 'schools',
     'marketing', 'smart_brochure', 'contracts', 'student_consent', 'jobsabrod', 'meeting_invitation',
-    'korea_event_participation', 'malta_courses', 'eci_malta', 'canada_short_courses', 'platform', 'agent_contracts',
+    'korea_event_participation', 'malta_courses', 'eci_malta', 'canada_short_courses', 'turkish_aviation', 'platform', 'agent_contracts',
     'german_language_contracts', 'special_contracts'
   ],
   'standard' => [
@@ -2430,7 +2439,7 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
 
     <?php
     $pcvcSidebarGroups = [
-      'study' => ['all_admissions', 'loan_applications', 'I-20_applications', 'credit_transfer', 'german_language_contracts', 'noble_education', 'malta_courses', 'eci_malta', 'canada_short_courses', 'rotman_applications', 'korea_language_applications', 'korea_graduate_applications', 'contracts', 'student_consent'],
+      'study' => ['all_admissions', 'loan_applications', 'I-20_applications', 'credit_transfer', 'german_language_contracts', 'noble_education', 'malta_courses', 'eci_malta', 'canada_short_courses', 'turkish_aviation', 'rotman_applications', 'korea_language_applications', 'korea_graduate_applications', 'contracts', 'student_consent'],
       'work' => ['jobsabrod', 'francophonie_mobility', 'canada_workers', 'employment_opportunities', 'employment_agreement', 'dubai_work', 'czech_work', 'qatar_work', 'poland_work'],
       'visit' => ['visit_study_visa', 'canada_medical', 'korea_event_participation', 'korea_invitation_contracts', 'client_consent', 'immigration_records'],
       'partners' => ['staff_reporting', 'staff_attendance', 'commission_request', 'marketing', 'smart_brochure', 'meeting_invitation', 'refund_requests'],
@@ -2700,6 +2709,35 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
             Received
           </a>
           <a href="#" onclick="return loadInFrame('canada-short-courses-applications.php?status=under_review', 'Short Courses under review')">
+            <i class="bi bi-hourglass-split"></i>
+            Under review
+          </a>
+        </div>
+        <?php endif; ?>
+  <?php if (in_array('turkish_aviation', $allowedSidebarItems, true)): ?>
+        <a href="#turkish_aviation" class="sidebar-link" onclick="toggleSidebarMenu('turkish_aviation')">
+          <i class="bi bi-journal-richtext"></i>
+          <span>Turkish Aviation Training by UK Company</span>
+          <i class="bi bi-chevron-down arrow"></i>
+        </a>
+        <div class="sidebar-submenu" id="submenu_turkish_aviation">
+          <a href="#" onclick="return loadInFrame('turkish-aviation-share-link.php', 'Issue Aviation private link')">
+            <i class="bi bi-link-45deg"></i>
+            Issue private link
+          </a>
+          <a href="#" onclick="return loadInFrame('turkish-aviation-application.php?staff=1', 'Add Aviation student')">
+            <i class="bi bi-person-plus"></i>
+            Add student
+          </a>
+          <a href="#" onclick="return loadInFrame('turkish-aviation-applications.php', 'Turkish Aviation applications')">
+            <i class="bi bi-list-ul"></i>
+            View applications
+          </a>
+          <a href="#" onclick="return loadInFrame('turkish-aviation-applications.php?status=received', 'Aviation received')">
+            <i class="bi bi-clock"></i>
+            Received
+          </a>
+          <a href="#" onclick="return loadInFrame('turkish-aviation-applications.php?status=under_review', 'Aviation under review')">
             <i class="bi bi-hourglass-split"></i>
             Under review
           </a>
