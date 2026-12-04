@@ -602,10 +602,20 @@ body {
               <td><?= canada_partner_h((string) $client['client_code']) ?><br><?= canada_partner_h((string) $client['full_name']) ?></td>
               <td><?= canada_partner_h((string) $client['partner_name']) ?><br><span class="meta"><?= canada_partner_h((string) $client['service_name']) ?></span></td>
               <td><?= (int) $client['status_number'] ?>. <?= canada_partner_h((string) $client['status_label']) ?></td>
-              <td><?= canada_partner_h((string) $client['payment_state']) ?><br><?= canada_partner_h(canada_partner_cad((float) $client['amount_paid'])) ?> of <?= canada_partner_h(canada_partner_cad((float) $client['service_fee'])) ?></td>
-              <td><?= canada_partner_h(canada_partner_cad((float) $client['commission_outstanding'])) ?></td>
+              <td>
+                <span class="pc-chip"><?= canada_partner_h((string) $client['payment_state']) ?></span><br>
+                <strong><?= canada_partner_h(canada_partner_cad((float) $client['amount_paid'])) ?></strong>
+                <span class="meta"> of <?= canada_partner_h(canada_partner_cad((float) $client['service_fee'])) ?></span>
+              </td>
+              <td>
+                <strong><?= canada_partner_h(canada_partner_cad((float) $client['commission_earned'])) ?></strong>
+                <div class="meta">Outstanding <?= canada_partner_h(canada_partner_cad((float) $client['commission_outstanding'])) ?></div>
+              </td>
               <td><?= canada_partner_h((string) ($client['next_followup'] ?: '—')) ?></td>
-              <td><a class="pc-open" href="canada-partner-client.php?id=<?= (int) $client['id'] ?>">Open</a></td>
+              <td class="pc-actions">
+                <a class="pc-open" href="canada-partner-client.php?id=<?= (int) $client['id'] ?>#pay">Pay</a>
+                <a class="pc-ghost" href="canada-partner-client.php?id=<?= (int) $client['id'] ?>">Open</a>
+              </td>
             </tr>
           <?php endforeach; ?>
           </tbody>

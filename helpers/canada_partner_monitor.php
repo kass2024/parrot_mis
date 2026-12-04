@@ -483,6 +483,48 @@ function canada_partner_store_file(array $file, string $folder): string
     return 'uploads/canada-partners/' . $folder . '/' . $name;
 }
 
+/**
+ * Delete one client and related payment / commission rows.
+ *
+ * @return array{ok:bool, name:string, code:string}
+ */
+function canada_partner_delete_client(mysqli $conn, int $id): array
+{
+    $id = max(0, $id);
+    if ($id < 1) {
+        throw new InvalidArgumentException('Choose a client to delete.');
+    }
+    $client = canada_partner_client($conn, $id);
+    if ($client === null) {
+        throw new InvalidArgumentException('That client was not found.');
+    }
+    $conn->begin_transaction();
+    try {
+        $conn->query('DELETE FROM canada_partner_payments WHERE client_id = ' . $id);
+        $conn->query('DELETE FROM canada_partner_commission_receipts WHERE client_id = ' . $id);
+        $del = $conn->prepare('DELETE FROM canada_partner_clients WHERE id = ? LIMIT 1');
+        if (!$del) {
+            throw new RuntimeException('Could not delete the client.');
+        }
+        $del->bind_param('i', $id);
+        if (!$del->execute()) {
+            $del->close();
+            throw new RuntimeException('Could not delete the client.');
+        }
+        $del->close();
+        $conn->commit();
+    } catch (Throwable $e) {
+        $conn->rollback();
+        throw $e;
+    }
+
+    return [
+        'ok' => true,
+        'name' => (string) ($client['full_name'] ?? ''),
+        'code' => (string) ($client['client_code'] ?? ''),
+    ];
+}
+
 function canada_partner_save_client(mysqli $conn, array $input, int $id, string $documentPath): int
 {
     $partnerId = (int) ($input['partner_id'] ?? 0);
@@ -768,10 +810,30 @@ textarea { min-height: 88px; }
 .money { border-left: 4px solid #d97706; }
 .commission { border-left: 4px solid #15803d; }
 .commission-amount { margin: 6px 0 0; font-size: 1.7rem; font-weight: 800; letter-spacing: -0.03em; }
+.pay-panel { border: 1px solid #bbf7d0; background: linear-gradient(180deg, #f0fdf4, #fff); }
+.pay-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 0 16px; }
+.pay-summary article { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; }
+.pay-summary span { display: block; color: #64748b; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; }
+.pay-summary b { display: block; margin-top: 6px; font-size: 1.25rem; letter-spacing: -.03em; color: #0f172a; }
+.pay-summary .warn b { color: #b45309; }
+.pay-summary .ok b { color: #166534; }
+.pay-form { display: grid; grid-template-columns: 1.4fr .9fr .9fr auto; gap: 12px; align-items: end; }
+.pay-form .amount-wrap input { font-size: 1.35rem; font-weight: 800; padding: 14px 12px; }
+.pay-preview {
+  margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: #ecfdf3; border: 1px solid #86efac;
+  font-weight: 750; color: #14532d;
+}
+.pay-preview strong { font-size: 1.15rem; }
+.pay-quick { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
+.pay-quick button { background: #fff; color: #166534; border: 1px solid #86efac; }
+.pay-history { margin-top: 16px; }
 button, .btn { display: inline-block; background: #16a34a; color: #fff; border: 0; border-radius: 10px; padding: 10px 16px; font: 700 14px Manrope, "Segoe UI", system-ui, sans-serif; text-decoration: none; cursor: pointer; }
 button.ghost, .btn.ghost { background: #f1f5f9; color: #1e293b; }
 button.warn { background: #b91c1c; }
 .row-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+@media (max-width: 860px) {
+  .pay-summary, .pay-form { grid-template-columns: 1fr; }
+}
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #e8eef6; vertical-align: top; font-size: 14.5px; }
 th { font-size: 12px; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; color: #64748b; }
