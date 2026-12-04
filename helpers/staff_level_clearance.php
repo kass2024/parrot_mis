@@ -53,6 +53,13 @@ function pcvc_staff_level_clearance_catalog(): array
             'eci-malta-applications.php?status=approved' => 'Approved',
             'eci-malta-application.php' => 'Open public form',
         ]],
+        'canada_short_courses' => ['group' => 'Study Abroad', 'label' => 'Canada Short Courses – Career Technical Centre', 'items' => [
+            'canada-short-courses-application.php?staff=1' => 'Add student',
+            'canada-short-courses-applications.php' => 'View applications',
+            'canada-short-courses-applications.php?status=received' => 'Received',
+            'canada-short-courses-applications.php?status=under_review' => 'Under review',
+            'canada-short-courses-application.php' => 'Open public form',
+        ]],
         'rotman_applications' => ['group' => 'Study Abroad', 'label' => 'Canada – Rotman Student Application', 'items' => [
             'rotman-applications.php' => 'View Rotman applications',
             'rotman-application.php' => 'Open Rotman public form',

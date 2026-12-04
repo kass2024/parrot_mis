@@ -562,6 +562,14 @@ $cards = [
       'eci-malta-applications.php' => 'View applications',
     ]
   ],
+  'canada_short_courses' => [
+    'title' => 'Canada Short Courses – Career Technical Centre',
+    'icon' => 'bi-journal-text',
+    'links' => [
+      'canada-short-courses-application.php?staff=1' => 'Add student',
+      'canada-short-courses-applications.php' => 'View applications',
+    ]
+  ],
   'rotman_applications' => [
     'title' => 'Canada – Rotman Student Application',
     'icon' => 'bi-journal-text',
@@ -649,7 +657,7 @@ $sidebarAccess = [
   'superadmin' => [
     'all_admissions', 'loan_applications', 'I-20_applications', 'staff_reporting',
     'commission_request', 'credit_transfer', 'visit_study_visa', 'staff_attendance',
-    'university_portal', 'marketing', 'smart_brochure', 'jobsabrod', 'canada_medical', 'francophonie_mobility', 'employment_opportunities', 'meeting_invitation', 'refund_requests', 'platform', 'website_management', 'job_platforms', 'contracts', 'student_consent', 'company_accounts', 'partner_contracts', 'work_contracts', 'canada_partner_clients', 'finance', 'client_consent', 'employment_agreement', 'dubai_work', 'czech_work', 'qatar_work', 'korea_invitation_contracts', 'korea_event_participation', 'noble_education', 'malta_courses', 'eci_malta', 'canada_workers', 'agent_contracts', 'german_language_contracts', 'special_contracts',
+    'university_portal', 'marketing', 'smart_brochure', 'jobsabrod', 'canada_medical', 'francophonie_mobility', 'employment_opportunities', 'meeting_invitation', 'refund_requests', 'platform', 'website_management', 'job_platforms', 'contracts', 'student_consent', 'company_accounts', 'partner_contracts', 'work_contracts', 'canada_partner_clients', 'finance', 'client_consent', 'employment_agreement', 'dubai_work', 'czech_work', 'qatar_work', 'korea_invitation_contracts', 'korea_event_participation', 'noble_education', 'malta_courses', 'eci_malta', 'canada_short_courses', 'canada_workers', 'agent_contracts', 'german_language_contracts', 'special_contracts',
   ],
   'agent' => [
     'staff_attendance', 'agent_report', 'university_portal', 'commission_request',
@@ -657,13 +665,13 @@ $sidebarAccess = [
   ],
   'staff' => [
     'staff_attendance', 'agent_report', 'university_portal', 'commission_request',
-    'all_admissions', 'loan_applications', 'schools', 'marketing', 'smart_brochure', 'contracts', 'student_consent', 'jobsabrod','credit_transfer', 'visit_study_visa', 'employment_opportunities', 'meeting_invitation', 'korea_event_participation', 'malta_courses', 'eci_malta', 'platform', 'agent_contracts', 'german_language_contracts', 'special_contracts', 'finance'
+    'all_admissions', 'loan_applications', 'schools', 'marketing', 'smart_brochure', 'contracts', 'student_consent', 'jobsabrod','credit_transfer', 'visit_study_visa', 'employment_opportunities', 'meeting_invitation', 'korea_event_participation', 'malta_courses', 'eci_malta', 'canada_short_courses', 'platform', 'agent_contracts', 'german_language_contracts', 'special_contracts', 'finance'
   ],
   'admission_manager' => [
     'all_admissions', 'loan_applications', 'I-20_applications', 'credit_transfer', 'visit_study_visa',
     'staff_attendance', 'agent_report', 'university_portal', 'commission_request', 'schools',
     'marketing', 'smart_brochure', 'contracts', 'student_consent', 'jobsabrod', 'meeting_invitation',
-    'korea_event_participation', 'malta_courses', 'eci_malta', 'platform', 'agent_contracts',
+    'korea_event_participation', 'malta_courses', 'eci_malta', 'canada_short_courses', 'platform', 'agent_contracts',
     'german_language_contracts', 'special_contracts'
   ],
   'standard' => [
@@ -2413,7 +2421,7 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
 
     <?php
     $pcvcSidebarGroups = [
-      'study' => ['all_admissions', 'loan_applications', 'I-20_applications', 'credit_transfer', 'german_language_contracts', 'noble_education', 'malta_courses', 'eci_malta', 'rotman_applications', 'korea_language_applications', 'korea_graduate_applications', 'contracts', 'student_consent'],
+      'study' => ['all_admissions', 'loan_applications', 'I-20_applications', 'credit_transfer', 'german_language_contracts', 'noble_education', 'malta_courses', 'eci_malta', 'canada_short_courses', 'rotman_applications', 'korea_language_applications', 'korea_graduate_applications', 'contracts', 'student_consent'],
       'work' => ['jobsabrod', 'francophonie_mobility', 'canada_workers', 'employment_opportunities', 'employment_agreement', 'dubai_work', 'czech_work', 'qatar_work'],
       'visit' => ['visit_study_visa', 'canada_medical', 'korea_event_participation', 'korea_invitation_contracts', 'client_consent', 'immigration_records'],
       'partners' => ['staff_reporting', 'staff_attendance', 'commission_request', 'marketing', 'smart_brochure', 'meeting_invitation', 'refund_requests'],
@@ -2654,6 +2662,35 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
             Approved
           </a>
           <a href="#" onclick="window.open('eci-malta-application.php', '_blank')">
+            <i class="bi bi-box-arrow-up-right"></i>
+            Open public form
+          </a>
+        </div>
+        <?php endif; ?>
+  <?php if (in_array('canada_short_courses', $allowedSidebarItems, true)): ?>
+        <a href="#canada_short_courses" class="sidebar-link" onclick="toggleSidebarMenu('canada_short_courses')">
+          <i class="bi bi-journal-text"></i>
+          <span>Canada Short Courses – Career Technical Centre</span>
+          <i class="bi bi-chevron-down arrow"></i>
+        </a>
+        <div class="sidebar-submenu" id="submenu_canada_short_courses">
+          <a href="#" onclick="return loadInFrame('canada-short-courses-application.php?staff=1', 'Add Short Courses student')">
+            <i class="bi bi-person-plus"></i>
+            Add student
+          </a>
+          <a href="#" onclick="return loadInFrame('canada-short-courses-applications.php', 'Canada Short Courses applications')">
+            <i class="bi bi-list-ul"></i>
+            View applications
+          </a>
+          <a href="#" onclick="return loadInFrame('canada-short-courses-applications.php?status=received', 'Short Courses received')">
+            <i class="bi bi-clock"></i>
+            Received
+          </a>
+          <a href="#" onclick="return loadInFrame('canada-short-courses-applications.php?status=under_review', 'Short Courses under review')">
+            <i class="bi bi-hourglass-split"></i>
+            Under review
+          </a>
+          <a href="#" onclick="window.open('canada-short-courses-application.php', '_blank')">
             <i class="bi bi-box-arrow-up-right"></i>
             Open public form
           </a>
