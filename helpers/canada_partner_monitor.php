@@ -313,6 +313,63 @@ function canada_partner_get(mysqli $conn, int $id): ?array
     return is_array($row) ? $row : null;
 }
 
+/**
+ * Permanently remove a partner and all linked clients, payments, and commission receipts.
+ *
+ * @return array{ok:bool, name:string, clients:int}
+ */
+function canada_partner_delete(mysqli $conn, int $id): array
+{
+    $id = max(0, $id);
+    if ($id < 1) {
+        throw new InvalidArgumentException('Choose a partner to delete.');
+    }
+    $partner = canada_partner_get($conn, $id);
+    if ($partner === null) {
+        throw new InvalidArgumentException('That partner was not found.');
+    }
+    $clientIds = [];
+    $st = $conn->prepare('SELECT id FROM canada_partner_clients WHERE partner_id = ?');
+    if ($st) {
+        $st->bind_param('i', $id);
+        $st->execute();
+        $res = $st->get_result();
+        while ($row = $res->fetch_assoc()) {
+            $clientIds[] = (int) $row['id'];
+        }
+        $st->close();
+    }
+    $conn->begin_transaction();
+    try {
+        if ($clientIds !== []) {
+            $in = implode(',', array_map('intval', $clientIds));
+            $conn->query("DELETE FROM canada_partner_payments WHERE client_id IN ({$in})");
+            $conn->query("DELETE FROM canada_partner_commission_receipts WHERE client_id IN ({$in})");
+            $conn->query("DELETE FROM canada_partner_clients WHERE partner_id = {$id}");
+        }
+        $del = $conn->prepare('DELETE FROM canada_partners WHERE id = ? LIMIT 1');
+        if (!$del) {
+            throw new RuntimeException('Could not delete the partner.');
+        }
+        $del->bind_param('i', $id);
+        if (!$del->execute()) {
+            $del->close();
+            throw new RuntimeException('Could not delete the partner.');
+        }
+        $del->close();
+        $conn->commit();
+    } catch (Throwable $e) {
+        $conn->rollback();
+        throw $e;
+    }
+
+    return [
+        'ok' => true,
+        'name' => (string) ($partner['name'] ?? ''),
+        'clients' => count($clientIds),
+    ];
+}
+
 function canada_partner_save(mysqli $conn, array $input, int $id = 0): int
 {
     $name = trim((string) ($input['name'] ?? ''));

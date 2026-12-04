@@ -29,7 +29,19 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     if (!hash_equals((string) $_SESSION['csrf_token'], $token)) {
         $error = 'The form expired. Refresh the page and try again.';
     } else {
+        $action = (string) ($_POST['action'] ?? 'save');
         try {
+            if ($action === 'delete') {
+                $deleted = canada_partner_delete($conn, (int) ($_POST['id'] ?? 0));
+                $extra = ((int) ($deleted['clients'] ?? 0) > 0)
+                    ? ' Also removed ' . (int) $deleted['clients'] . ' linked client'
+                        . (((int) $deleted['clients'] === 1) ? '' : 's') . '.'
+                    : '';
+                $_SESSION['canada_partner_notice'] = 'Deleted partner '
+                    . (string) ($deleted['name'] ?? '') . '.' . $extra;
+                header('Location: canada-partners.php');
+                exit;
+            }
             $saved = canada_partner_save($conn, $_POST, (int) ($_POST['id'] ?? 0));
             $_SESSION['canada_partner_notice'] = 'The partner is saved.';
             header('Location: canada-partners.php?partner=' . $saved);
@@ -173,80 +185,172 @@ $stageIcons = [
 <title>PARROT PartnerConnect</title>
 <style>
 @import url("https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap");
+:root {
+  --pc-ink: #0f1c2e;
+  --pc-muted: #475569;
+  --pc-line: #d7e3db;
+  --pc-soft: #eef6f1;
+  --pc-green: #15803d;
+  --pc-green-deep: #166534;
+  --pc-danger: #b91c1c;
+  --pc-warn: #b45309;
+}
 * { box-sizing: border-box; }
-body { margin: 0; background: #f3f6f4; color: #142033; font-family: Manrope, "Segoe UI", system-ui, sans-serif; }
+body {
+  margin: 0;
+  color: var(--pc-ink);
+  font-family: Manrope, "Segoe UI", system-ui, sans-serif;
+  background:
+    radial-gradient(1200px 420px at 8% -10%, rgba(21, 128, 61, .12), transparent 55%),
+    radial-gradient(900px 380px at 100% 0%, rgba(37, 99, 235, .08), transparent 50%),
+    #f2f6f3;
+}
 .pc { min-height: 100vh; }
-.pc-main { padding: 16px 18px 36px; }
-.pc-title { display: flex; justify-content: flex-end; margin: 0 0 14px; }
-.pc-period { background: #fff; border: 1px solid #e5eee8; border-radius: 12px; padding: 8px 10px; font: 700 14px Manrope, sans-serif; }
-.pc-stage { display: grid; grid-template-columns: minmax(0, 1fr) 292px; gap: 14px 16px; align-items: start; }
+.pc-main { padding: 18px 20px 40px; max-width: 1480px; margin: 0 auto; }
+.pc-hero {
+  display: flex; justify-content: space-between; align-items: flex-end; gap: 16px;
+  margin: 0 0 16px; padding: 4px 2px 12px; border-bottom: 1px solid var(--pc-line);
+}
+.pc-hero h1 { margin: 0; font-size: 28px; letter-spacing: -.04em; line-height: 1.1; }
+.pc-hero p { margin: 6px 0 0; color: var(--pc-muted); font-size: 14px; font-weight: 650; }
+.pc-period {
+  background: #fff; border: 1px solid var(--pc-line); border-radius: 12px;
+  padding: 10px 12px; font: 750 14px Manrope, sans-serif; color: var(--pc-ink);
+}
+.pc-stage { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 16px; align-items: start; }
 .pc-kpis, .pc-money, .pc-partners, .pc-form, .pc-clients { grid-column: 1; }
 .pc-insights { grid-column: 2; grid-row: 2; }
 .pc-pipeline { grid-column: 2; grid-row: 3; }
 .pc-follow { grid-column: 2; grid-row: 4; }
 .pc-kpis { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; }
-.pc-kpi, .pc-card { background: #fff; border: 1px solid #e7eeea; border-radius: 16px; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); }
-.pc-kpi { padding: 14px 12px 12px; min-height: 108px; }
-.pc-kpi.hot { background: #e9f9ef; border-color: #b7ebc9; }
-.pc-kpi i, .pc-money i { width: 28px; height: 28px; display: grid; place-items: center; color: #16a34a; }
-.pc-kpi b { display: block; margin-top: 8px; font-size: 28px; letter-spacing: -0.04em; line-height: 1; }
-.pc-kpi span, .pc-money span { display: block; color: #64748b; font-size: 13px; font-weight: 700; margin-top: 4px; }
-.pc-kpi em { display: block; color: #16a34a; font-style: normal; font-size: 12px; font-weight: 800; margin-top: 6px; }
+.pc-kpi, .pc-card {
+  background: #fff; border: 1px solid var(--pc-line); border-radius: 16px;
+  box-shadow: 0 8px 24px rgba(15, 28, 46, .04);
+}
+.pc-kpi { padding: 14px 12px 13px; min-height: 118px; }
+.pc-kpi.hot { background: linear-gradient(180deg, #ecfdf3, #fff); border-color: #86efac; }
+.pc-kpi i, .pc-money i {
+  width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px;
+  background: var(--pc-soft); color: var(--pc-green);
+}
+.pc-kpi b { display: block; margin-top: 10px; font-size: 30px; letter-spacing: -.04em; line-height: 1; color: var(--pc-ink); }
+.pc-kpi span, .pc-money span { display: block; color: var(--pc-muted); font-size: 12px; font-weight: 800; margin-top: 6px; letter-spacing: .01em; }
+.pc-kpi em { display: block; color: var(--pc-green); font-style: normal; font-size: 12px; font-weight: 800; margin-top: 8px; }
 .pc-money { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.pc-money article { display: flex; gap: 10px; align-items: center; padding: 14px; }
-.pc-money article.hot { background: #e9f9ef; border-color: #b7ebc9; }
-.pc-money b { display: block; font-size: 20px; letter-spacing: -0.03em; }
-.pc-card { padding: 16px; }
-.pc-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-bottom: 12px; }
-.pc-head h2 { margin: 0; font-size: 20px; letter-spacing: -0.03em; }
-.pc-head p, .pc-sub { margin: 2px 0 0; color: #64748b; font-size: 13px; font-weight: 600; }
-.pc-tools { display: flex; gap: 8px; align-items: center; }
-.pc-pill { border: 1px solid #e5eee8; background: #fff; color: #334155; border-radius: 999px; padding: 8px 12px; font-weight: 800; font-size: 13px; text-decoration: none; }
-.pc-pill.on { background: #16a34a; border-color: #16a34a; color: #fff; }
-.pc-mini { display: flex; align-items: center; gap: 6px; background: #f8faf9; border: 1px solid #e5eee8; border-radius: 999px; padding: 7px 10px; }
-.pc-mini input { border: 0; outline: none; background: transparent; width: 150px; font: 600 13px Manrope, sans-serif; }
-.pc-person { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 14px; align-items: center; border: 1px solid #e7eeea; border-radius: 16px; padding: 12px; margin-top: 10px; }
-.pc-avatar { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: #dcfce7; color: #166534; font-weight: 800; }
-.pc-person h3 { margin: 0; font-size: 16px; }
-.pc-person .meta { color: #64748b; font-size: 13px; font-weight: 600; }
-.pc-counts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; color: #64748b; font-size: 12px; font-weight: 700; }
-.pc-cash { text-align: right; font-size: 13px; font-weight: 700; color: #334155; line-height: 1.45; }
-.pc-actions { display: flex; gap: 8px; align-items: center; }
-.pc-btn, .pc-ghost, .pc-more summary { border-radius: 10px; font-weight: 800; font-size: 13px; font-family: inherit; text-decoration: none; cursor: pointer; }
-.pc-btn { background: #16a34a; color: #fff; border: 0; padding: 9px 12px; display: inline-flex; align-items: center; gap: 6px; }
-.pc-ghost { background: #fff; color: #334155; border: 1px solid #e5eee8; padding: 9px 12px; display: inline-flex; align-items: center; gap: 6px; }
+.pc-money article { display: flex; gap: 12px; align-items: center; padding: 16px; }
+.pc-money article.hot { background: linear-gradient(180deg, #ecfdf3, #fff); border-color: #86efac; }
+.pc-money b { display: block; font-size: 22px; letter-spacing: -.03em; color: var(--pc-ink); }
+.pc-card { padding: 18px; }
+.pc-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-bottom: 14px; }
+.pc-head h2 { margin: 0; font-size: 21px; letter-spacing: -.03em; color: var(--pc-ink); }
+.pc-head p, .pc-sub { margin: 4px 0 0; color: var(--pc-muted); font-size: 13px; font-weight: 650; }
+.pc-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
+.pc-pill {
+  border: 1px solid var(--pc-line); background: #fff; color: #1e293b; border-radius: 999px;
+  padding: 8px 12px; font-weight: 800; font-size: 13px; text-decoration: none;
+}
+.pc-pill.on { background: var(--pc-green); border-color: var(--pc-green); color: #fff; }
+.pc-mini {
+  display: flex; align-items: center; gap: 6px; background: #fff; border: 1px solid var(--pc-line);
+  border-radius: 999px; padding: 8px 12px; min-width: 200px;
+}
+.pc-mini input { border: 0; outline: none; background: transparent; width: 100%; font: 650 13px Manrope, sans-serif; color: var(--pc-ink); }
+.pc-person {
+  display: grid; grid-template-columns: auto minmax(0, 1.4fr) minmax(150px, .7fr) auto;
+  gap: 16px; align-items: center; border: 1px solid var(--pc-line); border-radius: 16px;
+  padding: 14px; margin-top: 12px; background: linear-gradient(180deg, #fcfefd, #fff);
+}
+.pc-person:hover { border-color: #86efac; box-shadow: 0 10px 24px rgba(21, 128, 61, .08); }
+.pc-avatar {
+  width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center;
+  background: #dcfce7; color: var(--pc-green-deep); font-weight: 800; font-size: 15px;
+  border: 2px solid #bbf7d0;
+}
+.pc-person h3 { margin: 0; font-size: 17px; letter-spacing: -.02em; color: var(--pc-ink); }
+.pc-badge {
+  display: inline-flex; align-items: center; margin-left: 8px; padding: 2px 8px; border-radius: 999px;
+  background: #fee2e2; color: var(--pc-danger); font-size: 11px; font-weight: 800; vertical-align: middle;
+}
+.pc-person .meta { color: var(--pc-muted); font-size: 13px; font-weight: 700; margin-top: 3px; }
+.pc-counts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.pc-chip {
+  display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 5px 9px;
+  background: #f1f5f9; color: #0f172a; font-size: 12px; font-weight: 800; border: 1px solid #e2e8f0;
+}
+.pc-chip b { color: var(--pc-green-deep); font-size: 13px; }
+.pc-cash {
+  display: grid; gap: 6px; text-align: right; font-size: 12px; font-weight: 750; color: var(--pc-muted);
+  min-width: 140px;
+}
+.pc-cash strong { display: block; color: var(--pc-ink); font-size: 14px; letter-spacing: -.02em; }
+.pc-cash .out strong { color: var(--pc-warn); }
+.pc-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.pc-btn, .pc-ghost, .pc-more summary, .pc-danger {
+  border-radius: 10px; font-weight: 800; font-size: 13px; font-family: inherit; text-decoration: none; cursor: pointer;
+}
+.pc-btn { background: var(--pc-green); color: #fff; border: 0; padding: 10px 12px; display: inline-flex; align-items: center; gap: 6px; }
+.pc-btn:hover { background: var(--pc-green-deep); }
+.pc-ghost { background: #fff; color: #1e293b; border: 1px solid var(--pc-line); padding: 10px 12px; display: inline-flex; align-items: center; gap: 6px; }
 .pc-more { position: relative; }
-.pc-more summary { list-style: none; width: 36px; height: 36px; display: grid; place-items: center; border: 1px solid #e5eee8; background: #fff; }
+.pc-more summary {
+  list-style: none; width: 38px; height: 38px; display: grid; place-items: center;
+  border: 1px solid var(--pc-line); background: #fff; color: var(--pc-ink);
+}
 .pc-more summary::-webkit-details-marker { display: none; }
-.pc-more a { position: absolute; right: 0; top: 40px; background: #fff; border: 1px solid #e5eee8; border-radius: 10px; padding: 8px 12px; text-decoration: none; color: #142033; font-weight: 700; white-space: nowrap; z-index: 2; }
-.pc-insights h2, .pc-pipeline h2, .pc-form h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 18px; }
-.pc-beta { margin-left: auto; background: #ecfdf3; color: #15803d; border-radius: 999px; font-size: 11px; padding: 3px 8px; }
+.pc-more[open] summary { border-color: #86efac; background: #f0fdf4; }
+.pc-menu {
+  position: absolute; right: 0; top: 44px; min-width: 148px; background: #fff;
+  border: 1px solid var(--pc-line); border-radius: 12px; padding: 6px; z-index: 5;
+  box-shadow: 0 16px 36px rgba(15, 28, 46, .14);
+}
+.pc-menu a, .pc-menu button {
+  display: block; width: 100%; text-align: left; border: 0; background: transparent;
+  padding: 10px 12px; border-radius: 8px; text-decoration: none; color: var(--pc-ink);
+  font: 750 13px Manrope, sans-serif; cursor: pointer;
+}
+.pc-menu a:hover, .pc-menu button:hover { background: var(--pc-soft); }
+.pc-menu .danger { color: var(--pc-danger); }
+.pc-menu .danger:hover { background: #fef2f2; }
+.pc-insights h2, .pc-pipeline h2, .pc-form h2, .pc-follow h2 {
+  display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 18px; color: var(--pc-ink);
+}
+.pc-beta { margin-left: auto; background: #ecfdf3; color: var(--pc-green-deep); border-radius: 999px; font-size: 11px; padding: 3px 8px; font-weight: 800; }
 [hidden] { display: none !important; }
-.pc-insights li { display: flex; justify-content: space-between; gap: 8px; align-items: center; list-style: none; margin: 0; padding: 8px 0; border-top: 1px solid #f1f5f3; font-size: 13px; font-weight: 700; }
+.pc-insights li {
+  display: flex; justify-content: space-between; gap: 8px; align-items: center; list-style: none;
+  margin: 0; padding: 10px 0; border-top: 1px solid #e8f0eb; font-size: 13px; font-weight: 750; color: #1e293b;
+}
 .pc-insights ul { margin: 0; padding: 0; }
-.pc-pipe { display: flex; align-items: center; gap: 8px; padding: 7px 0; font-size: 14px; font-weight: 700; color: #334155; text-decoration: none; }
-.pc-pipe b { margin-left: auto; }
+.pc-pipe { display: flex; align-items: center; gap: 8px; padding: 8px 0; font-size: 14px; font-weight: 750; color: #1e293b; text-decoration: none; }
+.pc-pipe b { margin-left: auto; color: var(--pc-ink); }
 .pc-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
-.pc-bar { height: 6px; background: #eef2f0; border-radius: 99px; overflow: hidden; margin: -2px 0 6px 17px; }
+.pc-bar { height: 7px; background: #e8efe9; border-radius: 99px; overflow: hidden; margin: -2px 0 8px 17px; }
 .pc-bar span { display: block; height: 100%; background: #86efac; }
 .pc-form h2 { margin-bottom: 2px; }
 .pc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; margin-top: 14px; }
-.pc-grid label { display: block; font-size: 13px; font-weight: 800; margin-bottom: 6px; }
-.pc-input { display: flex; align-items: center; gap: 8px; border: 1px solid #e5eee8; border-radius: 12px; padding: 0 12px; background: #fff; }
-.pc-input input, .pc-input select { border: 0; outline: none; width: 100%; padding: 12px 0; font: 600 14px Manrope, sans-serif; background: transparent; }
+.pc-grid label { display: block; font-size: 13px; font-weight: 800; margin-bottom: 6px; color: #1e293b; }
+.pc-input { display: flex; align-items: center; gap: 8px; border: 1px solid var(--pc-line); border-radius: 12px; padding: 0 12px; background: #fff; }
+.pc-input:focus-within { border-color: #86efac; box-shadow: 0 0 0 3px rgba(134, 239, 172, .35); }
+.pc-input input, .pc-input select { border: 0; outline: none; width: 100%; padding: 12px 0; font: 650 14px Manrope, sans-serif; background: transparent; color: var(--pc-ink); }
 .pc-form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
-.pc-clear { background: #fff; border: 1px solid #e5eee8; border-radius: 12px; padding: 10px 16px; font-weight: 800; text-decoration: none; color: #334155; cursor: pointer; font-family: inherit; }
+.pc-clear { background: #fff; border: 1px solid var(--pc-line); border-radius: 12px; padding: 10px 16px; font-weight: 800; text-decoration: none; color: #1e293b; cursor: pointer; font-family: inherit; }
 .pc-extra { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 180px 160px; gap: 12px; }
-.pc-note, .err, .ok { margin: 0 0 12px; border-radius: 12px; padding: 10px 12px; font-weight: 700; }
-.err { background: #fef2f2; color: #991b1b; }
-.ok { background: #ecfdf3; color: #166534; }
+.pc-note, .err, .ok { margin: 0 0 12px; border-radius: 12px; padding: 11px 13px; font-weight: 750; }
+.err { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+.ok { background: #ecfdf3; color: #166534; border: 1px solid #bbf7d0; }
 .pc-table { width: 100%; border-collapse: collapse; }
-.pc-table th, .pc-table td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #eef3f0; font-size: 14px; }
-.pc-table th { font-size: 12px; text-transform: uppercase; color: #64748b; }
-.pc-open { background: #16a34a; color: #fff; border-radius: 10px; padding: 8px 12px; text-decoration: none; font-weight: 800; }
+.pc-table th, .pc-table td { text-align: left; padding: 12px 8px; border-bottom: 1px solid #e8f0eb; font-size: 14px; color: #1e293b; }
+.pc-table th { font-size: 12px; text-transform: uppercase; color: var(--pc-muted); letter-spacing: .04em; }
+.pc-open { background: var(--pc-green); color: #fff; border-radius: 10px; padding: 8px 12px; text-decoration: none; font-weight: 800; }
+.pc-empty {
+  margin-top: 8px; padding: 18px; border: 1px dashed var(--pc-line); border-radius: 14px;
+  color: var(--pc-muted); font-weight: 700; text-align: center;
+}
 @media (max-width: 1100px) {
   .pc-stage, .pc-kpis, .pc-money, .pc-grid, .pc-extra, .pc-person { grid-template-columns: 1fr; }
   .pc-insights, .pc-pipeline, .pc-follow, .pc-kpis, .pc-money, .pc-partners, .pc-form, .pc-clients { grid-column: 1; grid-row: auto; }
+  .pc-cash, .pc-actions { text-align: left; justify-content: flex-start; }
+  .pc-hero { flex-direction: column; align-items: flex-start; }
 }
 </style>
 </head>
@@ -256,11 +360,15 @@ body { margin: 0; background: #f3f6f4; color: #142033; font-family: Manrope, "Se
     <?php if ($error !== ''): ?><p class="err"><?= canada_partner_h($error) ?></p><?php endif; ?>
     <?php if ($notice !== ''): ?><p class="ok"><?= canada_partner_h($notice) ?></p><?php endif; ?>
 
-    <div class="pc-title">
+    <div class="pc-hero">
+      <div>
+        <h1>PARROT PartnerConnect</h1>
+        <p>Track partners, client progress, and commissions in one place.</p>
+      </div>
       <form method="get">
         <input type="hidden" name="scope" value="<?= canada_partner_h($scope) ?>">
         <input type="hidden" name="q" value="<?= canada_partner_h($search) ?>">
-        <select class="pc-period" name="period" onchange="this.form.submit()">
+        <select class="pc-period" name="period" onchange="this.form.submit()" aria-label="Reporting period">
           <option value="month" <?= $period === 'month' ? 'selected' : '' ?>>This Month</option>
           <option value="all" <?= $period === 'all' ? 'selected' : '' ?>>All time</option>
         </select>
@@ -313,30 +421,53 @@ body { margin: 0; background: #f3f6f4; color: #142033; font-family: Manrope, "Se
             </form>
           </div>
         </div>
+        <?php if ($listPartners === []): ?>
+          <div class="pc-empty">No partners match this filter. Add a partner below to get started.</div>
+        <?php endif; ?>
         <?php foreach ($listPartners as $partner): ?>
-          <?php $mineTotals = canada_partner_totals($byPartner[(int) $partner['id']] ?? []); ?>
+          <?php
+            $mineTotals = canada_partner_totals($byPartner[(int) $partner['id']] ?? []);
+            $clientCount = count($byPartner[(int) $partner['id']] ?? []);
+            $partnerName = (string) $partner['name'];
+          ?>
           <article class="pc-person">
-            <div class="pc-avatar"><?= canada_partner_h($initialsOf((string) $partner['name'])) ?></div>
+            <div class="pc-avatar"><?= canada_partner_h($initialsOf($partnerName)) ?></div>
             <div>
-              <h3><?= canada_partner_h((string) $partner['name']) ?><?php if ((int) $partner['active'] !== 1): ?> <span class="meta">Inactive</span><?php endif; ?></h3>
+              <h3>
+                <?= canada_partner_h($partnerName) ?>
+                <?php if ((int) $partner['active'] !== 1): ?><span class="pc-badge">Inactive</span><?php endif; ?>
+              </h3>
               <div class="meta"><?= canada_partner_h((string) $partner['service_name']) ?> · <?= canada_partner_h(canada_partner_rule_label((string) $partner['commission_type'], (float) $partner['commission_value'])) ?></div>
               <div class="pc-counts">
                 <?php foreach (canada_partner_statuses() as $key => $meta): ?>
-                  <span><?= (int) $meta['n'] ?>. <?= canada_partner_h($shortStages[$key]) ?> <?= (int) $mineTotals[$key] ?></span>
+                  <span class="pc-chip"><?= canada_partner_h($shortStages[$key]) ?> <b><?= (int) $mineTotals[$key] ?></b></span>
                 <?php endforeach; ?>
               </div>
             </div>
             <div class="pc-cash">
-              Earned <?= canada_partner_h(canada_partner_cad((float) $mineTotals['earned'])) ?><br>
-              Received <?= canada_partner_h(canada_partner_cad((float) $mineTotals['received'])) ?><br>
-              Outstanding <?= canada_partner_h(canada_partner_cad((float) $mineTotals['outstanding'])) ?>
+              <div>Earned<strong><?= canada_partner_h(canada_partner_cad((float) $mineTotals['earned'])) ?></strong></div>
+              <div>Received<strong><?= canada_partner_h(canada_partner_cad((float) $mineTotals['received'])) ?></strong></div>
+              <div class="out">Outstanding<strong><?= canada_partner_h(canada_partner_cad((float) $mineTotals['outstanding'])) ?></strong></div>
             </div>
             <div class="pc-actions">
               <a class="pc-btn" href="canada-partner-client.php?partner=<?= (int) $partner['id'] ?>">Add Client</a>
-              <a class="pc-ghost" href="<?= canada_partner_h($keep(['partner' => (string) $partner['id']])) ?>#clients">Clients</a>
+              <a class="pc-ghost" href="<?= canada_partner_h($keep(['partner' => (string) $partner['id']])) ?>#clients">Clients (<?= (int) $clientCount ?>)</a>
               <details class="pc-more">
-                <summary aria-label="More">···</summary>
-                <a href="<?= canada_partner_h($keep(['edit' => (string) $partner['id']])) ?>#partner-form">Edit</a>
+                <summary aria-label="More actions for <?= canada_partner_h($partnerName) ?>">···</summary>
+                <div class="pc-menu">
+                  <a href="<?= canada_partner_h($keep(['edit' => (string) $partner['id']])) ?>#partner-form">Edit partner</a>
+                  <?php
+                    $deleteConfirm = 'Delete ' . $partnerName . '? This also removes '
+                        . $clientCount . ' linked client' . ($clientCount === 1 ? '' : 's')
+                        . ' and cannot be undone.';
+                  ?>
+                  <form method="post" onsubmit="return confirm(<?= htmlspecialchars(json_encode($deleteConfirm), ENT_QUOTES, 'UTF-8') ?>);">
+                    <input type="hidden" name="csrf_token" value="<?= canada_partner_h((string) $_SESSION['csrf_token']) ?>">
+                    <input type="hidden" name="action" value="delete">
+                    <input type="hidden" name="id" value="<?= (int) $partner['id'] ?>">
+                    <button type="submit" class="danger">Delete partner</button>
+                  </form>
+                </div>
               </details>
             </div>
           </article>
@@ -521,6 +652,14 @@ if (choice) {
   document.getElementById('partner-save').addEventListener('submit', applyService);
   applyService();
 }
+document.querySelectorAll('details.pc-more').forEach((details) => {
+  details.addEventListener('toggle', () => {
+    if (!details.open) return;
+    document.querySelectorAll('details.pc-more[open]').forEach((other) => {
+      if (other !== details) other.open = false;
+    });
+  });
+});
 </script>
 </body>
 </html>
