@@ -211,7 +211,11 @@ if ($client) {
         <input type="hidden" name="id" value="<?= (int) $id ?>">
         <div class="grid">
           <div><label>Date</label><input type="date" name="paid_on" value="<?= canada_partner_h($today) ?>" required></div>
-          <div><label>Amount (RWF)</label><input type="number" name="amount" min="1" step="1" required></div>
+          <div>
+            <label>Amount (RWF)</label>
+            <input id="payment-amount" type="number" name="amount" min="1" step="1" required placeholder="e.g. 180000">
+            <p id="payment-commission-hint" class="muted" style="margin:6px 0 0">Commission auto-adjusts at the partner rate as you type.</p>
+          </div>
           <div><label>Method</label><select name="method"><option>Mobile Money</option><option>Bank Transfer</option><option>Cash</option><option>Card</option><option>Other</option></select></div>
           <div><label>Receipt</label><input type="file" name="receipt" accept=".pdf,.jpg,.jpeg,.png,.webp"></div>
         </div>
@@ -219,12 +223,22 @@ if ($client) {
         <p><button type="submit">Record client payment</button></p>
       </form>
       <table>
-        <thead><tr><th>Date</th><th>Amount</th><th>Method</th><th></th></tr></thead>
+        <thead><tr><th>Date</th><th>Amount</th><th>Commission (auto)</th><th>Method</th><th></th></tr></thead>
         <tbody>
+        <?php
+          $payRate = (string) ($client['commission_type'] ?? 'percent') === 'percent'
+            ? (float) ($client['commission_value'] ?? 25)
+            : 0.0;
+        ?>
         <?php foreach ($payments as $row): ?>
+          <?php
+            $payAmt = (float) $row['amount'];
+            $payCommission = $payRate > 0 ? round($payAmt * $payRate / 100, 2) : 0.0;
+          ?>
           <tr>
             <td><?= canada_partner_h((string) $row['paid_on']) ?><?php if ((string) $row['note'] !== ''): ?><br><span class="muted"><?= canada_partner_h((string) $row['note']) ?></span><?php endif; ?></td>
-            <td><?= canada_partner_h(canada_partner_cad((float) $row['amount'])) ?></td>
+            <td><?= canada_partner_h(canada_partner_cad($payAmt)) ?></td>
+            <td><?= $payRate > 0 ? canada_partner_h(canada_partner_cad($payCommission) . ' (' . rtrim(rtrim(number_format($payRate, 2, '.', ''), '0'), '.') . '%)') : '—' ?></td>
             <td><?= canada_partner_h((string) $row['method']) ?><?php if ((string) $row['receipt_path'] !== ''): ?><br><a href="<?= canada_partner_h((string) $row['receipt_path']) ?>" target="_blank">Receipt</a><?php endif; ?></td>
             <td>
               <form method="post">
@@ -299,34 +313,76 @@ function rwf(amount) {
   const value = Math.round(Number(amount) || 0);
   return 'RWF ' + value.toLocaleString('en-US');
 }
-function refreshCommission() {
+function partnerRule() {
   const select = document.querySelector('[name="partner_id"]');
-  const option = select.options[select.selectedIndex];
-  const type = option ? (option.dataset.type || '') : '';
-  const ruleValue = option ? parseFloat(option.dataset.value || '0') : 0;
-  const label = option ? (option.dataset.label || '') : '';
+  const option = select && select.options[select.selectedIndex];
+  return {
+    type: option ? (option.dataset.type || '') : '',
+    rate: option ? parseFloat(option.dataset.value || '0') : 0,
+    label: option ? (option.dataset.label || '') : '',
+  };
+}
+function calcEarned(paid, type, rate) {
+  if (type === 'percent') {
+    return paid > 0 ? Math.round((paid * rate / 100) * 100) / 100 : 0;
+  }
+  return paid > 0 ? Math.round(rate * 100) / 100 : 0;
+}
+function refreshCommission() {
+  const ruleMeta = partnerRule();
+  const type = ruleMeta.type;
+  const ruleValue = ruleMeta.rate;
+  const label = ruleMeta.label;
+  const paymentInput = document.getElementById('payment-amount');
+  const typedPayment = paymentInput ? (parseFloat(paymentInput.value) || 0) : 0;
+  const projectedPaid = amountPaid + typedPayment;
   const rule = document.getElementById('commission-rule');
   const amount = document.getElementById('commission-amount');
   const note = document.getElementById('commission-note');
+  const hint = document.getElementById('payment-commission-hint');
   if (!type) {
-    rule.textContent = '';
-    amount.textContent = 'RWF 0';
-    note.textContent = 'Choose a partner to calculate the commission.';
+    if (rule) rule.textContent = '';
+    if (amount) amount.textContent = 'RWF 0';
+    if (note) note.textContent = 'Choose a partner to calculate the commission.';
+    if (hint) hint.textContent = 'Commission auto-adjusts at the partner rate as you type.';
     return;
   }
-  const earned = type === 'percent'
-    ? Math.round((amountPaid * ruleValue / 100) * 100) / 100
-    : (amountPaid > 0 ? Math.round(ruleValue * 100) / 100 : 0);
-  const outstanding = Math.round((earned - commissionReceived) * 100) / 100;
-  rule.textContent = label || (ruleValue + '% of client payments in RWF');
-  amount.textContent = rwf(earned);
-  if (amountPaid <= 0) {
-    note.textContent = 'Commission updates automatically from payments. Example: RWF 200,000 paid → RWF ' + Math.round(200000 * ruleValue / 100).toLocaleString('en-US') + ' at ' + ruleValue + '%.';
-  } else {
-    note.textContent = 'Paid ' + rwf(amountPaid) + ' · Earned ' + rwf(earned) + ' · Received ' + rwf(commissionReceived) + ' · Outstanding ' + rwf(outstanding);
+  const earnedNow = calcEarned(amountPaid, type, ruleValue);
+  const earnedProjected = calcEarned(projectedPaid, type, ruleValue);
+  const thisPaymentCommission = type === 'percent'
+    ? Math.round((typedPayment * ruleValue / 100) * 100) / 100
+    : (typedPayment > 0 ? Math.round(ruleValue * 100) / 100 : 0);
+  const outstanding = Math.round((earnedProjected - commissionReceived) * 100) / 100;
+  if (rule) rule.textContent = label || (ruleValue + '% of any client payment in RWF');
+  if (amount) amount.textContent = rwf(earnedProjected);
+  if (note) {
+    if (projectedPaid <= 0) {
+      note.textContent = 'Type any payment (e.g. 180000) and commission auto-adjusts to ' + ruleValue + '% — RWF 180,000 → RWF ' + Math.round(180000 * ruleValue / 100).toLocaleString('en-US') + '.';
+    } else if (typedPayment > 0) {
+      note.textContent = 'This payment ' + rwf(typedPayment) + ' → commission ' + rwf(thisPaymentCommission)
+        + ' · Total paid ' + rwf(projectedPaid) + ' · Total earned ' + rwf(earnedProjected)
+        + ' · Received ' + rwf(commissionReceived) + ' · Outstanding ' + rwf(outstanding);
+    } else {
+      note.textContent = 'Paid ' + rwf(amountPaid) + ' · Earned ' + rwf(earnedNow)
+        + ' · Received ' + rwf(commissionReceived) + ' · Outstanding ' + rwf(Math.round((earnedNow - commissionReceived) * 100) / 100);
+    }
+  }
+  if (hint) {
+    if (typedPayment > 0 && type === 'percent') {
+      hint.textContent = 'Auto commission on this payment: ' + rwf(thisPaymentCommission) + ' (' + ruleValue + '% of ' + rwf(typedPayment) + ').';
+    } else if (type === 'percent') {
+      hint.textContent = 'Any amount works. Example: 180000 → ' + rwf(180000 * ruleValue / 100) + ' at ' + ruleValue + '%.';
+    } else {
+      hint.textContent = 'Fixed commission applies once a payment is recorded.';
+    }
   }
 }
 document.querySelector('[name="partner_id"]').addEventListener('change', refreshCommission);
+const paymentAmount = document.getElementById('payment-amount');
+if (paymentAmount) {
+  paymentAmount.addEventListener('input', refreshCommission);
+  paymentAmount.addEventListener('change', refreshCommission);
+}
 refreshCommission();
 </script>
 </body>
