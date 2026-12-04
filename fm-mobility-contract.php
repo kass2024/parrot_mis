@@ -158,6 +158,18 @@ body {
 .btn-dl { background: var(--primary); color: #fff; }
 .btn-view { background: #fff; color: var(--primary); border: 2px solid var(--primary); }
 
+.fm-letterhead {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 0 14px 0;
+}
+.fm-letter-footer {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 22px 0 0 0;
+}
 .contract-wrap {
   max-width: 860px;
   margin: 0 auto;
@@ -417,6 +429,7 @@ ul.contract-list li { margin-bottom: 6px; }
 <?php endif; ?>
 
 <div class="contract-wrap">
+  <img class="fm-letterhead" src="assets/qatar-contract/letterhead.png" alt="Parrot Canada Visa Consultant Company">
   <div class="contract-header">
     <div class="badge"><?= (($contract['contract_variant'] ?? 'standard') === 'special') ? 'SPECIAL FEE SCHEDULE · CAD 10,000' : '🍁 FRANCOPHONIE MOBILITY PROGRAM' ?></div>
     <h1>PARROT CANADA VISA CONSULTANT CO. LTD.</h1>
@@ -633,6 +646,7 @@ ul.contract-list li { margin-bottom: 6px; }
       Contract Reference: <?= htmlspecialchars($contract['contract_token']) ?>
       <?php if ($referenceId): ?> | Application: <?= htmlspecialchars($referenceId) ?><?php endif; ?>
     </div>
+    <img class="fm-letter-footer" src="assets/qatar-contract/letter-footer.png" alt="Providing Best Study and Travel Abroad Services">
   </div>
 </div>
 

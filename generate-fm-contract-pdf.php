@@ -120,6 +120,10 @@ function generateFmContractPDF(int $contractId): string
     $companyStampPath = __DIR__ . '/admin/employer-signature.png';
     $managerSignature = fmPdfEmbedImage($managerSigPath);
     $companyStamp = fmPdfEmbedImage($companyStampPath);
+    $letterheadPath = __DIR__ . '/assets/qatar-contract/letterhead.png';
+    $letterFooterPath = __DIR__ . '/assets/qatar-contract/letter-footer.png';
+    $letterhead = is_file($letterheadPath) ? fmPdfEmbedImage($letterheadPath) : '';
+    $letterFooter = is_file($letterFooterPath) ? fmPdfEmbedImage($letterFooterPath) : '';
 
     ob_start();
     ?>
@@ -130,7 +134,7 @@ function generateFmContractPDF(int $contractId): string
 <style>
 @page {
     size: A4;
-    margin: 2.54cm 2.54cm 2.54cm 2.54cm;
+    margin: 14mm 16mm 16mm 16mm;
 }
 
 body {
@@ -305,9 +309,28 @@ ul.contract-list li {
     border-top: 1px solid #ccc;
     padding-top: 8pt;
 }
+
+.fm-letterhead {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin: 0 0 12pt 0;
+}
+
+.fm-letter-footer {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin: 18pt 0 0 0;
+    page-break-inside: avoid;
+}
 </style>
 </head>
 <body>
+
+<?php if ($letterhead !== ''): ?>
+<img class="fm-letterhead" alt="Parrot Canada Visa Consultant Company" src="<?= $letterhead ?>">
+<?php endif; ?>
 
 <div class="doc-title">PARROT CANADA VISA CONSULTANT CO. LTD.</div>
 <div class="doc-subtitle">FRANCOPHONE MOBILITY CLIENT SERVICE AGREEMENT</div>
@@ -490,6 +513,10 @@ Represented by: Dr. Jean Pierre Twajamahoro, Managing Director<br>
 Contract Reference: <?= fmEsc($data['contract_token']) ?>
 <?php if ($referenceId !== ''): ?> | Application: <?= fmEsc($referenceId) ?><?php endif; ?>
 </div>
+
+<?php if ($letterFooter !== ''): ?>
+<img class="fm-letter-footer" alt="Providing Best Study and Travel Abroad Services" src="<?= $letterFooter ?>">
+<?php endif; ?>
 
 </body>
 </html>
