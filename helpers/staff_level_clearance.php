@@ -228,6 +228,7 @@ function pcvc_staff_level_clearance_catalog(): array
         ]],
         'canada_partner_clients' => ['group' => 'PARROT PartnerConnect', 'label' => 'PARROT PartnerConnect', 'items' => [
             'canada-partners.php' => 'Partners and client monitor',
+            'partner-management.php' => 'Partner Management',
             'canada-partners.php#partner-form' => 'Add a partner',
             'canada-partner-client.php' => 'Client file',
         ]],

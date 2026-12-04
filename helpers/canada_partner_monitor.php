@@ -25,6 +25,11 @@ function canada_partner_ensure_schema(mysqli $conn): void
             email VARCHAR(160) NOT NULL DEFAULT '',
             phone VARCHAR(60) NOT NULL DEFAULT '',
             city VARCHAR(120) NOT NULL DEFAULT '',
+            location VARCHAR(220) NOT NULL DEFAULT '',
+            website VARCHAR(255) NOT NULL DEFAULT '',
+            username VARCHAR(120) NOT NULL DEFAULT '',
+            password_plain VARCHAR(190) NOT NULL DEFAULT '',
+            contract_details TEXT NULL,
             commission_type ENUM('fixed','percent') NOT NULL DEFAULT 'fixed',
             commission_value DECIMAL(12,2) NOT NULL DEFAULT 0,
             notes TEXT NULL,
@@ -33,6 +38,13 @@ function canada_partner_ensure_schema(mysqli $conn): void
             PRIMARY KEY (id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
     );
+    canada_partner_ensure_columns($conn, 'canada_partners', [
+        'location' => "VARCHAR(220) NOT NULL DEFAULT ''",
+        'website' => "VARCHAR(255) NOT NULL DEFAULT ''",
+        'username' => "VARCHAR(120) NOT NULL DEFAULT ''",
+        'password_plain' => "VARCHAR(190) NOT NULL DEFAULT ''",
+        'contract_details' => 'TEXT NULL',
+    ]);
     $conn->query(
         "CREATE TABLE IF NOT EXISTS canada_partner_clients (
             id INT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -129,6 +141,33 @@ function canada_partner_statuses(): array
         'paid' => ['n' => 4, 'label' => 'Fully Paid', 'detail' => 'Client has completed payment of all agreed service fees.'],
         'decision' => ['n' => 5, 'label' => 'Decision / Certificate Received', 'detail' => 'Client has received their TCF certificate or results, or an immigration decision.'],
     ];
+}
+
+/**
+ * Add missing columns on existing installs.
+ *
+ * @param array<string,string> $columns column => SQL type fragment
+ */
+function canada_partner_ensure_columns(mysqli $conn, string $table, array $columns): void
+{
+    $existing = [];
+    $res = @$conn->query('SHOW COLUMNS FROM `' . str_replace('`', '``', $table) . '`');
+    if ($res) {
+        while ($row = $res->fetch_assoc()) {
+            $existing[strtolower((string) ($row['Field'] ?? ''))] = true;
+        }
+        $res->free();
+    }
+    foreach ($columns as $name => $typeSql) {
+        $key = strtolower($name);
+        if (isset($existing[$key])) {
+            continue;
+        }
+        $safeName = str_replace('`', '``', $name);
+        $conn->query(
+            'ALTER TABLE `' . str_replace('`', '``', $table) . '` ADD COLUMN `' . $safeName . '` ' . $typeSql
+        );
+    }
 }
 
 function canada_partner_h(string $value): string
@@ -394,41 +433,105 @@ function canada_partner_delete(mysqli $conn, int $id): array
 
 function canada_partner_save(mysqli $conn, array $input, int $id = 0): int
 {
+    canada_partner_ensure_schema($conn);
     $name = trim((string) ($input['name'] ?? ''));
     $service = trim((string) ($input['service_name'] ?? ''));
-    if ($name === '' || $service === '') {
-        throw new InvalidArgumentException('Enter the partner name and the service.');
+    if ($service === '') {
+        $service = 'Partner services';
     }
-    $type = (string) ($input['commission_type'] ?? '');
+    if ($name === '') {
+        throw new InvalidArgumentException('Enter the partner name.');
+    }
+    $type = (string) ($input['commission_type'] ?? 'percent');
     if (!in_array($type, ['fixed', 'percent'], true)) {
         throw new InvalidArgumentException('Choose a fixed amount or a percentage.');
     }
-    $value = round((float) ($input['commission_value'] ?? 0), 2);
+    $value = round((float) ($input['commission_value'] ?? 25), 2);
     if ($value < 0 || ($type === 'percent' && $value > 100)) {
         throw new InvalidArgumentException('Enter a commission of 0 to 100 percent, or a fixed amount of RWF 0 or more.');
     }
     $email = trim((string) ($input['email'] ?? ''));
     $phone = trim((string) ($input['phone'] ?? ''));
+    $location = trim((string) ($input['location'] ?? ''));
     $city = trim((string) ($input['city'] ?? ''));
+    if ($location === '' && $city !== '') {
+        $location = $city;
+    }
+    if ($city === '' && $location !== '') {
+        $city = $location;
+    }
+    $website = trim((string) ($input['website'] ?? ''));
+    if ($website !== '' && !preg_match('#^https?://#i', $website)) {
+        $website = 'https://' . $website;
+    }
+    if ($website !== '' && !filter_var($website, FILTER_VALIDATE_URL)) {
+        throw new InvalidArgumentException('Enter a valid website link, or leave it blank.');
+    }
+    $username = trim((string) ($input['username'] ?? ''));
+    $password = (string) ($input['password'] ?? ($input['password_plain'] ?? ''));
+    $contract = trim((string) ($input['contract_details'] ?? ''));
     $notes = trim((string) ($input['notes'] ?? ''));
     $active = (string) ($input['active'] ?? '1') === '1' ? 1 : 0;
+
     if ($id > 0) {
+        // Keep existing password when the edit form leaves it blank.
+        if ($password === '') {
+            $existing = canada_partner_get($conn, $id);
+            $password = (string) ($existing['password_plain'] ?? '');
+        }
         $stmt = $conn->prepare(
             'UPDATE canada_partners
-             SET name = ?, service_name = ?, email = ?, phone = ?, city = ?, commission_type = ?, commission_value = ?, notes = ?, active = ?
+             SET name = ?, service_name = ?, email = ?, phone = ?, city = ?, location = ?, website = ?,
+                 username = ?, password_plain = ?, contract_details = ?, commission_type = ?, commission_value = ?,
+                 notes = ?, active = ?
              WHERE id = ?'
         );
-        $stmt->bind_param('ssssssdsii', $name, $service, $email, $phone, $city, $type, $value, $notes, $active, $id);
+        $stmt->bind_param(
+            'sssssssssssdssi',
+            $name,
+            $service,
+            $email,
+            $phone,
+            $city,
+            $location,
+            $website,
+            $username,
+            $password,
+            $contract,
+            $type,
+            $value,
+            $notes,
+            $active,
+            $id
+        );
         $stmt->execute();
         $stmt->close();
 
         return $id;
     }
     $stmt = $conn->prepare(
-        'INSERT INTO canada_partners (name, service_name, email, phone, city, commission_type, commission_value, notes, active)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO canada_partners
+         (name, service_name, email, phone, city, location, website, username, password_plain, contract_details,
+          commission_type, commission_value, notes, active)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     );
-    $stmt->bind_param('ssssssdsi', $name, $service, $email, $phone, $city, $type, $value, $notes, $active);
+    $stmt->bind_param(
+        'sssssssssssdsi',
+        $name,
+        $service,
+        $email,
+        $phone,
+        $city,
+        $location,
+        $website,
+        $username,
+        $password,
+        $contract,
+        $type,
+        $value,
+        $notes,
+        $active
+    );
     $stmt->execute();
     $newId = (int) $stmt->insert_id;
     $stmt->close();

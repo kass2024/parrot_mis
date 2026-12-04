@@ -613,6 +613,7 @@ $cards = [
     'icon' => 'bi-person-lines-fill',
     'links' => [
       'canada-partners.php' => 'Partners and client monitor',
+      'partner-management.php' => 'Partner Management',
       'canada-partner-client.php' => 'Client file',
     ]
   ],
@@ -3434,6 +3435,10 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
         <a href="#" class="sidebar-link" onclick="return loadInFrame('canada-partners.php', 'PARROT PartnerConnect')">
           <i class="bi bi-grid"></i>
           <span>Partners and client monitor</span>
+        </a>
+        <a href="#" class="sidebar-link" onclick="return loadInFrame('partner-management.php', 'Partner Management')">
+          <i class="bi bi-person-vcard"></i>
+          <span>Partner Management</span>
         </a>
         <a href="#" class="sidebar-link" onclick="return loadInFrame('canada-partners.php#partner-form', 'Add a partner')">
           <i class="bi bi-person-plus"></i>
