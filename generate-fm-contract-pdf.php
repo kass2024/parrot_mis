@@ -412,7 +412,7 @@ Represented by: Dr. Jean Pierre Twajamahoro, Managing Director<br>
 <li>Withdrawal, cancellation, or abandonment of the process by the Client; or</li>
 <li>Any decision or circumstance outside the reasonable control of the Company or its Canadian partner.</li>
 </ul>
-<p>The second installment will not become payable if the work permit is refused before the payment milestone is reached.</p>
+<p>Any installment that has not yet become due will not be payable if the work-permit application is refused before its payment milestone is reached. The fourth installment becomes payable only once the visa is approved.</p>
 <p>Either party may terminate this Agreement by written notice, subject to applicable law, services already completed, and non-refundable costs already incurred. Any refund due under this section shall be calculated and explained to the Client in writing.</p>
 
 <div class="section-title">7. CONFIDENTIALITY AND CONSENT</div>

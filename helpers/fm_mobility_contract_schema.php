@@ -94,11 +94,13 @@ function fm_contract_fee_schedule(string $variant): array
         ];
     }
 
+    // Standard CAD 8,000 schedule — 4 installments (FM_MOBILITY_CONTRACT_BLANK_4_INSTALLMENTS).
     return [
         'rows' => [
-            ['First installment', 'Paid before commencement of agreed, legally chargeable client services', 'CAD 850'],
-            ['Second installment', 'Paid only when Canada requests a medical check-up', 'CAD 3,150'],
-            ['Third installment', 'Paid only after Canadian work permit approval', 'CAD 4,000'],
+            ['First installment', 'Paid before starting the process', 'CAD 850'],
+            ['Second installment', 'Paid once the job offer is issued', 'CAD 2,000'],
+            ['Third installment', 'Paid once a medical check-up is requested', 'CAD 2,150'],
+            ['Fourth installment', 'Paid once the visa is approved', 'CAD 3,000'],
         ],
         'total' => 'CAD 8,000',
         'total_words' => 'Eight Thousand Canadian Dollars (CAD 8,000)',

@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 /**
  * Francophone Mobility invoices.
- * Payable items are the three installments in the service agreement (CAD 8,000).
+ * Payable items are the four installments in the service agreement (CAD 8,000).
  */
 
 function fm_invoice_fee_items(): array
@@ -13,22 +13,31 @@ function fm_invoice_fee_items(): array
             'code' => 'fm_inst_1',
             'name' => 'First Installment',
             'amount' => 850.00,
-            'when' => 'Paid before commencement of agreed, legally chargeable client services.',
+            'when' => 'Paid before starting the process.',
             'includes' => [],
         ],
         [
             'code' => 'fm_inst_2',
             'name' => 'Second Installment',
-            'amount' => 3150.00,
-            'when' => 'Paid only when Canada requests a medical check-up.',
+            'amount' => 2000.00,
+            'when' => 'Paid once the job offer is issued.',
             'note' => 'This installment does not become payable if the work permit is refused before this milestone.',
             'includes' => [],
         ],
         [
             'code' => 'fm_inst_3',
             'name' => 'Third Installment',
-            'amount' => 4000.00,
-            'when' => 'Paid only after Canadian work permit approval.',
+            'amount' => 2150.00,
+            'when' => 'Paid once a medical check-up is requested.',
+            'note' => 'This installment does not become payable if the work permit is refused before this milestone.',
+            'includes' => [],
+        ],
+        [
+            'code' => 'fm_inst_4',
+            'name' => 'Fourth Installment',
+            'amount' => 3000.00,
+            'when' => 'Paid once the visa is approved.',
+            'note' => 'This installment does not become payable if the visa is not approved.',
             'includes' => [],
         ],
     ];

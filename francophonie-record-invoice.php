@@ -1,7 +1,7 @@
 <?php
 /**
  * Record a Francophone Mobility invoice.
- * Fee items are the three installments from the service agreement.
+ * Fee items are the four installments from the service agreement.
  */
 declare(strict_types=1);
 
@@ -193,7 +193,7 @@ function fm_inv_money(float $amount): string
         <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap">
             <div>
                 <h1 class="h4 mb-1"><i class="fas fa-file-invoice-dollar me-2"></i>Record Invoice</h1>
-                <p class="mb-0 small opacity-75">Francophone Mobility fees come from the service agreement: three installments, <?= fm_inv_money($programTotal) ?> in total.</p>
+                <p class="mb-0 small opacity-75">Francophone Mobility fees come from the service agreement: four installments, <?= fm_inv_money($programTotal) ?> in total.</p>
             </div>
             <a class="btn btn-light btn-sm" href="francophonie-mobility-applications.php"><i class="fas fa-arrow-left me-1"></i>Applications</a>
         </div>

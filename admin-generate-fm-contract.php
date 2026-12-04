@@ -336,7 +336,7 @@ h1 {
     <p class="subtitle">
         <?= $isSpecial
             ? 'Generate a signing link for the special Francophone Mobility agreement: CAD 5,000 before services start, and CAD 5,000 after work-permit approval. This link is separate from the standard CAD 8,000 contract.'
-            : 'Generate a secure signing link for a Francophonie Mobility applicant. Optionally link to an existing application for auto-fill of client details.' ?>
+            : 'Generate a secure signing link for a Francophonie Mobility applicant. Standard schedule is CAD 8,000 in 4 installments: CAD 850 (start), CAD 2,000 (job offer), CAD 2,150 (medical request), CAD 3,000 (visa approved).' ?>
     </p>
 
     <?php if ($message): ?>
