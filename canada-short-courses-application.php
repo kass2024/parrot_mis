@@ -159,6 +159,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $doneRef === '' && !$access
         if ($dob !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $dob)) {
             throw new RuntimeException('Use a valid date of birth.');
         }
+        if (!isset($_POST['declaration_agreed'])) {
+            throw new RuntimeException('Please confirm the applicant declaration before submitting.');
+        }
         $dobSql = $dob !== '' ? $dob : null;
 
         $passport = csc_resolve_document($_FILES['passport_file'] ?? [], (string) ($_POST['passport_saved'] ?? ''), 'passport');
@@ -418,6 +421,19 @@ input:focus, select:focus, textarea:focus {
   background:linear-gradient(180deg,#f3faf6,#e8f3ec); border:1px solid #c8e6d3; border-radius:14px;
   padding:1rem 1.05rem; color:#24362c; font-weight:650; line-height:1.55;
 }
+.decl-check {
+  display:flex; gap:.7rem; align-items:flex-start; margin-top:.85rem;
+  background:#fff; border:1.5px solid var(--line); border-radius:14px; padding:.9rem .95rem;
+  cursor:pointer; transition:border-color .15s, background .15s, box-shadow .15s;
+}
+.decl-check:hover { border-color:#b7c7bd; }
+.decl-check:has(input:checked) {
+  border-color:var(--green); background:linear-gradient(180deg,#f4fbf7,#eaf6ef);
+  box-shadow:0 0 0 3px rgba(27,67,50,.08);
+}
+.decl-check input { width:18px; height:18px; margin-top:2px; accent-color:var(--green); flex:0 0 auto; min-height:0; }
+.decl-check span { font-weight:750; color:#1c2b23; line-height:1.4; font-size:.92rem; }
+.decl-check.is-error { border-color:#b91c1c; box-shadow:0 0 0 3px rgba(185,28,28,.1); }
 .submit-wrap { margin-top:.35rem; }
 button[type=submit] {
   width:100%; background:linear-gradient(135deg,#143326,#1b4332 45%,#2d6a4f); color:#fff; border:0;
@@ -717,6 +733,10 @@ button[type=submit]:disabled { opacity:.7; cursor:wait; transform:none; }
         <div class="decl">
           I confirm that the information provided is accurate and authorize Parrot to share this application and relevant documents with the training institution for admission assessment. Admission, course availability and intake dates are subject to institutional confirmation.
         </div>
+        <label class="decl-check" id="declarationBox" for="declaration_agreed">
+          <input type="checkbox" id="declaration_agreed" name="declaration_agreed" value="1" required <?= $checkedPost('declaration_agreed') ? 'checked' : '' ?>>
+          <span>I have read and agree to this declaration *</span>
+        </label>
         <div class="submit-wrap">
           <button type="submit" id="cscSubmit">Submit Short Courses application</button>
         </div>
@@ -860,12 +880,23 @@ button[type=submit]:disabled { opacity:.7; cursor:wait; transform:none; }
 
   fields.forEach(wireField);
 
+  const agree = document.getElementById('declaration_agreed');
+  const agreeBox = document.getElementById('declarationBox');
+  agree?.addEventListener('change', () => agreeBox?.classList.remove('is-error'));
+
   form.addEventListener('submit', (e) => {
     const missing = fields.filter((f) => !document.getElementById(f + '_saved').value);
     if (missing.length) {
       e.preventDefault();
       showToast('Please upload passport, CV, and academic documents', true);
       document.getElementById(missing[0] + 'Zone')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    if (!agree || !agree.checked) {
+      e.preventDefault();
+      agreeBox?.classList.add('is-error');
+      showToast('Please confirm and agree to the declaration', true);
+      agreeBox?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
     const btn = document.getElementById('cscSubmit');
