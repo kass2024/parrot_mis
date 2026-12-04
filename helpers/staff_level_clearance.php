@@ -621,7 +621,15 @@ function pcvc_staff_clearance_guard_request(mysqli $conn): void
     $script = ltrim($script, '/');
     $scriptBase = strtolower(basename($script));
     // Overtime request + save are open to all signed-in staff/agent/admin roles.
-    if (in_array($scriptBase, ['staff_overtime_request.php', 'save_overtime_request.php'], true)) {
+    // Qatar issue pages are public link generators (no clearance block).
+    if (in_array($scriptBase, [
+        'staff_overtime_request.php',
+        'save_overtime_request.php',
+        'admin-generate-qatar-contract.php',
+        'admin-generate-qatar-contract-french.php',
+        'qatar-work-contract.php',
+        'qatar-work-contract-french.php',
+    ], true)) {
         return;
     }
     $query = (string) ($_SERVER['QUERY_STRING'] ?? '');

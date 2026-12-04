@@ -1,14 +1,13 @@
 <?php
 declare(strict_types=1);
 
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/helpers/qatar_work_contract.php';
 
-if (!isset($_SESSION['admin_id'])) {
-    http_response_code(403);
-    exit('Unauthorized access');
-}
+// Public: anyone can create a Qatar French signing link (no login required).
 
 qatar_work_contract_ensure_schema($conn);
 $link = '';
