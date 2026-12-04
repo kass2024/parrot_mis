@@ -499,7 +499,7 @@ body {
           <input type="hidden" name="csrf_token" value="<?= canada_partner_h((string) $_SESSION['csrf_token']) ?>">
           <input type="hidden" name="id" value="<?= (int) ($editing['id'] ?? 0) ?>">
           <input type="hidden" name="city" value="<?= canada_partner_h((string) ($editing['city'] ?? 'Canada')) ?>">
-          <input type="hidden" name="notes" value="<?= canada_partner_h((string) ($editing['notes'] ?? '')) ?>">
+          <input type="hidden" name="notes" value="">
           <div class="pc-grid">
             <div>
               <label>Partner Name *</label>

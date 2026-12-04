@@ -42,6 +42,15 @@ if ($path === '') {
   exit('Empty path.');
 }
 
+// Partner signed contracts / credentials docs are staff-only (never client portals).
+if (stripos($path, 'uploads/canada-partners/') === 0) {
+  $isStaff = !empty($_SESSION['admin_id']) || !empty($_SESSION['id']);
+  if (!$isStaff) {
+    http_response_code(403);
+    exit('Staff access required.');
+  }
+}
+
 $full = pcvc_secure_file_resolve($path);
 if ($full === null) {
   http_response_code(404);

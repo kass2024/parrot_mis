@@ -123,8 +123,8 @@ function canada_partner_ensure_schema(mysqli $conn): void
              VALUES (?, ?, ?, ?, ?, ?)'
         );
         $rows = [
-            ['TCF Canada consultant', 'TCF Canada Training', 'Canada', 'percent', 25.00, 'Pays Parrot 25% of each client payment in RWF (example: RWF 200,000 paid → RWF 50,000 commission). Replace this name with the consultant\'s name.'],
-            ['PR and Express Entry consultant', 'Permanent Residence / Express Entry', 'Canada', 'percent', 25.00, 'Pays Parrot 25% of each client payment in RWF. Replace this name with the consultant\'s name.'],
+            ['TCF Canada consultant', 'TCF Canada Training', 'Canada', 'percent', 25.00, ''],
+            ['PR and Express Entry consultant', 'Permanent Residence / Express Entry', 'Canada', 'percent', 25.00, ''],
         ];
         foreach ($rows as $row) {
             [$seedName, $seedService, $seedCity, $seedType, $seedValue, $seedNotes] = $row;
@@ -138,6 +138,13 @@ function canada_partner_ensure_schema(mysqli $conn): void
         "UPDATE canada_partners
          SET commission_type = 'percent', commission_value = 25
          WHERE commission_type = 'fixed'"
+    );
+    // Remove old seed/internal note copy so it is never shown again.
+    $conn->query(
+        "UPDATE canada_partners
+         SET notes = ''
+         WHERE notes LIKE 'Pays Parrot 25%%'
+            OR notes LIKE 'Replace this name with the consultant%'"
     );
 }
 
@@ -566,7 +573,6 @@ function canada_partner_save(mysqli $conn, array $input, int $id = 0, ?array $si
     $username = trim((string) ($input['username'] ?? ''));
     $password = (string) ($input['password'] ?? ($input['password_plain'] ?? ''));
     $contract = trim((string) ($input['contract_details'] ?? ''));
-    $notes = trim((string) ($input['notes'] ?? ''));
     $stage = canada_partner_normalize_stage((string) ($input['partnership_stage'] ?? 'identification'));
     $active = (string) ($input['active'] ?? '1') === '1' ? 1 : 0;
     // Stage 9 (active) keeps the partner marked active for monitoring.
@@ -575,19 +581,26 @@ function canada_partner_save(mysqli $conn, array $input, int $id = 0, ?array $si
     }
 
     $existing = $id > 0 ? canada_partner_get($conn, $id) : null;
+    // Notes stay staff-only and are no longer edited from Partner Management UI.
+    $notes = array_key_exists('notes', $input)
+        ? trim((string) $input['notes'])
+        : trim((string) ($existing['notes'] ?? ''));
     $signedPath = (string) ($existing['signed_contract_path'] ?? '');
     $signedAt = (string) ($existing['signed_contract_at'] ?? '');
     $prevStage = canada_partner_normalize_stage((string) ($existing['partnership_stage'] ?? 'identification'));
 
-    if (is_array($signedContractFile)) {
+    $hasUploadAttempt = is_array($signedContractFile)
+        && (int) ($signedContractFile['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
+    if ($hasUploadAttempt && $stage !== 'signing') {
+        throw new InvalidArgumentException(
+            'Signed contracts can only be uploaded at stage 7: Agreement Review & Signing.'
+        );
+    }
+    if (is_array($signedContractFile) && $stage === 'signing') {
         $uploaded = canada_partner_store_file($signedContractFile, 'signed-contracts');
         if ($uploaded !== '') {
             $signedPath = $uploaded;
             $signedAt = gmdate('Y-m-d H:i:s');
-            // Uploading a signed contract advances to signing when earlier than that.
-            if ((int) canada_partner_stage_info($stage)['n'] < 7) {
-                $stage = 'signing';
-            }
         }
     }
     if ($signedPath !== '' && $signedAt === '') {

@@ -60,10 +60,26 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 header('Location: partner-management.php?edit=' . $pid);
                 exit;
             }
-            $file = isset($_FILES['signed_contract']) && is_array($_FILES['signed_contract'])
-                ? $_FILES['signed_contract']
-                : null;
-            $savedId = canada_partner_save($conn, $_POST, (int) ($_POST['id'] ?? 0), $file);
+            $payload = $_POST;
+            // Internal notes are staff-hidden and no longer edited here.
+            unset($payload['notes']);
+            $stage = canada_partner_normalize_stage((string) ($payload['partnership_stage'] ?? ''));
+            $file = null;
+            if (
+                $stage === 'signing'
+                && isset($_FILES['signed_contract'])
+                && is_array($_FILES['signed_contract'])
+                && (int) ($_FILES['signed_contract']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE
+            ) {
+                $file = $_FILES['signed_contract'];
+            } elseif (
+                isset($_FILES['signed_contract'])
+                && is_array($_FILES['signed_contract'])
+                && (int) ($_FILES['signed_contract']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE
+            ) {
+                throw new RuntimeException('Signed contracts can only be uploaded at stage 7: Agreement Review & Signing.');
+            }
+            $savedId = canada_partner_save($conn, $payload, (int) ($_POST['id'] ?? 0), $file);
             $_SESSION['partner_mgmt_notice'] = ((int) ($_POST['id'] ?? 0) > 0)
                 ? 'Partner record updated.'
                 : 'Partner record created.';
@@ -95,7 +111,6 @@ if ($editing === null && $error !== '' && ($_SERVER['REQUEST_METHOD'] ?? '') ===
         'signed_contract_path' => '',
         'commission_type' => (string) ($_POST['commission_type'] ?? 'percent'),
         'commission_value' => (string) ($_POST['commission_value'] ?? '25'),
-        'notes' => (string) ($_POST['notes'] ?? ''),
         'active' => ((string) ($_POST['active'] ?? '1') === '1') ? 1 : 0,
     ];
 }
@@ -152,11 +167,11 @@ $form = [
     'signed_contract_at' => (string) ($editing['signed_contract_at'] ?? ''),
     'commission_type' => (string) ($editing['commission_type'] ?? 'percent'),
     'commission_value' => (string) ($editing['commission_value'] ?? '25'),
-    'notes' => (string) ($editing['notes'] ?? ''),
     'active' => (int) ($editing['active'] ?? 1),
 ];
 $hasStoredPassword = $form['id'] > 0 && trim((string) ($editing['password_plain'] ?? '')) !== '';
 $currentStage = canada_partner_stage_info($form['partnership_stage']);
+$canUploadSigned = $form['partnership_stage'] === 'signing';
 $signedUrl = $form['signed_contract_path'] !== ''
     ? pcvc_secure_file_url($form['signed_contract_path'], ['inline' => true])
     : '';
@@ -309,7 +324,7 @@ textarea { min-height:96px; resize:vertical; }
     <div>
       <div class="kicker"><?= canada_partner_h($company) ?> · PartnerConnect</div>
       <h1>Partner Management</h1>
-      <p>Track the full Partnership Request &amp; Approval Process, store credentials, and upload the signed contract when the partner signs.</p>
+      <p>Staff-only partner records. Update progress anytime, and upload the signed contract only at Agreement Review &amp; Signing.</p>
     </div>
     <a class="btn btn-ghost" href="canada-partners.php">Open client monitor</a>
   </div>
@@ -432,15 +447,20 @@ textarea { min-height:96px; resize:vertical; }
         <div class="field">
           <label for="contract_details">Full contract details</label>
           <textarea id="contract_details" name="contract_details" placeholder="Parties, territory, commission, duration, obligations…"><?= canada_partner_h($form['contract_details']) ?></textarea>
+          <p class="hint">Staff only — never shown to clients.</p>
         </div>
         <div class="field">
           <label for="signed_contract">Upload signed contract</label>
           <div class="upload-box">
-            <input id="signed_contract" type="file" name="signed_contract" accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/*">
-            <p class="hint">PDF or image, max 8 MB. Uploading a signed file can move the partner to Agreement Review &amp; Signing.</p>
+            <?php if ($canUploadSigned): ?>
+              <input id="signed_contract" type="file" name="signed_contract" accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/*">
+              <p class="hint">PDF or image, max 8 MB. Available only at stage 7: Agreement Review &amp; Signing.</p>
+            <?php else: ?>
+              <p class="hint" style="margin:0">Move the partnership stage to <strong>7. Agreement Review &amp; Signing</strong> to upload or replace the signed contract.</p>
+            <?php endif; ?>
             <?php if ($form['signed_contract_path'] !== ''): ?>
               <p class="hint" style="margin-top:10px">
-                Current signed file:
+                Current signed file (staff only):
                 <a href="<?= canada_partner_h($signedUrl) ?>" target="_blank" rel="noopener">View / download</a>
                 <?php if ($form['signed_contract_at'] !== ''): ?>
                   · uploaded <?= canada_partner_h($form['signed_contract_at']) ?> UTC
@@ -448,11 +468,6 @@ textarea { min-height:96px; resize:vertical; }
               </p>
             <?php endif; ?>
           </div>
-        </div>
-
-        <div class="field">
-          <label for="notes">Internal notes (optional)</label>
-          <textarea id="notes" name="notes" placeholder="Staff-only notes"><?= canada_partner_h($form['notes']) ?></textarea>
         </div>
 
         <?php if ($form['id'] > 0): ?>
@@ -558,29 +573,24 @@ textarea { min-height:96px; resize:vertical; }
             <div class="meta" style="margin-top:8px"><a href="<?= canada_partner_h($signedLink) ?>" target="_blank" rel="noopener">Open signed contract</a></div>
           <?php endif; ?>
 
-          <div class="actions" style="justify-content:flex-start;margin-top:10px">
+          <form method="post" class="actions" style="justify-content:flex-start;margin-top:12px;align-items:center">
+            <input type="hidden" name="csrf_token" value="<?= canada_partner_h((string) $_SESSION['csrf_token']) ?>">
+            <input type="hidden" name="action" value="set_stage">
+            <input type="hidden" name="id" value="<?= (int) $partner['id'] ?>">
+            <label class="field-label" for="stage-<?= (int) $partner['id'] ?>" style="margin:0">Update progress</label>
+            <select id="stage-<?= (int) $partner['id'] ?>" name="partnership_stage" style="width:auto;min-width:220px;padding:9px 11px">
+              <?php foreach ($stages as $key => $info): ?>
+                <option value="<?= canada_partner_h($key) ?>" <?= $stageInfo['key'] === $key ? 'selected' : '' ?>>
+                  <?= (int) $info['n'] ?>. <?= canada_partner_h((string) $info['short']) ?>
+                </option>
+              <?php endforeach; ?>
+            </select>
+            <button class="ghost" type="submit">Save progress</button>
+          </form>
+
+          <div class="actions" style="justify-content:flex-start;margin-top:8px">
             <a class="btn btn-ghost" href="?edit=<?= (int) $partner['id'] ?>">Edit</a>
             <a class="btn btn-ghost" href="canada-partners.php?partner=<?= (int) $partner['id'] ?>">Clients</a>
-            <?php if ((int) $stageInfo['n'] < 9): ?>
-              <?php
-                $nextKey = '';
-                foreach ($stages as $k => $info) {
-                    if ((int) $info['n'] === (int) $stageInfo['n'] + 1) {
-                        $nextKey = $k;
-                        break;
-                    }
-                }
-              ?>
-              <?php if ($nextKey !== ''): ?>
-                <form method="post">
-                  <input type="hidden" name="csrf_token" value="<?= canada_partner_h((string) $_SESSION['csrf_token']) ?>">
-                  <input type="hidden" name="action" value="set_stage">
-                  <input type="hidden" name="id" value="<?= (int) $partner['id'] ?>">
-                  <input type="hidden" name="partnership_stage" value="<?= canada_partner_h($nextKey) ?>">
-                  <button class="ghost" type="submit">Advance stage</button>
-                </form>
-              <?php endif; ?>
-            <?php endif; ?>
             <form method="post" onsubmit="return confirm('Delete this partner and linked client records?');">
               <input type="hidden" name="csrf_token" value="<?= canada_partner_h((string) $_SESSION['csrf_token']) ?>">
               <input type="hidden" name="action" value="delete">
@@ -620,6 +630,37 @@ textarea { min-height:96px; resize:vertical; }
       }
     });
   });
+
+  const stageSelect = document.getElementById('partnership_stage');
+  const uploadBox = document.querySelector('.upload-box');
+  if (stageSelect && uploadBox) {
+    const syncUpload = () => {
+      const canUpload = stageSelect.value === 'signing';
+      let fileInput = document.getElementById('signed_contract');
+      let hint = uploadBox.querySelector('[data-upload-hint]');
+      if (!hint) {
+        hint = document.createElement('p');
+        hint.className = 'hint';
+        hint.dataset.uploadHint = '1';
+        uploadBox.insertBefore(hint, uploadBox.firstChild);
+      }
+      if (canUpload) {
+        if (!fileInput) {
+          fileInput = document.createElement('input');
+          fileInput.id = 'signed_contract';
+          fileInput.type = 'file';
+          fileInput.name = 'signed_contract';
+          fileInput.accept = '.pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/*';
+          uploadBox.insertBefore(fileInput, hint.nextSibling);
+        }
+        hint.innerHTML = 'PDF or image, max 8 MB. Available only at stage 7: Agreement Review &amp; Signing.';
+      } else {
+        if (fileInput) fileInput.remove();
+        hint.innerHTML = 'Move the partnership stage to <strong>7. Agreement Review &amp; Signing</strong> to upload or replace the signed contract.';
+      }
+    };
+    stageSelect.addEventListener('change', syncUpload);
+  }
 })();
 </script>
 </body>
