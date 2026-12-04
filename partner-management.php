@@ -7,6 +7,7 @@ if (session_status() === PHP_SESSION_NONE) {
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/helpers/role.php';
 require_once __DIR__ . '/helpers/canada_partner_monitor.php';
+require_once __DIR__ . '/helpers/secure_file.php';
 require_once __DIR__ . '/includes/company_branding.php';
 
 if (empty($_SESSION['id']) && empty($_SESSION['admin_id'])) {
@@ -25,6 +26,12 @@ $notice = (string) ($_SESSION['partner_mgmt_notice'] ?? '');
 unset($_SESSION['partner_mgmt_notice']);
 $editId = (int) ($_GET['edit'] ?? 0);
 $search = trim((string) ($_GET['q'] ?? ''));
+$stageFilter = canada_partner_normalize_stage((string) ($_GET['stage'] ?? ''));
+if (!isset($_GET['stage']) || trim((string) $_GET['stage']) === '') {
+    $stageFilter = '';
+}
+
+$stages = canada_partner_pipeline_stages();
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     $token = (string) ($_POST['csrf_token'] ?? '');
@@ -39,10 +46,27 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 header('Location: partner-management.php');
                 exit;
             }
-            $savedId = canada_partner_save($conn, $_POST, (int) ($_POST['id'] ?? 0));
+            if ($action === 'set_stage') {
+                $pid = (int) ($_POST['id'] ?? 0);
+                $partner = canada_partner_get($conn, $pid);
+                if (!$partner) {
+                    throw new RuntimeException('Partner not found.');
+                }
+                $payload = $partner;
+                $payload['partnership_stage'] = (string) ($_POST['partnership_stage'] ?? '');
+                $payload['password'] = '';
+                canada_partner_save($conn, $payload, $pid);
+                $_SESSION['partner_mgmt_notice'] = 'Partnership stage updated.';
+                header('Location: partner-management.php?edit=' . $pid);
+                exit;
+            }
+            $file = isset($_FILES['signed_contract']) && is_array($_FILES['signed_contract'])
+                ? $_FILES['signed_contract']
+                : null;
+            $savedId = canada_partner_save($conn, $_POST, (int) ($_POST['id'] ?? 0), $file);
             $_SESSION['partner_mgmt_notice'] = ((int) ($_POST['id'] ?? 0) > 0)
-                ? 'Partner profile updated.'
-                : 'Partner profile saved.';
+                ? 'Partner record updated.'
+                : 'Partner record created.';
             header('Location: partner-management.php?edit=' . $savedId);
             exit;
         } catch (Throwable $e) {
@@ -67,6 +91,8 @@ if ($editing === null && $error !== '' && ($_SERVER['REQUEST_METHOD'] ?? '') ===
         'username' => (string) ($_POST['username'] ?? ''),
         'password_plain' => (string) ($_POST['password'] ?? ''),
         'contract_details' => (string) ($_POST['contract_details'] ?? ''),
+        'partnership_stage' => (string) ($_POST['partnership_stage'] ?? 'identification'),
+        'signed_contract_path' => '',
         'commission_type' => (string) ($_POST['commission_type'] ?? 'percent'),
         'commission_value' => (string) ($_POST['commission_value'] ?? '25'),
         'notes' => (string) ($_POST['notes'] ?? ''),
@@ -74,8 +100,21 @@ if ($editing === null && $error !== '' && ($_SERVER['REQUEST_METHOD'] ?? '') ===
     ];
 }
 
+$stageCounts = [];
+foreach (array_keys($stages) as $key) {
+    $stageCounts[$key] = 0;
+}
+foreach ($partners as $p) {
+    $k = canada_partner_normalize_stage((string) ($p['partnership_stage'] ?? ''));
+    $stageCounts[$k] = ($stageCounts[$k] ?? 0) + 1;
+}
+
 $needle = strtolower($search);
-$list = array_values(array_filter($partners, static function (array $p) use ($needle): bool {
+$list = array_values(array_filter($partners, static function (array $p) use ($needle, $stageFilter): bool {
+    $stage = canada_partner_normalize_stage((string) ($p['partnership_stage'] ?? ''));
+    if ($stageFilter !== '' && $stage !== $stageFilter) {
+        return false;
+    }
     if ($needle === '') {
         return true;
     }
@@ -88,6 +127,7 @@ $list = array_values(array_filter($partners, static function (array $p) use ($ne
         (string) ($p['website'] ?? ''),
         (string) ($p['username'] ?? ''),
         (string) ($p['service_name'] ?? ''),
+        (string) ($p['contract_details'] ?? ''),
     ]));
 
     return str_contains($hay, $needle);
@@ -107,12 +147,19 @@ $form = [
     'username' => (string) ($editing['username'] ?? ''),
     'password' => '',
     'contract_details' => (string) ($editing['contract_details'] ?? ''),
+    'partnership_stage' => canada_partner_normalize_stage((string) ($editing['partnership_stage'] ?? 'identification')),
+    'signed_contract_path' => (string) ($editing['signed_contract_path'] ?? ''),
+    'signed_contract_at' => (string) ($editing['signed_contract_at'] ?? ''),
     'commission_type' => (string) ($editing['commission_type'] ?? 'percent'),
     'commission_value' => (string) ($editing['commission_value'] ?? '25'),
     'notes' => (string) ($editing['notes'] ?? ''),
     'active' => (int) ($editing['active'] ?? 1),
 ];
 $hasStoredPassword = $form['id'] > 0 && trim((string) ($editing['password_plain'] ?? '')) !== '';
+$currentStage = canada_partner_stage_info($form['partnership_stage']);
+$signedUrl = $form['signed_contract_path'] !== ''
+    ? pcvc_secure_file_url($form['signed_contract_path'], ['inline' => true])
+    : '';
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -134,7 +181,7 @@ body {
     linear-gradient(180deg,#f4f8f5,#eef3f0);
   min-height:100vh;
 }
-.wrap { max-width:1220px; margin:0 auto; padding:24px 18px 56px; }
+.wrap { max-width:1240px; margin:0 auto; padding:24px 18px 56px; }
 .hero {
   display:flex; justify-content:space-between; gap:16px; align-items:flex-end;
   margin-bottom:16px; padding:18px; border:1px solid var(--line); border-radius:22px;
@@ -143,8 +190,25 @@ body {
 }
 .kicker { font:800 11px/1 Sora,Manrope,sans-serif; letter-spacing:.08em; text-transform:uppercase; color:var(--deep); margin-bottom:8px; }
 .hero h1 { margin:0; font:800 clamp(1.5rem,2.3vw,1.95rem)/1.1 Sora,Manrope,sans-serif; letter-spacing:-.04em; }
-.hero p { margin:8px 0 0; color:var(--muted); font-weight:650; font-size:14px; max-width:56ch; }
-.grid { display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr); gap:16px; align-items:start; }
+.hero p { margin:8px 0 0; color:var(--muted); font-weight:650; font-size:14px; max-width:60ch; }
+.pipeline-board {
+  display:grid; grid-template-columns:repeat(9,minmax(0,1fr)); gap:8px;
+  margin-bottom:16px; padding:14px; border:1px solid var(--line); border-radius:18px;
+  background:#fff; box-shadow:var(--shadow); overflow:auto;
+}
+.pipe {
+  display:flex; flex-direction:column; gap:6px; min-width:104px;
+  padding:10px; border-radius:14px; border:1px solid transparent; text-decoration:none; color:inherit;
+  background:#f7fbf8; transition:border-color .15s ease, background .15s ease;
+}
+.pipe:hover, .pipe.is-active { border-color:#86efac; background:#ecfdf3; }
+.pipe .n {
+  width:24px; height:24px; border-radius:999px; display:grid; place-items:center;
+  background:var(--green); color:#fff; font:800 11px Sora,Manrope,sans-serif;
+}
+.pipe .lbl { font:800 11px/1.25 Manrope,sans-serif; color:var(--deep); }
+.pipe .cnt { font:700 12px Manrope,sans-serif; color:var(--muted); }
+.grid { display:grid; grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr); gap:16px; align-items:start; }
 .card { background:#fff; border:1px solid var(--line); border-radius:20px; padding:20px; box-shadow:var(--shadow); }
 .card h2 { margin:0; font:800 1.05rem/1.2 Sora,Manrope,sans-serif; letter-spacing:-.03em; }
 .sub { margin:6px 0 0; color:var(--muted); font-size:13px; font-weight:650; }
@@ -156,17 +220,42 @@ input, select, textarea {
   font:650 14px Manrope,sans-serif; color:var(--ink); background:#fff;
 }
 input:focus, select:focus, textarea:focus { outline:none; border-color:#86efac; box-shadow:0 0 0 4px rgba(21,128,61,.12); }
-textarea { min-height:110px; resize:vertical; }
+textarea { min-height:96px; resize:vertical; }
 .field { margin-bottom:13px; }
 .row2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.section-title {
+  margin:18px 0 10px; padding-top:14px; border-top:1px solid var(--line);
+  font:800 12px/1 Sora,Manrope,sans-serif; letter-spacing:.06em; text-transform:uppercase; color:var(--deep);
+}
+.stage-track {
+  display:grid; gap:8px; margin:0 0 14px; padding:12px; border:1px solid var(--line);
+  border-radius:16px; background:linear-gradient(180deg,#fcfefd,#f7fbf8);
+}
+.stage-row {
+  display:grid; grid-template-columns:28px 1fr; gap:10px; align-items:start;
+  padding:8px 10px; border-radius:12px; border:1px solid transparent;
+}
+.stage-row.done { background:#ecfdf3; border-color:#bbf7d0; }
+.stage-row.current { background:#fff; border-color:#86efac; box-shadow:0 0 0 3px rgba(21,128,61,.08); }
+.stage-row .dot {
+  width:28px; height:28px; border-radius:999px; display:grid; place-items:center;
+  font:800 11px Sora,Manrope,sans-serif; background:#dbe5df; color:#334155;
+}
+.stage-row.done .dot, .stage-row.current .dot { background:var(--green); color:#fff; }
+.stage-row strong { display:block; font-size:13px; }
+.stage-row span { display:block; color:var(--muted); font-size:12px; font-weight:650; margin-top:2px; }
 .pw-wrap { position:relative; }
 .pw-wrap input { padding-right:84px; }
 .pw-toggle {
   position:absolute; right:8px; top:50%; transform:translateY(-50%);
   border:1px solid var(--line); background:#fff; border-radius:8px; padding:6px 9px;
-  font:800 11px Manrope,sans-serif; cursor:pointer; color:var(--ink);
+  font:800 11px Manrope,sans-serif; cursor:pointer;
 }
 .hint { margin:6px 0 0; color:var(--muted); font-size:12px; font-weight:650; }
+.upload-box {
+  border:1px dashed #86efac; border-radius:14px; padding:14px; background:#f0fdf4;
+}
+.upload-box input[type=file] { padding:8px; background:#fff; }
 .actions { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; margin-top:14px; }
 .btn, button {
   border:0; border-radius:11px; padding:11px 14px; font:800 13px Manrope,sans-serif;
@@ -175,7 +264,7 @@ textarea { min-height:110px; resize:vertical; }
 .btn-primary, button.primary { background:var(--green); color:#fff; box-shadow:0 10px 20px rgba(21,128,61,.18); }
 .btn-ghost, button.ghost { background:#fff; color:var(--ink); border:1px solid var(--line); }
 .btn-danger, button.danger { background:var(--danger); color:#fff; }
-.search-bar { display:flex; gap:8px; margin-bottom:12px; }
+.search-bar { display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap; }
 .partner {
   border:1px solid var(--line); border-radius:16px; padding:14px; margin-top:10px;
   background:linear-gradient(180deg,#fcfefd,#fff);
@@ -183,9 +272,18 @@ textarea { min-height:110px; resize:vertical; }
 .partner h3 { margin:0 0 4px; font:800 15px/1.25 Sora,Manrope,sans-serif; }
 .meta { color:var(--muted); font-size:13px; font-weight:650; word-break:break-word; }
 .meta a { color:var(--deep); font-weight:800; text-decoration:none; }
-.meta a:hover { text-decoration:underline; }
 .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
 .chip { background:var(--soft); border:1px solid #c8e6d3; color:#166534; border-radius:999px; padding:4px 9px; font-size:12px; font-weight:800; }
+.chip.warn { background:#fff7ed; border-color:#fed7aa; color:#9a3412; }
+.chip.ok { background:#dcfce7; border-color:#86efac; color:#166534; }
+.mini-pipe {
+  display:flex; gap:4px; margin-top:10px; flex-wrap:wrap;
+}
+.mini-pipe i {
+  width:10px; height:10px; border-radius:999px; background:#d7e3db; display:inline-block;
+}
+.mini-pipe i.on { background:var(--green); }
+.mini-pipe i.now { box-shadow:0 0 0 3px rgba(21,128,61,.2); }
 .cred {
   margin-top:10px; padding:10px 12px; border-radius:12px; background:#f8faf9; border:1px dashed var(--line);
   font:650 13px Manrope,sans-serif;
@@ -193,12 +291,16 @@ textarea { min-height:110px; resize:vertical; }
 .cred code { font-family:ui-monospace,Consolas,monospace; font-weight:700; }
 .flash { border-radius:14px; padding:12px 14px; font-weight:750; margin-bottom:14px; }
 .err { background:#fef2f2; color:#991b1b; border:1px solid #fecaca; }
-.ok { background:#ecfdf3; color:#166534; border:1px solid #bbf7d0; }
+.okflash { background:#ecfdf3; color:#166534; border:1px solid #bbf7d0; }
 .empty { text-align:center; color:var(--muted); font-weight:700; padding:28px 16px; border:1px dashed var(--line); border-radius:14px; }
 .badge { display:inline-flex; padding:4px 9px; border-radius:999px; font-size:11px; font-weight:800; }
 .badge.on { background:#dcfce7; color:#166534; }
 .badge.off { background:#fee2e2; color:#991b1b; }
-@media (max-width:980px){ .grid,.row2 { grid-template-columns:1fr; } .hero,.head { flex-direction:column; align-items:flex-start; } }
+@media (max-width:1100px){
+  .pipeline-board { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .grid,.row2 { grid-template-columns:1fr; }
+  .hero,.head { flex-direction:column; align-items:flex-start; }
+}
 </style>
 </head>
 <body>
@@ -207,25 +309,59 @@ textarea { min-height:110px; resize:vertical; }
     <div>
       <div class="kicker"><?= canada_partner_h($company) ?> · PartnerConnect</div>
       <h1>Partner Management</h1>
-      <p>Store each partner’s name, full contract contacts, website, and login credentials in one place.</p>
+      <p>Track the full Partnership Request &amp; Approval Process, store credentials, and upload the signed contract when the partner signs.</p>
     </div>
     <a class="btn btn-ghost" href="canada-partners.php">Open client monitor</a>
   </div>
 
   <?php if ($error !== ''): ?><p class="flash err"><?= canada_partner_h($error) ?></p><?php endif; ?>
-  <?php if ($notice !== ''): ?><p class="flash ok"><?= canada_partner_h($notice) ?></p><?php endif; ?>
+  <?php if ($notice !== ''): ?><p class="flash okflash"><?= canada_partner_h($notice) ?></p><?php endif; ?>
+
+  <div class="pipeline-board" aria-label="Partnership stages">
+    <?php foreach ($stages as $key => $info): ?>
+      <a class="pipe<?= $stageFilter === $key ? ' is-active' : '' ?>" href="?stage=<?= urlencode($key) ?>">
+        <span class="n"><?= (int) $info['n'] ?></span>
+        <span class="lbl"><?= canada_partner_h((string) $info['short']) ?></span>
+        <span class="cnt"><?= (int) ($stageCounts[$key] ?? 0) ?> partner<?= ((int) ($stageCounts[$key] ?? 0) === 1) ? '' : 's' ?></span>
+      </a>
+      <?php endforeach; ?>
+  </div>
+  <?php if ($stageFilter !== ''): ?>
+    <p style="margin:-6px 0 14px"><a class="btn btn-ghost" href="partner-management.php">Clear stage filter</a></p>
+  <?php endif; ?>
 
   <div class="grid">
     <section class="card">
       <div class="head">
         <div>
-          <h2><?= $form['id'] > 0 ? 'Edit partner' : 'Add partner' ?></h2>
-          <p class="sub">Capture the full partner profile used for contracts and follow-up.</p>
+          <h2><?= $form['id'] > 0 ? 'Edit partner record' : 'Add partner record' ?></h2>
+          <p class="sub">Step <?= (int) $currentStage['n'] ?> of 9 · <?= canada_partner_h($currentStage['label']) ?></p>
         </div>
         <span class="pill"><?= count($partners) ?> total</span>
       </div>
 
-      <form method="post" autocomplete="off">
+      <div class="stage-track">
+        <?php foreach ($stages as $key => $info): ?>
+          <?php
+            $n = (int) $info['n'];
+            $cls = '';
+            if ($n < (int) $currentStage['n']) {
+                $cls = 'done';
+            } elseif ($n === (int) $currentStage['n']) {
+                $cls = 'current';
+            }
+          ?>
+          <div class="stage-row <?= $cls ?>">
+            <span class="dot"><?= $n ?></span>
+            <div>
+              <strong><?= canada_partner_h((string) $info['label']) ?></strong>
+              <span><?= $cls === 'current' ? 'Current stage' : ($cls === 'done' ? 'Completed' : 'Upcoming') ?></span>
+            </div>
+          </div>
+        <?php endforeach; ?>
+      </div>
+
+      <form method="post" enctype="multipart/form-data" autocomplete="off">
         <input type="hidden" name="csrf_token" value="<?= canada_partner_h((string) $_SESSION['csrf_token']) ?>">
         <input type="hidden" name="action" value="save">
         <input type="hidden" name="id" value="<?= (int) $form['id'] ?>">
@@ -233,14 +369,26 @@ textarea { min-height:110px; resize:vertical; }
         <input type="hidden" name="commission_value" value="<?= canada_partner_h($form['commission_value'] ?: '25') ?>">
 
         <div class="field">
+          <label for="partnership_stage">Partnership stage</label>
+          <select id="partnership_stage" name="partnership_stage" required>
+            <?php foreach ($stages as $key => $info): ?>
+              <option value="<?= canada_partner_h($key) ?>" <?= $form['partnership_stage'] === $key ? 'selected' : '' ?>>
+                <?= (int) $info['n'] ?>. <?= canada_partner_h((string) $info['label']) ?>
+              </option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+
+        <div class="field">
           <label for="name">Partner name</label>
           <input id="name" type="text" name="name" required maxlength="160" value="<?= canada_partner_h($form['name']) ?>" placeholder="e.g. Horizon Immigration Consulting">
         </div>
         <div class="field">
           <label for="service_name">Service / contract title</label>
-          <input id="service_name" type="text" name="service_name" maxlength="160" value="<?= canada_partner_h($form['service_name']) ?>" placeholder="e.g. TCF Canada Training">
+          <input id="service_name" type="text" name="service_name" maxlength="160" value="<?= canada_partner_h($form['service_name']) ?>" placeholder="e.g. Recruitment partnership">
         </div>
 
+        <div class="section-title">Contract contact details</div>
         <div class="row2">
           <div class="field">
             <label for="email">Email</label>
@@ -251,7 +399,6 @@ textarea { min-height:110px; resize:vertical; }
             <input id="phone" type="text" name="phone" value="<?= canada_partner_h($form['phone']) ?>" placeholder="+1 …">
           </div>
         </div>
-
         <div class="row2">
           <div class="field">
             <label for="location">Location</label>
@@ -263,6 +410,7 @@ textarea { min-height:110px; resize:vertical; }
           </div>
         </div>
 
+        <div class="section-title">Login credentials</div>
         <div class="row2">
           <div class="field">
             <label for="username">Username</label>
@@ -275,14 +423,31 @@ textarea { min-height:110px; resize:vertical; }
               <button type="button" class="pw-toggle" id="pwToggle">Show</button>
             </div>
             <?php if ($hasStoredPassword): ?>
-              <p class="hint">A password is already saved. Enter a new one only if you want to replace it.</p>
+              <p class="hint">A password is already saved. Enter a new one only to replace it.</p>
             <?php endif; ?>
           </div>
         </div>
 
+        <div class="section-title">Agreement &amp; signed contract</div>
         <div class="field">
           <label for="contract_details">Full contract details</label>
-          <textarea id="contract_details" name="contract_details" placeholder="Contract terms, parties, duration, commission notes, signing references…"><?= canada_partner_h($form['contract_details']) ?></textarea>
+          <textarea id="contract_details" name="contract_details" placeholder="Parties, territory, commission, duration, obligations…"><?= canada_partner_h($form['contract_details']) ?></textarea>
+        </div>
+        <div class="field">
+          <label for="signed_contract">Upload signed contract</label>
+          <div class="upload-box">
+            <input id="signed_contract" type="file" name="signed_contract" accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/*">
+            <p class="hint">PDF or image, max 8 MB. Uploading a signed file can move the partner to Agreement Review &amp; Signing.</p>
+            <?php if ($form['signed_contract_path'] !== ''): ?>
+              <p class="hint" style="margin-top:10px">
+                Current signed file:
+                <a href="<?= canada_partner_h($signedUrl) ?>" target="_blank" rel="noopener">View / download</a>
+                <?php if ($form['signed_contract_at'] !== ''): ?>
+                  · uploaded <?= canada_partner_h($form['signed_contract_at']) ?> UTC
+                <?php endif; ?>
+              </p>
+            <?php endif; ?>
+          </div>
         </div>
 
         <div class="field">
@@ -306,7 +471,7 @@ textarea { min-height:110px; resize:vertical; }
           <?php if ($form['id'] > 0): ?>
             <a class="btn btn-ghost" href="partner-management.php">Cancel edit</a>
           <?php endif; ?>
-          <button class="primary" type="submit"><?= $form['id'] > 0 ? 'Save changes' : 'Save partner' ?></button>
+          <button class="primary" type="submit"><?= $form['id'] > 0 ? 'Save partner record' : 'Create partner record' ?></button>
         </div>
       </form>
     </section>
@@ -314,31 +479,37 @@ textarea { min-height:110px; resize:vertical; }
     <section class="card">
       <div class="head">
         <div>
-          <h2>Partners</h2>
-          <p class="sub">Search by name, email, phone, location, website, or username.</p>
+          <h2>Partner records</h2>
+          <p class="sub">Filter by stage above, or search by name, contact, or credentials.</p>
         </div>
         <span class="pill"><?= count($list) ?> shown</span>
       </div>
 
       <form class="search-bar" method="get">
-        <input type="search" name="q" value="<?= canada_partner_h($search) ?>" placeholder="Live filter partners…">
+        <?php if ($stageFilter !== ''): ?>
+          <input type="hidden" name="stage" value="<?= canada_partner_h($stageFilter) ?>">
+        <?php endif; ?>
+        <input type="search" name="q" value="<?= canada_partner_h($search) ?>" placeholder="Search partners…">
         <button class="ghost" type="submit">Search</button>
-        <?php if ($search !== ''): ?>
+        <?php if ($search !== '' || $stageFilter !== ''): ?>
           <a class="btn btn-ghost" href="partner-management.php">Clear</a>
         <?php endif; ?>
       </form>
 
       <?php if ($list === []): ?>
-        <div class="empty">No partners match. Add one on the left.</div>
+        <div class="empty">No partners in this view yet.</div>
       <?php endif; ?>
 
       <?php foreach ($list as $partner): ?>
         <?php
           $isActive = (int) ($partner['active'] ?? 0) === 1;
+          $stageInfo = canada_partner_stage_info((string) ($partner['partnership_stage'] ?? ''));
           $loc = trim((string) (($partner['location'] ?? '') !== '' ? $partner['location'] : ($partner['city'] ?? '')));
           $site = trim((string) ($partner['website'] ?? ''));
           $user = trim((string) ($partner['username'] ?? ''));
           $pass = trim((string) ($partner['password_plain'] ?? ''));
+          $signed = trim((string) ($partner['signed_contract_path'] ?? ''));
+          $signedLink = $signed !== '' ? pcvc_secure_file_url($signed, ['inline' => true]) : '';
         ?>
         <article class="partner">
           <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
@@ -348,6 +519,26 @@ textarea { min-height:110px; resize:vertical; }
             </div>
             <span class="badge <?= $isActive ? 'on' : 'off' ?>"><?= $isActive ? 'Active' : 'Inactive' ?></span>
           </div>
+
+          <div class="chips">
+            <span class="chip">Step <?= (int) $stageInfo['n'] ?> · <?= canada_partner_h($stageInfo['short']) ?></span>
+            <?php if ($signed !== ''): ?>
+              <span class="chip ok">Signed contract uploaded</span>
+            <?php elseif ((int) $stageInfo['n'] >= 7): ?>
+              <span class="chip warn">Signed contract needed</span>
+            <?php endif; ?>
+          </div>
+
+          <div class="mini-pipe" title="<?= canada_partner_h($stageInfo['label']) ?>">
+            <?php foreach ($stages as $key => $info): ?>
+              <?php
+                $on = (int) $info['n'] <= (int) $stageInfo['n'];
+                $now = (int) $info['n'] === (int) $stageInfo['n'];
+              ?>
+              <i class="<?= $on ? 'on' : '' ?><?= $now ? ' now' : '' ?>"></i>
+            <?php endforeach; ?>
+          </div>
+
           <div class="meta" style="margin-top:8px">
             <?= canada_partner_h((string) ($partner['email'] ?: 'No email')) ?>
             · <?= canada_partner_h((string) ($partner['phone'] ?: 'No phone')) ?>
@@ -363,12 +554,33 @@ textarea { min-height:110px; resize:vertical; }
               <?php endif; ?>
             </div>
           <?php endif; ?>
-          <?php if (trim((string) ($partner['contract_details'] ?? '')) !== ''): ?>
-            <div class="chips"><span class="chip">Contract details saved</span></div>
+          <?php if ($signedLink !== ''): ?>
+            <div class="meta" style="margin-top:8px"><a href="<?= canada_partner_h($signedLink) ?>" target="_blank" rel="noopener">Open signed contract</a></div>
           <?php endif; ?>
+
           <div class="actions" style="justify-content:flex-start;margin-top:10px">
             <a class="btn btn-ghost" href="?edit=<?= (int) $partner['id'] ?>">Edit</a>
             <a class="btn btn-ghost" href="canada-partners.php?partner=<?= (int) $partner['id'] ?>">Clients</a>
+            <?php if ((int) $stageInfo['n'] < 9): ?>
+              <?php
+                $nextKey = '';
+                foreach ($stages as $k => $info) {
+                    if ((int) $info['n'] === (int) $stageInfo['n'] + 1) {
+                        $nextKey = $k;
+                        break;
+                    }
+                }
+              ?>
+              <?php if ($nextKey !== ''): ?>
+                <form method="post">
+                  <input type="hidden" name="csrf_token" value="<?= canada_partner_h((string) $_SESSION['csrf_token']) ?>">
+                  <input type="hidden" name="action" value="set_stage">
+                  <input type="hidden" name="id" value="<?= (int) $partner['id'] ?>">
+                  <input type="hidden" name="partnership_stage" value="<?= canada_partner_h($nextKey) ?>">
+                  <button class="ghost" type="submit">Advance stage</button>
+                </form>
+              <?php endif; ?>
+            <?php endif; ?>
             <form method="post" onsubmit="return confirm('Delete this partner and linked client records?');">
               <input type="hidden" name="csrf_token" value="<?= canada_partner_h((string) $_SESSION['csrf_token']) ?>">
               <input type="hidden" name="action" value="delete">

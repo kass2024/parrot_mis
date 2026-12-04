@@ -44,7 +44,17 @@ function canada_partner_ensure_schema(mysqli $conn): void
         'username' => "VARCHAR(120) NOT NULL DEFAULT ''",
         'password_plain' => "VARCHAR(190) NOT NULL DEFAULT ''",
         'contract_details' => 'TEXT NULL',
+        'partnership_stage' => "VARCHAR(40) NOT NULL DEFAULT 'identification'",
+        'signed_contract_path' => "VARCHAR(255) NOT NULL DEFAULT ''",
+        'signed_contract_at' => 'DATETIME NULL',
+        'stage_updated_at' => 'DATETIME NULL',
     ]);
+    // Existing partners without a stage start at identification.
+    $conn->query(
+        "UPDATE canada_partners
+         SET partnership_stage = 'identification'
+         WHERE partnership_stage IS NULL OR TRIM(partnership_stage) = ''"
+    );
     $conn->query(
         "CREATE TABLE IF NOT EXISTS canada_partner_clients (
             id INT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -140,6 +150,89 @@ function canada_partner_statuses(): array
         'started' => ['n' => 3, 'label' => 'Service Started', 'detail' => 'Client has officially started TCF training or the PR/Express Entry process.'],
         'paid' => ['n' => 4, 'label' => 'Fully Paid', 'detail' => 'Client has completed payment of all agreed service fees.'],
         'decision' => ['n' => 5, 'label' => 'Decision / Certificate Received', 'detail' => 'Client has received their TCF certificate or results, or an immigration decision.'],
+    ];
+}
+
+/**
+ * Partnership Request & Approval Process stages.
+ *
+ * @return array<string, array{n:int,label:string,short:string}>
+ */
+function canada_partner_pipeline_stages(): array
+{
+    return [
+        'identification' => [
+            'n' => 1,
+            'label' => 'Partner Identification & Verification',
+            'short' => 'Identification',
+        ],
+        'request_sent' => [
+            'n' => 2,
+            'label' => 'Partnership Request Sent',
+            'short' => 'Request sent',
+        ],
+        'awaiting_response' => [
+            'n' => 3,
+            'label' => 'Awaiting Response',
+            'short' => 'Awaiting',
+        ],
+        'meeting' => [
+            'n' => 4,
+            'label' => 'Partnership Meeting & Discussion',
+            'short' => 'Meeting',
+        ],
+        'application' => [
+            'n' => 5,
+            'label' => 'Agent Application & Document Submission',
+            'short' => 'Application',
+        ],
+        'approval' => [
+            'n' => 6,
+            'label' => 'Partnership Approval',
+            'short' => 'Approval',
+        ],
+        'signing' => [
+            'n' => 7,
+            'label' => 'Agreement Review & Signing',
+            'short' => 'Signing',
+        ],
+        'onboarding' => [
+            'n' => 8,
+            'label' => 'Agent Onboarding & MIS Registration',
+            'short' => 'Onboarding',
+        ],
+        'active' => [
+            'n' => 9,
+            'label' => 'Active Partnership & Recruitment',
+            'short' => 'Active',
+        ],
+    ];
+}
+
+function canada_partner_normalize_stage(string $stage): string
+{
+    $stages = canada_partner_pipeline_stages();
+    $stage = strtolower(trim($stage));
+    if ($stage === '' || !isset($stages[$stage])) {
+        return 'identification';
+    }
+
+    return $stage;
+}
+
+/**
+ * @return array{key:string,n:int,label:string,short:string}
+ */
+function canada_partner_stage_info(string $stage): array
+{
+    $key = canada_partner_normalize_stage($stage);
+    $info = canada_partner_pipeline_stages()[$key];
+
+    return [
+        'key' => $key,
+        'n' => (int) $info['n'],
+        'label' => (string) $info['label'],
+        'short' => (string) $info['short'],
     ];
 }
 
@@ -431,7 +524,10 @@ function canada_partner_delete(mysqli $conn, int $id): array
     ];
 }
 
-function canada_partner_save(mysqli $conn, array $input, int $id = 0): int
+/**
+ * @param array<string,mixed>|null $signedContractFile $_FILES['signed_contract'] style
+ */
+function canada_partner_save(mysqli $conn, array $input, int $id = 0, ?array $signedContractFile = null): int
 {
     canada_partner_ensure_schema($conn);
     $name = trim((string) ($input['name'] ?? ''));
@@ -471,23 +567,57 @@ function canada_partner_save(mysqli $conn, array $input, int $id = 0): int
     $password = (string) ($input['password'] ?? ($input['password_plain'] ?? ''));
     $contract = trim((string) ($input['contract_details'] ?? ''));
     $notes = trim((string) ($input['notes'] ?? ''));
+    $stage = canada_partner_normalize_stage((string) ($input['partnership_stage'] ?? 'identification'));
     $active = (string) ($input['active'] ?? '1') === '1' ? 1 : 0;
+    // Stage 9 (active) keeps the partner marked active for monitoring.
+    if ($stage === 'active') {
+        $active = 1;
+    }
+
+    $existing = $id > 0 ? canada_partner_get($conn, $id) : null;
+    $signedPath = (string) ($existing['signed_contract_path'] ?? '');
+    $signedAt = (string) ($existing['signed_contract_at'] ?? '');
+    $prevStage = canada_partner_normalize_stage((string) ($existing['partnership_stage'] ?? 'identification'));
+
+    if (is_array($signedContractFile)) {
+        $uploaded = canada_partner_store_file($signedContractFile, 'signed-contracts');
+        if ($uploaded !== '') {
+            $signedPath = $uploaded;
+            $signedAt = gmdate('Y-m-d H:i:s');
+            // Uploading a signed contract advances to signing when earlier than that.
+            if ((int) canada_partner_stage_info($stage)['n'] < 7) {
+                $stage = 'signing';
+            }
+        }
+    }
+    if ($signedPath !== '' && $signedAt === '') {
+        $signedAt = gmdate('Y-m-d H:i:s');
+    }
+    if ($signedPath === '') {
+        $signedAt = '';
+    }
+    $signedAtSql = $signedAt !== '' ? $signedAt : null;
+    $stageChanged = $existing === null || $prevStage !== $stage;
+    $stageUpdatedAt = $stageChanged ? gmdate('Y-m-d H:i:s') : (string) ($existing['stage_updated_at'] ?? '');
+    if ($stageUpdatedAt === '') {
+        $stageUpdatedAt = gmdate('Y-m-d H:i:s');
+    }
 
     if ($id > 0) {
-        // Keep existing password when the edit form leaves it blank.
         if ($password === '') {
-            $existing = canada_partner_get($conn, $id);
             $password = (string) ($existing['password_plain'] ?? '');
         }
+        $signedAtBind = $signedAtSql ?? '';
         $stmt = $conn->prepare(
             'UPDATE canada_partners
              SET name = ?, service_name = ?, email = ?, phone = ?, city = ?, location = ?, website = ?,
-                 username = ?, password_plain = ?, contract_details = ?, commission_type = ?, commission_value = ?,
-                 notes = ?, active = ?
+                 username = ?, password_plain = ?, contract_details = ?, partnership_stage = ?,
+                 signed_contract_path = ?, signed_contract_at = NULLIF(?, \'\'), stage_updated_at = NULLIF(?, \'\'),
+                 commission_type = ?, commission_value = ?, notes = ?, active = ?
              WHERE id = ?'
         );
         $stmt->bind_param(
-            'sssssssssssdssi',
+            str_repeat('s', 15) . 'dsii',
             $name,
             $service,
             $email,
@@ -498,6 +628,10 @@ function canada_partner_save(mysqli $conn, array $input, int $id = 0): int
             $username,
             $password,
             $contract,
+            $stage,
+            $signedPath,
+            $signedAtBind,
+            $stageUpdatedAt,
             $type,
             $value,
             $notes,
@@ -509,14 +643,16 @@ function canada_partner_save(mysqli $conn, array $input, int $id = 0): int
 
         return $id;
     }
+    $signedAtBind = $signedAtSql ?? '';
     $stmt = $conn->prepare(
         'INSERT INTO canada_partners
          (name, service_name, email, phone, city, location, website, username, password_plain, contract_details,
+          partnership_stage, signed_contract_path, signed_contract_at, stage_updated_at,
           commission_type, commission_value, notes, active)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, \'\'), NULLIF(?, \'\'), ?, ?, ?, ?)'
     );
     $stmt->bind_param(
-        'sssssssssssdsi',
+        str_repeat('s', 15) . 'dsi',
         $name,
         $service,
         $email,
@@ -527,6 +663,10 @@ function canada_partner_save(mysqli $conn, array $input, int $id = 0): int
         $username,
         $password,
         $contract,
+        $stage,
+        $signedPath,
+        $signedAtBind,
+        $stageUpdatedAt,
         $type,
         $value,
         $notes,
