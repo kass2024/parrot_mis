@@ -41,8 +41,8 @@ function fm_meeting_ensure_schema(mysqli $conn): void
     $sql2 = "CREATE TABLE IF NOT EXISTS `francophonie_mobility_meeting_invitees` (
       `id` int(11) NOT NULL AUTO_INCREMENT,
       `invitation_id` int(11) NOT NULL,
-      `source_type` enum('francophonie_mobility','student_application') NOT NULL,
-      `source_id` int(11) NOT NULL,
+      `source_type` enum('francophonie_mobility','student_application','manual') NOT NULL DEFAULT 'manual',
+      `source_id` int(11) NOT NULL DEFAULT 0,
       `recipient_name` varchar(200) NOT NULL,
       `recipient_email` varchar(190) NOT NULL,
       `join_token` varchar(64) DEFAULT NULL,
@@ -57,6 +57,28 @@ function fm_meeting_ensure_schema(mysqli $conn): void
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
 
     $conn->query($sql2);
+
+    // Allow manual email invites (not only FM / student application IDs).
+    $srcCol = $conn->query("SHOW COLUMNS FROM `francophonie_mobility_meeting_invitees` LIKE 'source_type'");
+    if ($srcCol && ($srcRow = $srcCol->fetch_assoc())) {
+        $type = (string) ($srcRow['Type'] ?? '');
+        if (stripos($type, 'manual') === false) {
+            $conn->query(
+                "ALTER TABLE `francophonie_mobility_meeting_invitees`
+                 MODIFY COLUMN `source_type` enum('francophonie_mobility','student_application','manual') NOT NULL DEFAULT 'manual'"
+            );
+        }
+        $srcCol->free();
+    }
+
+    // Older installs used a unique (invitation_id, source_type, source_id) key that blocks multiple manual emails.
+    $idx = $conn->query("SHOW INDEX FROM `francophonie_mobility_meeting_invitees` WHERE Key_name = 'uk_invitation_source'");
+    if ($idx && $idx->num_rows > 0) {
+        $conn->query('ALTER TABLE `francophonie_mobility_meeting_invitees` DROP INDEX `uk_invitation_source`');
+    }
+    if ($idx) {
+        $idx->free();
+    }
 
     $col = $conn->query("SHOW COLUMNS FROM `francophonie_mobility_meeting_invitees` LIKE 'join_token'");
     if ($col && $col->num_rows === 0) {
@@ -121,6 +143,22 @@ function fm_meeting_ensure_schema(mysqli $conn): void
          SET guest_join_token = MD5(CONCAT('fm-guest-', id, '-', UNIX_TIMESTAMP(), '-', RAND()))
          WHERE guest_join_token IS NULL OR guest_join_token = ''"
     );
+
+    // Daily.co columns (CCN branded meetings)
+    $dailyCols = [
+        'meeting_provider' => "varchar(16) NOT NULL DEFAULT 'daily' AFTER `timezone`",
+        'daily_room_name' => "varchar(96) DEFAULT NULL AFTER `zoom_start_url`",
+        'daily_room_url' => "text DEFAULT NULL AFTER `daily_room_name`",
+    ];
+    foreach ($dailyCols as $colName => $def) {
+        $chk = $conn->query("SHOW COLUMNS FROM `francophonie_mobility_meeting_invitations` LIKE '{$colName}'");
+        if ($chk && $chk->num_rows === 0) {
+            $conn->query("ALTER TABLE `francophonie_mobility_meeting_invitations` ADD COLUMN `{$colName}` {$def}");
+        }
+        if ($chk) {
+            $chk->free();
+        }
+    }
 }
 
 /**
@@ -149,6 +187,9 @@ function fm_meeting_invitation_history_payload(mysqli $conn, array $row): array
         'recipient_count' => (int) ($row['recipient_count'] ?? 0),
         'emails_sent' => (int) ($row['emails_sent'] ?? 0),
         'emails_failed' => (int) ($row['emails_failed'] ?? 0),
+        'meeting_provider' => (string) ($row['meeting_provider'] ?? 'daily'),
+        'daily_room_name' => (string) ($row['daily_room_name'] ?? ''),
+        'daily_room_url' => (string) ($row['daily_room_url'] ?? ''),
         'zoom_meeting_number' => (string) ($row['zoom_meeting_number'] ?? ''),
         'zoom_password' => (string) ($row['zoom_password'] ?? ''),
         'guest_join_url' => $hid > 0 ? fm_meeting_guest_join_url($hid, $guestTok) : '',

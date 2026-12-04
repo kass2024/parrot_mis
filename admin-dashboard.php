@@ -438,6 +438,7 @@ $cards = [
     'links' => [
       'francophonie-meeting-invitation.php' => 'Meeting Invitation',
       'francophonie-meeting-recordings.php' => 'Meeting Recordings',
+      'meeting-attend-management.php' => 'Meeting Attend Management',
     ]
   ],
   'refund_requests' => [
@@ -3383,6 +3384,10 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
           <a href="#" onclick="loadInFrame('francophonie-meeting-recordings.php', 'Meeting Recordings')">
             <i class="bi bi-cloud-download"></i>
             Meeting Recordings
+          </a>
+          <a href="#" onclick="loadInFrame('meeting-attend-management.php', 'Meeting Attend Management')">
+            <i class="bi bi-people"></i>
+            Meeting Attend Management
           </a>
         </div>
         <?php endif; ?>

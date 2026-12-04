@@ -1,19 +1,21 @@
 <?php
 /**
- * francophonie-meeting-host.php — Host meeting in browser (Zoom Meeting SDK).
+ * francophonie-meeting-host.php — Host CCN Daily room (MIS staff session).
+ * Full Prebuilt controls (mic, camera, screen share) matching Parrot Daily permissions.
  */
 declare(strict_types=1);
 
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/helpers/env_load.php';
 require_once __DIR__ . '/helpers/role.php';
 require_once __DIR__ . '/helpers/francophonie_meeting_invitation_schema.php';
+require_once __DIR__ . '/helpers/daily_api.php';
 require_once __DIR__ . '/helpers/zoom_meeting_sdk.php';
-require_once __DIR__ . '/helpers/zoom_meeting_api.php';
-require_once __DIR__ . '/helpers/zoom_meeting_coop_headers.php';
-require_once __DIR__ . '/helpers/fm_meeting_avatars.php';
-fm_zoom_send_coop_headers();
+require_once __DIR__ . '/includes/company_branding.php';
 
 xander_load_env_file();
 fm_meeting_ensure_schema($conn);
@@ -26,170 +28,193 @@ pcvc_require_staff_or_superadmin($conn);
 
 $invitationId = (int) ($_GET['invitation_id'] ?? 0);
 $topic = 'Meeting';
-$sdkAuth = null;
-$sdkError = '';
-$startUrl = '';
-$adminName = 'Host';
-$adminEmail = '';
+$pageError = '';
+$dailyOk = daily_integration_enabled();
+$logoUrl = rtrim(fm_zoom_request_base_url(), '/') . '/logo.png';
+$brand = PCVC_COMPANY_DISPLAY_NAME;
+$primary = PCVC_BRAND_PRIMARY;
+$accent = PCVC_BRAND_ACCENT;
 
-$publicBase = fm_zoom_public_base_url();
-$requestBase = fm_zoom_request_base_url();
-$assetBase = $requestBase . '/assets/zoom-meetingsdk';
-$meetingJs = fm_zoom_meeting_js_file();
-$assetsOk = fm_zoom_sdk_assets_installed();
+$adminName = trim((string) ($_SESSION['name'] ?? 'Host'));
+$adminEmail = strtolower(trim((string) ($_SESSION['email'] ?? '')));
+$adminId = (int) ($_SESSION['id'] ?? 0);
+$ast = $conn->prepare('SELECT full_name, email FROM admins WHERE id = ? LIMIT 1');
+if ($ast && $adminId > 0) {
+    $ast->bind_param('i', $adminId);
+    $ast->execute();
+    $admin = $ast->get_result()->fetch_assoc();
+    $ast->close();
+    if ($admin) {
+        $adminName = trim((string) ($admin['full_name'] ?? $adminName)) ?: $adminName;
+        $adminEmail = strtolower(trim((string) ($admin['email'] ?? $adminEmail)));
+    }
+}
 
-if ($invitationId > 0) {
+if ($invitationId <= 0) {
+    $pageError = 'Missing invitation_id.';
+} elseif (!$dailyOk) {
+    $pageError = 'Daily.co is not configured. Set DAILY_API_KEY and DAILY_DOMAIN in .env.';
+} else {
     $st = $conn->prepare(
-        'SELECT topic, zoom_meeting_number, zoom_password, zoom_start_url FROM francophonie_mobility_meeting_invitations WHERE id = ? LIMIT 1'
+        'SELECT topic, meeting_provider, daily_room_name, daily_room_url
+         FROM francophonie_mobility_meeting_invitations WHERE id = ? LIMIT 1'
     );
     $st->bind_param('i', $invitationId);
     $st->execute();
     $row = $st->get_result()->fetch_assoc();
     $st->close();
-
-    if ($row) {
-        $topic = (string) ($row['topic'] ?? $topic);
-        $meetingNumber = (string) ($row['zoom_meeting_number'] ?? '');
-        $password = (string) ($row['zoom_password'] ?? '');
-        $startUrl = (string) ($row['zoom_start_url'] ?? '');
-
-        $hostIdentity = zoom_api_resolve_host_join_identity(false);
-        $adminName = $hostIdentity['name'];
-        $adminEmail = $hostIdentity['email'];
-
-        if ($adminEmail === '') {
-            $sdkError = 'Could not load Zoom host profile. Check ZOOM_HOST_USER_ID and Zoom API credentials in .env.';
-        }
-
-        if ($sdkError === '' && $meetingNumber !== '') {
-            $plBase = fm_meeting_parrot_learning_frontend_base();
-            if ($plBase !== '') {
-                $embedPath = fm_meeting_embed_room_path($meetingNumber, 1, $password, $adminName, $adminEmail !== '' ? $adminEmail : null);
-                header('Location: ' . $plBase . $embedPath);
-                exit;
-            }
-
-            $sdkResult = zoom_sdk_build_join_payload(
-                $meetingNumber,
-                $adminName,
-                1,
-                $password,
-                $adminEmail !== '' ? $adminEmail : null,
-                true
-            );
-            if ($sdkResult['ok']) {
-                $sdkAuth = $sdkResult['sdk'];
-                if ($password !== '') {
-                    $sdkAuth['password_candidates'] = array_values(array_unique([$password, '']));
-                }
-            } else {
-                $sdkError = (string) ($sdkResult['message'] ?? 'SDK auth failed');
-            }
-        }
+    if (!$row) {
+        $pageError = 'Meeting invitation not found.';
     } else {
-        $sdkError = 'Meeting invitation not found.';
+        $topic = (string) ($row['topic'] ?? $topic);
+        $provider = strtolower(trim((string) ($row['meeting_provider'] ?? 'daily')));
+        $roomName = trim((string) ($row['daily_room_name'] ?? ''));
+        if ($provider !== 'daily' || $roomName === '') {
+            $pageError = 'This invitation has no Daily room. Create a new meeting invitation.';
+        }
     }
-} else {
-    $sdkError = 'Missing invitation_id.';
 }
-
-if (!$assetsOk && $sdkError === '') {
-    $sdkError = 'Zoom Meeting SDK files are missing. Run: npm install (in parrot_mis folder).';
-}
-if (!zoom_sdk_is_configured() && $sdkError === '') {
-    $sdkError = 'Zoom embed credentials missing. Set ZOOM_EMBED_CLIENT_ID and ZOOM_EMBED_CLIENT_SECRET in .env.';
-}
-
-$leaveUrl = $requestBase . '/francophonie-meeting-invitation.php';
-$zoomLibUrl = $assetBase . '/dist/lib';
-$zoomCssHref = $assetBase . '/dist/ui/zoom-meetingsdk.css';
-$hostAttendanceMeta = [
-    'invitation_id' => $invitationId,
-    'participant_type' => 'host',
-    'participant_name' => is_array($sdkAuth) ? (string) ($sdkAuth['user_name'] ?? $adminName) : $adminName,
-    'participant_email' => is_array($sdkAuth) ? (string) ($sdkAuth['user_email'] ?? $adminEmail) : $adminEmail,
-];
-$avatarBranding = fm_meeting_host_avatar_branding(
-    $conn,
-    (int) ($_SESSION['id'] ?? 0),
-    is_array($sdkAuth) ? (string) ($sdkAuth['user_name'] ?? $adminName) : $adminName,
-    $adminEmail,
-    $requestBase
-);
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Host meeting — <?= htmlspecialchars($topic, ENT_QUOTES, 'UTF-8') ?></title>
-    <link rel="stylesheet" href="assets/css/francophonie-zoom-room.css?v=10">
+    <title>Host meeting — <?= htmlspecialchars($brand, ENT_QUOTES, 'UTF-8') ?></title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap" rel="stylesheet">
     <style>
-        html, body { margin:0; padding:0; background:#1a1a1a; font-family:Arial,sans-serif; }
-        #zmmtg-root { display:none; }
-        html.zoom-client-meeting-active #zmmtg-root,
-        body.zoom-client-meeting-active #zmmtg-root { display:block; }
-        .host-boot {
-            position:fixed; inset:0; z-index:5; display:flex; flex-direction:column;
-            align-items:center; justify-content:center; gap:1rem; padding:1.5rem;
-            text-align:center; background:#0f172a; color:#e2e8f0;
-            transition:opacity .35s ease;
+        :root {
+            --ccn-blue: <?= htmlspecialchars($primary, ENT_QUOTES, 'UTF-8') ?>;
+            --ccn-blue-deep: <?= htmlspecialchars(PCVC_BRAND_PRIMARY_DEEP, ENT_QUOTES, 'UTF-8') ?>;
+            --ccn-orange: <?= htmlspecialchars($accent, ENT_QUOTES, 'UTF-8') ?>;
         }
-        .host-boot.hidden { opacity:0; pointer-events:none; }
-        .host-boot .err { color:#fecaca; background:#7f1d1d55; padding:.75rem 1rem; border-radius:8px; max-width:560px; }
-        .spinner {
-            width:42px; height:42px; border:3px solid #334155; border-top-color:#22c55e;
-            border-radius:50%; animation:spin .8s linear infinite;
+        * { box-sizing:border-box; }
+        html, body { margin:0; padding:0; min-height:100%; font-family:"DM Sans", system-ui, sans-serif; }
+        body {
+            background:
+                radial-gradient(1000px 500px at 0% 0%, rgba(248,160,0,.2), transparent 55%),
+                linear-gradient(165deg, #001a3a, var(--ccn-blue-deep) 55%, #0b2f66);
+            color:#e2e8f0;
         }
-        @keyframes spin { to { transform:rotate(360deg); } }
+        #dailyFrame { position:fixed; inset:0; z-index:2; display:none; background:#0b1220; }
         .back-link {
-            position:fixed; top:12px; left:12px; z-index:2147483000;
-            background:#1e293b; color:#fff; text-decoration:none; padding:.45rem .8rem;
-            border-radius:8px; font-size:.85rem; border:1px solid #334155;
+            position:fixed; top:12px; left:12px; z-index:5;
+            background:rgba(15,23,42,.85); color:#fff; text-decoration:none;
+            padding:.45rem .8rem; border-radius:8px; font-size:.85rem; border:1px solid #334155;
+        }
+        body.in-call .back-link { display:none; }
+        .gate {
+            min-height:100vh; display:flex; align-items:center; justify-content:center; padding:1.5rem;
+        }
+        .card {
+            width:min(460px,100%); background:rgba(255,255,255,.96); color:#0f172a;
+            border-radius:20px; padding:1.75rem 1.5rem; text-align:center;
+            box-shadow:0 28px 60px rgba(0,26,58,.35);
+        }
+        .brand-row { display:flex; align-items:center; justify-content:center; gap:.75rem; margin-bottom:1rem; }
+        .brand-row img { width:52px; height:52px; object-fit:contain; border-radius:12px; background:#fff; border:1px solid #e2e8f0; }
+        .brand-name { font-family:"Fraunces", Georgia, serif; font-size:1.3rem; font-weight:700; color:var(--ccn-blue-deep); text-align:left; }
+        .accent-bar { height:4px; width:72px; margin:0 auto 1rem; border-radius:999px; background:linear-gradient(90deg, var(--ccn-orange), var(--ccn-blue)); }
+        h1 { margin:0 0 .4rem; font-size:1.2rem; }
+        .topic { color:#475569; margin:0 0 1rem; }
+        .err { background:#fef2f2; color:#991b1b; border:1px solid #fecaca; border-radius:12px; padding:.85rem 1rem; text-align:left; font-size:.92rem; }
+        .btn {
+            display:inline-block; border:0; cursor:pointer; margin-top:.5rem;
+            background:linear-gradient(135deg, var(--ccn-blue), #2E6FD1); color:#fff;
+            padding:.8rem 1.35rem; border-radius:10px; font-weight:700; font-size:1rem;
+        }
+        .hint { color:#64748b; font-size:.85rem; margin-top:.9rem; }
+        .spinner {
+            width:28px; height:28px; border:3px solid #cbd5e1; border-top-color:var(--ccn-blue);
+            border-radius:50%; animation:spin .8s linear infinite; margin:1rem auto .5rem;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        #hostStatus { display:none; }
+        .tools {
+            display:flex; flex-wrap:wrap; gap:.4rem; justify-content:center; margin-top:.85rem;
+        }
+        .tools span {
+            font-size:.72rem; font-weight:600; color:var(--ccn-blue-deep);
+            background:#e8f1ff; border-radius:999px; padding:.22rem .55rem;
         }
     </style>
 </head>
 <body>
 <a class="back-link" href="francophonie-meeting-invitation.php">&larr; Invitations</a>
-<div id="zmmtg-root"></div>
-<div class="host-boot" id="hostBoot">
-    <div class="spinner" id="hostSpinner"></div>
-    <div id="hostBootTitle">Starting Zoom meeting…</div>
-    <div style="color:#94a3b8;font-size:.9rem;max-width:520px"><?= htmlspecialchars($topic, ENT_QUOTES, 'UTF-8') ?></div>
-    <?php if ($adminName !== '' && $adminName !== 'Host'): ?>
-    <div style="color:#94a3b8;font-size:.85rem">Host: <?= htmlspecialchars($adminName, ENT_QUOTES, 'UTF-8') ?></div>
-    <?php endif; ?>
-    <div class="err" id="hostBootErr" style="display:none"></div>
-    <?php if ($startUrl !== ''): ?>
-    <a id="hostFallback" href="<?= htmlspecialchars($startUrl, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" style="display:none;margin-top:8px;color:#93c5fd;font-size:.85rem">Open in Zoom desktop app instead</a>
-    <?php endif; ?>
+<div id="dailyFrame"></div>
+
+<div class="gate" id="hostGate">
+    <div class="card">
+        <div class="brand-row">
+            <img src="<?= htmlspecialchars($logoUrl, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($brand, ENT_QUOTES, 'UTF-8') ?>">
+            <div class="brand-name"><?= htmlspecialchars($brand, ENT_QUOTES, 'UTF-8') ?></div>
+        </div>
+        <div class="accent-bar"></div>
+        <?php if ($pageError !== ''): ?>
+            <h1>Cannot host meeting</h1>
+            <div class="err"><?= htmlspecialchars($pageError, ENT_QUOTES, 'UTF-8') ?></div>
+        <?php else: ?>
+            <h1>Start as host</h1>
+            <p class="topic"><?= htmlspecialchars($topic, ENT_QUOTES, 'UTF-8') ?></p>
+            <p class="topic" style="margin-top:-.5rem;font-size:.9rem">
+                <?= htmlspecialchars($adminName, ENT_QUOTES, 'UTF-8') ?>
+                <?php if ($adminEmail !== ''): ?>
+                    &lt;<?= htmlspecialchars($adminEmail, ENT_QUOTES, 'UTF-8') ?>&gt;
+                <?php endif; ?>
+            </p>
+            <button type="button" class="btn" id="startHostBtn">Start CCN meeting room</button>
+            <div class="tools">
+                <span>Microphone</span>
+                <span>Camera</span>
+                <span>Screen share</span>
+                <span>Participants</span>
+                <span>Chat</span>
+            </div>
+            <p class="hint">Full host controls (same Daily permissions as Parrot Learning). Allow camera/mic when prompted.</p>
+            <div id="hostStatus"><div class="spinner"></div><div id="hostStatusText">Preparing room…</div></div>
+            <div class="err" id="hostErr" style="display:none;margin-top:1rem"></div>
+        <?php endif; ?>
+    </div>
 </div>
 
-<script src="assets/js/francophonie-zoom-room.js?v=10"></script>
+<?php if ($pageError === ''): ?>
+<script src="https://unpkg.com/@daily-co/daily-js@0.79.0"></script>
+<script src="assets/js/ccn-daily-meeting.js?v=7"></script>
 <script>
 (function () {
-    var sdk = <?= $sdkAuth ? json_encode($sdkAuth, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : 'null' ?>;
-    var serverError = <?= json_encode($sdkError, JSON_UNESCAPED_UNICODE) ?>;
-    var leaveUrl = <?= json_encode($leaveUrl, JSON_UNESCAPED_UNICODE) ?>;
-    var zoomLibUrl = <?= json_encode($zoomLibUrl, JSON_UNESCAPED_UNICODE) ?>;
-    var assetBase = <?= json_encode($assetBase, JSON_UNESCAPED_UNICODE) ?>;
-    var meetingJs = <?= json_encode($meetingJs, JSON_UNESCAPED_UNICODE) ?>;
-    var zoomCssHref = <?= json_encode($zoomCssHref, JSON_UNESCAPED_UNICODE) ?>;
-    var attendanceMeta = <?= json_encode($hostAttendanceMeta, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
-    var avatarBranding = <?= json_encode($avatarBranding, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
-    var fmAttendanceId = 0;
+    var invitationId = <?= (int) $invitationId ?>;
+    var brandPrimary = <?= json_encode($primary, JSON_UNESCAPED_UNICODE) ?>;
+    var callObject = null;
+    var attendanceId = 0;
+    var attendanceMeta = {
+        invitation_id: invitationId,
+        participant_type: 'host',
+        participant_name: <?= json_encode($adminName, JSON_UNESCAPED_UNICODE) ?>,
+        participant_email: <?= json_encode($adminEmail, JSON_UNESCAPED_UNICODE) ?>
+    };
 
-    var boot = document.getElementById('hostBoot');
-    var bootErr = document.getElementById('hostBootErr');
-    var bootTitle = document.getElementById('hostBootTitle');
-    var spinner = document.getElementById('hostSpinner');
-    var fallback = document.getElementById('hostFallback');
+    var gate = document.getElementById('hostGate');
+    var statusEl = document.getElementById('hostStatus');
+    var statusText = document.getElementById('hostStatusText');
+    var errEl = document.getElementById('hostErr');
+    var frame = document.getElementById('dailyFrame');
+    var btn = document.getElementById('startHostBtn');
 
-    setTimeout(function () { if (fallback) fallback.style.display = 'inline-block'; }, 20000);
+    function showError(msg) {
+        document.body.classList.remove('in-call');
+        statusEl.style.display = 'none';
+        btn.disabled = false;
+        errEl.style.display = 'block';
+        errEl.textContent = msg || 'Could not start meeting.';
+        gate.style.display = 'flex';
+        frame.style.display = 'none';
+    }
 
     function recordAttendance(action) {
         var body = Object.assign({ action: action }, attendanceMeta);
-        if (action === 'leave' && fmAttendanceId > 0) body.attendance_id = fmAttendanceId;
+        if (action === 'leave' && attendanceId > 0) body.attendance_id = attendanceId;
         var payload = JSON.stringify(body);
         if (action === 'leave' && navigator.sendBeacon) {
             navigator.sendBeacon('record_fm_meeting_attendance.php', new Blob([payload], { type: 'application/json' }));
@@ -201,53 +226,82 @@ $avatarBranding = fm_meeting_host_avatar_branding(
             body: payload,
             credentials: 'same-origin'
         }).then(function (r) { return r.json(); }).then(function (d) {
-            if (d && d.ok && d.attendance_id) fmAttendanceId = d.attendance_id;
+            if (d && d.ok && d.attendance_id) attendanceId = d.attendance_id;
         }).catch(function () {});
     }
+
     window.addEventListener('beforeunload', function () {
-        if (fmAttendanceId > 0) recordAttendance('leave');
+        if (attendanceId > 0) recordAttendance('leave');
     });
 
-    function showError(msg) {
-        boot.classList.remove('hidden');
-        boot.style.display = 'flex';
-        bootTitle.textContent = 'Could not start meeting';
-        spinner.style.display = 'none';
-        bootErr.style.display = 'block';
-        bootErr.textContent = msg;
-        if (fallback) fallback.style.display = 'inline-block';
-    }
+    btn.addEventListener('click', function () {
+        btn.disabled = true;
+        statusEl.style.display = 'block';
+        errEl.style.display = 'none';
+        statusText.textContent = 'Creating host token…';
 
-    function hideBoot() {
-        boot.classList.add('hidden');
-        setTimeout(function () { boot.style.display = 'none'; }, 350);
-    }
+        fetch('francophonie_meeting_daily_token.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ invitation_id: invitationId, role: 'host' })
+        }).then(function (r) {
+            return r.text().then(function (text) {
+                var data = null;
+                try { data = text ? JSON.parse(text) : null; } catch (parseErr) {
+                    throw new Error('Host token response was not JSON (HTTP ' + r.status + '). ' + text.slice(0, 160));
+                }
+                if (!r.ok) {
+                    throw new Error((data && data.message) || ('Host token HTTP ' + r.status));
+                }
+                return data;
+            });
+        }).then(function (data) {
+            if (!data || !data.ok) {
+                showError((data && data.message) || 'Could not authorize host session.');
+                return;
+            }
+            if (!window.CcnDailyMeeting || typeof window.CcnDailyMeeting.startPrebuilt !== 'function') {
+                showError('Meeting script failed to load. Hard-refresh the page and try again.');
+                return;
+            }
+            attendanceMeta.participant_name = data.user_name || attendanceMeta.participant_name;
+            attendanceMeta.participant_email = data.user_email || attendanceMeta.participant_email;
+            statusText.textContent = 'Opening CCN host room…';
 
-    if (serverError) { showError(serverError); return; }
-    if (!sdk || !sdk.signature) { showError('SDK credentials missing.'); return; }
-    if (!window.FmZoomRoom || typeof FmZoomRoom.startMeeting !== 'function') {
-        showError('Zoom loader missing. Hard-refresh (Ctrl+F5) and try again.');
-        return;
-    }
-
-    FmZoomRoom.startMeeting({
-        sdk: sdk,
-        leaveUrl: leaveUrl,
-        zoomLibUrl: zoomLibUrl,
-        assetBase: assetBase,
-        meetingJs: meetingJs,
-        zoomCssHref: zoomCssHref,
-        isHost: true,
-        avatarBranding: avatarBranding,
-        onStatus: function (msg) { bootTitle.textContent = msg; },
-        onPreJoin: function () { hideBoot(); },
-        onJoined: function () {
-            recordAttendance('join');
-            hideBoot();
-        },
-        onError: function (msg) { showError(msg); }
+            return window.CcnDailyMeeting.startCall({
+                frameEl: frame,
+                gateEl: gate,
+                roomUrl: data.room_url,
+                token: data.token,
+                userName: data.user_name || <?= json_encode($adminName, JSON_UNESCAPED_UNICODE) ?>,
+                brandName: <?= json_encode($brand, JSON_UNESCAPED_UNICODE) ?>,
+                brandLogo: <?= json_encode($logoUrl, JSON_UNESCAPED_UNICODE) ?>,
+                topic: <?= json_encode($topic, JSON_UNESCAPED_UNICODE) ?>,
+                brandPrimary: brandPrimary,
+                isHost: true,
+                startVideoOff: false,
+                startAudioOff: false,
+                leaveRedirect: 'francophonie-meeting-invitation.php',
+                onJoined: function () {
+                    document.body.classList.add('in-call');
+                    recordAttendance('join');
+                },
+                onLeft: function () {
+                    document.body.classList.remove('in-call');
+                    recordAttendance('leave');
+                },
+                onError: showError
+            }).then(function (call) {
+                callObject = call;
+            });
+        }).catch(function (err) {
+            var msg = (err && err.message) || (typeof err === 'string' ? err : '') || 'Network error while starting host room.';
+            showError(msg);
+        });
     });
 })();
 </script>
+<?php endif; ?>
 </body>
 </html>

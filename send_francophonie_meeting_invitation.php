@@ -1,10 +1,10 @@
 <?php
 /**
- * send_francophonie_meeting_invitation.php — Create Zoom meeting + email invitations.
+ * send_francophonie_meeting_invitation.php — Create Daily meeting + email invites or shareable link.
  */
 declare(strict_types=1);
 
-session_start();
+if (session_status() === PHP_SESSION_NONE) { session_start(); }
 header('Content-Type: application/json; charset=utf-8');
 
 require_once __DIR__ . '/db.php';
@@ -13,14 +13,19 @@ require_once __DIR__ . '/helpers/role.php';
 require_once __DIR__ . '/helpers/francophonie_meeting_invitation_schema.php';
 require_once __DIR__ . '/helpers/francophonie_meeting_invite_notify.php';
 require_once __DIR__ . '/helpers/zoom_meeting_sdk.php';
+require_once __DIR__ . '/helpers/daily_api.php';
+require_once __DIR__ . '/includes/company_branding.php';
 
 xander_load_env_file();
 fm_meeting_ensure_schema($conn);
 
-if (empty($_SESSION['id'])) {
+if (empty($_SESSION['id']) && empty($_SESSION['admin_id'])) {
     http_response_code(403);
     echo json_encode(['success' => false, 'message' => 'Access denied']);
     exit;
+}
+if (empty($_SESSION['id']) && !empty($_SESSION['admin_id'])) {
+    $_SESSION['id'] = (int) $_SESSION['admin_id'];
 }
 pcvc_require_staff_or_superadmin($conn, true);
 
@@ -34,11 +39,41 @@ $topic = trim((string) ($_POST['topic'] ?? ''));
 $agenda = trim((string) ($_POST['agenda'] ?? ''));
 $startLocal = trim((string) ($_POST['start_time'] ?? ''));
 $duration = max(15, min(480, (int) ($_POST['duration'] ?? 60)));
-$timezone = trim((string) ($_POST['timezone'] ?? 'America/Toronto')) ?: 'America/Toronto';
+$timezone = trim((string) ($_POST['timezone'] ?? (defined('PCVC_INDEPENDENT_COMPANY_MIS') && PCVC_INDEPENDENT_COMPANY_MIS ? 'Africa/Kigali' : 'America/Toronto')))
+    ?: (defined('PCVC_INDEPENDENT_COMPANY_MIS') && PCVC_INDEPENDENT_COMPANY_MIS ? 'Africa/Kigali' : 'America/Toronto');
 $customMessage = trim((string) ($_POST['custom_message'] ?? ''));
+$linkOnly = isset($_POST['link_only']) && (string) $_POST['link_only'] === '1';
 
-$fmIds = array_values(array_unique(array_filter(array_map('intval', (array) ($_POST['fm_ids'] ?? [])))));
-$studentIds = array_values(array_unique(array_filter(array_map('intval', (array) ($_POST['student_ids'] ?? [])))));
+$rawEmails = (string) ($_POST['emails'] ?? '');
+if (isset($_POST['emails']) && is_array($_POST['emails'])) {
+    $rawEmails = implode(',', array_map('strval', $_POST['emails']));
+}
+
+$emailParts = preg_split('/[\s,;]+/', $rawEmails) ?: [];
+$uniqueRecipients = [];
+$seenEmails = [];
+$manualIndex = 0;
+foreach ($emailParts as $part) {
+    $email = strtolower(trim((string) $part));
+    if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        continue;
+    }
+    if (isset($seenEmails[$email])) {
+        continue;
+    }
+    $seenEmails[$email] = true;
+    $manualIndex++;
+    $local = explode('@', $email, 2)[0];
+    $name = trim(str_replace(['.', '_', '-'], ' ', $local));
+    $name = $name !== '' ? ucwords($name) : $email;
+    $uniqueRecipients[] = [
+        'source_type' => 'manual',
+        'source_id' => $manualIndex,
+        'name' => $name,
+        'email' => $email,
+        'meta' => '',
+    ];
+}
 
 if ($topic === '') {
     echo json_encode(['success' => false, 'message' => 'Meeting topic is required.']);
@@ -50,8 +85,8 @@ if ($startLocal === '') {
     exit;
 }
 
-if ($fmIds === [] && $studentIds === []) {
-    echo json_encode(['success' => false, 'message' => 'Select at least one recipient.']);
+if (!$linkOnly && $uniqueRecipients === []) {
+    echo json_encode(['success' => false, 'message' => 'Add at least one valid email, or choose Create & copy link.']);
     exit;
 }
 
@@ -62,140 +97,90 @@ try {
     exit;
 }
 
-$recipients = [];
-
-if ($fmIds !== []) {
-    $placeholders = implode(',', array_fill(0, count($fmIds), '?'));
-    $types = str_repeat('i', count($fmIds));
-    $sql = "SELECT id, first_name, last_name, email, status FROM francophonie_mobility_applications WHERE id IN ({$placeholders})";
-    $st = $conn->prepare($sql);
-    $st->bind_param($types, ...$fmIds);
-    $st->execute();
-    $rows = $st->get_result()->fetch_all(MYSQLI_ASSOC);
-    $st->close();
-
-    foreach ($rows as $row) {
-        $email = trim((string) ($row['email'] ?? ''));
-        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            continue;
-        }
-        $recipients[] = [
-            'source_type' => 'francophonie_mobility',
-            'source_id' => (int) $row['id'],
-            'name' => trim((string) $row['first_name'] . ' ' . (string) $row['last_name']),
-            'email' => $email,
-            'meta' => (string) ($row['status'] ?? ''),
-        ];
-    }
-}
-
-if ($studentIds !== []) {
-    $placeholders = implode(',', array_fill(0, count($studentIds), '?'));
-    $types = str_repeat('i', count($studentIds));
-    $sql = "SELECT sa.id, sa.first_name, sa.last_name, sa.email,
-            COALESCE(u.name, '') AS university_name
-            FROM student_applications sa
-            LEFT JOIN universities u ON u.id = sa.university_id
-            WHERE sa.id IN ({$placeholders})";
-    $st = $conn->prepare($sql);
-    $st->bind_param($types, ...$studentIds);
-    $st->execute();
-    $rows = $st->get_result()->fetch_all(MYSQLI_ASSOC);
-    $st->close();
-
-    foreach ($rows as $row) {
-        $email = trim((string) ($row['email'] ?? ''));
-        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            continue;
-        }
-        $recipients[] = [
-            'source_type' => 'student_application',
-            'source_id' => (int) $row['id'],
-            'name' => trim((string) $row['first_name'] . ' ' . (string) $row['last_name']),
-            'email' => $email,
-            'meta' => (string) ($row['university_name'] ?? ''),
-        ];
-    }
-}
-
-// Deduplicate by email (keep first)
-$seenEmails = [];
-$uniqueRecipients = [];
-foreach ($recipients as $r) {
-    $key = strtolower($r['email']);
-    if (isset($seenEmails[$key])) {
-        continue;
-    }
-    $seenEmails[$key] = true;
-    $uniqueRecipients[] = $r;
-}
-
-if ($uniqueRecipients === []) {
-    echo json_encode(['success' => false, 'message' => 'No valid email addresses found for the selected recipients.']);
-    exit;
-}
-
 if (!fm_meeting_public_url_configured()) {
     echo json_encode([
         'success' => false,
-        'message' => 'Set app.baseURL=https://visaconsultantcanada.com/ in .env so invitation emails contain a working domain link.',
+        'message' => 'Set app.baseURL=https://ccnparrotcanada.com/ in .env so invitation emails contain a working domain link.',
     ]);
     exit;
 }
 
-$zoomResult = zoom_api_create_scheduled_meeting([
-    'topic' => $topic,
-    'agenda' => $agenda,
-    'start_time' => $dt->format('Y-m-d H:i:s'),
-    'duration' => $duration,
-    'timezone' => $timezone,
-    'join_before_host' => true,
-    'waiting_room' => false,
-]);
-
-if (!$zoomResult['ok']) {
-    echo json_encode(['success' => false, 'message' => $zoomResult['message'] ?? 'Failed to create Zoom meeting.']);
+if (!daily_integration_enabled()) {
+    echo json_encode([
+        'success' => false,
+        'message' => 'Daily.co is not configured. Add DAILY_API_KEY and DAILY_DOMAIN to .env.',
+    ]);
     exit;
 }
 
-$zoom = $zoomResult['meeting'] ?? [];
+// Open immediately so hosts can start/test before the scheduled start time.
+// (Daily rejects joins before room nbf — that showed up as a vague "Network error".)
+$nbf = time() - 60;
+$exp = max(
+    time() + 3600,
+    $dt->getTimestamp() + ($duration * 60) + (max(15, (int) daily_env('DAILY_ROOM_GRACE_MINUTES', '30')) * 60)
+);
+$roomName = daily_make_room_name('ccn-mis');
+$dailyResult = daily_create_room($roomName, [
+    'nbf' => $nbf,
+    'exp' => $exp,
+    'enable_recording' => strtolower(daily_env('DAILY_RECORDING_ENABLED', 'false')) === 'true' ? 'cloud' : false,
+]);
+
+if (empty($dailyResult['ok'])) {
+    echo json_encode(['success' => false, 'message' => $dailyResult['message'] ?? 'Failed to create Daily meeting room.']);
+    exit;
+}
+
+$room = $dailyResult['room'] ?? [];
+$dailyRoomName = (string) ($room['name'] ?? $roomName);
+$dailyRoomUrl = (string) ($room['url'] ?? daily_room_url($dailyRoomName));
+$meetingProvider = 'daily';
 $meetingPayload = [
     'topic' => $topic,
-    'join_url' => (string) ($zoom['join_url'] ?? ''),
-    'password' => (string) ($zoom['password'] ?? ''),
-    'meeting_number' => (string) ($zoom['id'] ?? ''),
+    'join_url' => '',
+    'password' => '',
+    'meeting_number' => $dailyRoomName,
+    'provider' => 'daily',
+    'brand' => PCVC_COMPANY_DISPLAY_NAME,
     'duration' => $duration,
     'start_time_display' => $dt->format('l, F j, Y \a\t g:i A T'),
+    'google_required' => false,
+    'self_id_required' => true,
 ];
 
 $adminId = (int) ($_SESSION['id'] ?? 0);
-$zoomMeetingUuid = (string) ($zoom['uuid'] ?? '');
-$zoomMeetingNumber = (string) ($zoom['id'] ?? '');
-$joinUrl = (string) ($zoom['join_url'] ?? '');
-$startUrl = (string) ($zoom['start_url'] ?? '');
-$password = (string) ($zoom['password'] ?? '');
+$zoomMeetingUuid = '';
+$zoomMeetingNumber = '';
+$joinUrl = $dailyRoomUrl;
+$startUrl = '';
+$password = '';
 $startMysql = $dt->format('Y-m-d H:i:s');
 $guestJoinToken = fm_meeting_generate_join_token();
 
 $ins = $conn->prepare(
     'INSERT INTO francophonie_mobility_meeting_invitations
-    (topic, agenda, start_time, duration_minutes, timezone, zoom_meeting_id, zoom_meeting_number,
-     zoom_join_url, zoom_password, zoom_start_url, guest_join_token, recipient_count, created_by_admin_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    (topic, agenda, start_time, duration_minutes, timezone, meeting_provider,
+     zoom_meeting_id, zoom_meeting_number, zoom_join_url, zoom_password, zoom_start_url,
+     daily_room_name, daily_room_url, guest_join_token, recipient_count, created_by_admin_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
 );
 $recipientCount = count($uniqueRecipients);
 $ins->bind_param(
-    'sssisssssssii',
+    'sssissssssssssii',
     $topic,
     $agenda,
     $startMysql,
     $duration,
     $timezone,
+    $meetingProvider,
     $zoomMeetingUuid,
     $zoomMeetingNumber,
     $joinUrl,
     $password,
     $startUrl,
+    $dailyRoomName,
+    $dailyRoomUrl,
     $guestJoinToken,
     $recipientCount,
     $adminId
@@ -219,23 +204,28 @@ foreach ($uniqueRecipients as $recipient) {
     $webJoinUrl = fm_meeting_participant_join_url($invitationId, $joinToken);
     $recipientMeetingPayload = array_merge($meetingPayload, ['join_url' => $webJoinUrl]);
 
-    $sendResult = fm_send_meeting_invitation_email(
-        $recipient['email'],
-        $recipient['name'],
-        $recipientMeetingPayload,
-        $customMessage
-    );
-    $ok = !empty($sendResult['ok']);
+    $emailSent = 0;
+    $errMsg = null;
+    $sentAt = null;
 
-    $emailSent = $ok ? 1 : 0;
-    $errMsg = $ok ? null : (string) ($sendResult['error'] ?? 'SMTP send failed');
-    $sentAt = $ok ? date('Y-m-d H:i:s') : null;
+    if (!$linkOnly) {
+        $sendResult = fm_send_meeting_invitation_email(
+            $recipient['email'],
+            $recipient['name'],
+            $recipientMeetingPayload,
+            $customMessage
+        );
+        $ok = !empty($sendResult['ok']);
+        $emailSent = $ok ? 1 : 0;
+        $errMsg = $ok ? null : (string) ($sendResult['error'] ?? 'SMTP send failed');
+        $sentAt = $ok ? date('Y-m-d H:i:s') : null;
 
-    if ($ok) {
-        $sent++;
-    } else {
-        $failed++;
-        $errors[] = $recipient['email'] . ($errMsg !== '' ? ' (' . $errMsg . ')' : '');
+        if ($ok) {
+            $sent++;
+        } else {
+            $failed++;
+            $errors[] = $recipient['email'] . ($errMsg !== '' ? ' (' . $errMsg . ')' : '');
+        }
     }
 
     $sourceType = $recipient['source_type'];
@@ -264,11 +254,15 @@ $upd->bind_param('iii', $sent, $failed, $invitationId);
 $upd->execute();
 $upd->close();
 
-$message = "Zoom meeting created. {$sent} invitation email(s) sent";
-if ($failed > 0) {
-    $message .= ", {$failed} failed";
+if ($linkOnly) {
+    $message = PCVC_COMPANY_DISPLAY_NAME . ' Daily meeting created. Copy the guest link to share.';
+} else {
+    $message = PCVC_COMPANY_DISPLAY_NAME . " Daily meeting created. {$sent} invitation email(s) sent";
+    if ($failed > 0) {
+        $message .= ", {$failed} failed";
+    }
+    $message .= '.';
 }
-$message .= '.';
 
 $historyRow = fm_meeting_invitation_history_payload($conn, [
     'id' => $invitationId,
@@ -278,7 +272,10 @@ $historyRow = fm_meeting_invitation_history_payload($conn, [
     'recipient_count' => $recipientCount,
     'emails_sent' => $sent,
     'emails_failed' => $failed,
-    'zoom_meeting_number' => $zoomMeetingNumber,
+    'meeting_provider' => $meetingProvider,
+    'daily_room_name' => $dailyRoomName,
+    'daily_room_url' => $dailyRoomUrl,
+    'zoom_meeting_number' => $dailyRoomName,
     'zoom_password' => $password,
     'guest_join_token' => $guestJoinToken,
 ]);
@@ -291,12 +288,19 @@ echo json_encode([
     'host_room_url' => fm_meeting_host_room_url($invitationId),
     'participant_join_url' => fm_meeting_participant_join_url($invitationId),
     'guest_join_url' => fm_meeting_guest_join_url($invitationId, $guestJoinToken),
-    'emails_ok' => $failed === 0 && $sent > 0,
+    'emails_ok' => $linkOnly ? true : ($failed === 0 && ($sent > 0 || $recipientCount === 0)),
+    'link_only' => $linkOnly,
+    'provider' => 'daily',
+    'daily' => [
+        'room_name' => $dailyRoomName,
+        'room_url' => $dailyRoomUrl,
+        'self_id_required' => true,
+    ],
     'zoom' => [
         'join_url' => fm_meeting_guest_join_url($invitationId, $guestJoinToken),
-        'start_url' => $startUrl,
-        'meeting_number' => $zoomMeetingNumber,
-        'password' => $password,
+        'start_url' => fm_meeting_host_room_url($invitationId),
+        'meeting_number' => $dailyRoomName,
+        'password' => '',
     ],
     'stats' => [
         'recipients' => $recipientCount,

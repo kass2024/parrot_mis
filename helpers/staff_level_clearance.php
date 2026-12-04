@@ -217,6 +217,7 @@ function pcvc_staff_level_clearance_catalog(): array
         'meeting_invitation' => ['group' => 'STAFF & OPERATIONS', 'label' => 'Meeting Invitations', 'items' => [
             'francophonie-meeting-invitation.php' => 'Meeting Invitation',
             'francophonie-meeting-recordings.php' => 'Meeting Recordings',
+            'meeting-attend-management.php' => 'Meeting Attend Management',
         ]],
         'refund_requests' => ['group' => 'STAFF & OPERATIONS', 'label' => 'Refund Management', 'items' => [
             'refund-requests-report.php' => 'All Refund Requests',

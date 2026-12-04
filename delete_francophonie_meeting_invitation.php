@@ -4,7 +4,7 @@
  */
 declare(strict_types=1);
 
-session_start();
+if (session_status() === PHP_SESSION_NONE) { session_start(); }
 header('Content-Type: application/json; charset=utf-8');
 
 require_once __DIR__ . '/db.php';
@@ -12,6 +12,7 @@ require_once __DIR__ . '/helpers/env_load.php';
 require_once __DIR__ . '/helpers/role.php';
 require_once __DIR__ . '/helpers/francophonie_meeting_invitation_schema.php';
 require_once __DIR__ . '/helpers/zoom_meeting_api.php';
+require_once __DIR__ . '/helpers/daily_api.php';
 
 xander_load_env_file();
 fm_meeting_ensure_schema($conn);
@@ -38,7 +39,8 @@ if ($id <= 0) {
 }
 
 $st = $conn->prepare(
-    'SELECT id, topic, zoom_meeting_number FROM francophonie_mobility_meeting_invitations WHERE id = ? LIMIT 1'
+    'SELECT id, topic, zoom_meeting_number, daily_room_name, meeting_provider
+     FROM francophonie_mobility_meeting_invitations WHERE id = ? LIMIT 1'
 );
 $st->bind_param('i', $id);
 $st->execute();
@@ -51,6 +53,11 @@ if (!$row) {
 }
 
 $zoomNote = '';
+$dailyRoom = trim((string) ($row['daily_room_name'] ?? ''));
+if ($dailyRoom !== '' && daily_integration_enabled()) {
+    daily_delete_room($dailyRoom);
+    $zoomNote .= ' Daily room removed.';
+}
 if ($deleteZoom && trim((string) ($row['zoom_meeting_number'] ?? '')) !== '') {
     $zoomDel = zoom_api_delete_meeting((string) $row['zoom_meeting_number']);
     if (!$zoomDel['ok']) {
@@ -60,7 +67,7 @@ if ($deleteZoom && trim((string) ($row['zoom_meeting_number'] ?? '')) !== '') {
         ]);
         exit;
     }
-    $zoomNote = ' Zoom meeting removed.';
+    $zoomNote .= ' Zoom meeting removed.';
 }
 
 $delInvitees = $conn->prepare('DELETE FROM francophonie_mobility_meeting_invitees WHERE invitation_id = ?');

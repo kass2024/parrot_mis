@@ -1,17 +1,15 @@
 <?php
 /**
- * francophonie-meeting-join.php — Participant join in browser (no Zoom desktop app).
+ * francophonie-meeting-join.php — CCN-branded Daily join (self-identification required).
  */
 declare(strict_types=1);
 
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/helpers/env_load.php';
 require_once __DIR__ . '/helpers/francophonie_meeting_invitation_schema.php';
-require_once __DIR__ . '/helpers/francophonie_meeting_attendance.php';
+require_once __DIR__ . '/helpers/daily_api.php';
 require_once __DIR__ . '/helpers/zoom_meeting_sdk.php';
-require_once __DIR__ . '/helpers/zoom_meeting_coop_headers.php';
-require_once __DIR__ . '/helpers/fm_meeting_avatars.php';
-fm_zoom_send_coop_headers();
+require_once __DIR__ . '/includes/company_branding.php';
 
 xander_load_env_file();
 fm_meeting_ensure_schema($conn);
@@ -19,32 +17,21 @@ fm_meeting_ensure_schema($conn);
 $invitationId = (int) ($_GET['invitation_id'] ?? $_POST['invitation_id'] ?? 0);
 $token = trim((string) ($_GET['token'] ?? $_POST['token'] ?? ''));
 $guestToken = trim((string) ($_GET['guest_token'] ?? $_POST['guest_token'] ?? ''));
-$isGuestRequest = isset($_GET['guest']) || isset($_POST['guest']);
-$postedName = trim((string) ($_POST['display_name'] ?? ''));
-$postedEmail = trim((string) ($_POST['display_email'] ?? ''));
+$isGuestRequest = isset($_GET['guest']) || isset($_POST['guest']) || $guestToken !== '';
+$left = isset($_GET['left']);
 
 $topic = 'Meeting';
-$sdkAuth = null;
-$sdkError = '';
-$displayName = '';
-$userEmail = '';
-$gateMode = false;
-$guestForm = false;
-$inviteeId = 0;
-$sourceType = '';
-$sourceId = 0;
-$participantType = 'guest';
+$pageError = '';
+$inviteHintEmail = '';
+$inviteHintName = '';
+$dailyOk = daily_integration_enabled();
+$logoUrl = rtrim(fm_zoom_request_base_url(), '/') . '/logo.png';
 
-$publicBase = fm_zoom_public_base_url();
-$requestBase = fm_zoom_request_base_url();
-$assetBase = $requestBase . '/assets/zoom-meetingsdk';
-$meetingJs = fm_zoom_meeting_js_file();
-$assetsOk = fm_zoom_sdk_assets_installed();
-$leaveUrl = $requestBase . '/' . fm_meeting_participant_join_path($invitationId, $token !== '' ? $token : null) . '&left=1';
-
-if ($invitationId > 0) {
+if ($invitationId <= 0) {
+    $pageError = 'Missing invitation link.';
+} else {
     $st = $conn->prepare(
-        'SELECT topic, zoom_meeting_number, zoom_password, start_time, guest_join_token
+        'SELECT topic, meeting_provider, daily_room_name, guest_join_token
          FROM francophonie_mobility_meeting_invitations WHERE id = ? LIMIT 1'
     );
     $st->bind_param('i', $invitationId);
@@ -52,231 +39,236 @@ if ($invitationId > 0) {
     $row = $st->get_result()->fetch_assoc();
     $st->close();
 
-    if ($row) {
+    if (!$row) {
+        $pageError = 'Meeting invitation not found.';
+    } else {
         $topic = (string) ($row['topic'] ?? $topic);
-        $meetingNumber = (string) ($row['zoom_meeting_number'] ?? '');
-        $password = (string) ($row['zoom_password'] ?? '');
+        $provider = strtolower(trim((string) ($row['meeting_provider'] ?? 'daily')));
+        $roomName = trim((string) ($row['daily_room_name'] ?? ''));
         $storedGuestToken = trim((string) ($row['guest_join_token'] ?? ''));
         if ($storedGuestToken === '') {
             $storedGuestToken = fm_meeting_ensure_guest_join_token($conn, $invitationId);
         }
 
-        if ($token !== '') {
+        if ($provider !== 'daily' || $roomName === '') {
+            $pageError = 'This meeting is not available on the CCN Daily room. Ask the organizer to resend the invitation.';
+        } elseif (!$dailyOk) {
+            $pageError = 'Daily.co is not configured on the server.';
+        } elseif ($token !== '') {
             $ist = $conn->prepare(
-                'SELECT id, source_type, source_id, recipient_name, recipient_email
-                 FROM francophonie_mobility_meeting_invitees
+                'SELECT recipient_name, recipient_email FROM francophonie_mobility_meeting_invitees
                  WHERE invitation_id = ? AND join_token = ? LIMIT 1'
             );
             $ist->bind_param('is', $invitationId, $token);
             $ist->execute();
             $invitee = $ist->get_result()->fetch_assoc();
             $ist->close();
-
-            if ($invitee) {
-                $inviteeId = (int) $invitee['id'];
-                $displayName = trim((string) ($invitee['recipient_name'] ?? ''));
-                $userEmail = trim((string) ($invitee['recipient_email'] ?? ''));
-                $sourceType = (string) ($invitee['source_type'] ?? '');
-                $sourceId = (int) ($invitee['source_id'] ?? 0);
-                $participantType = 'invitee';
+            if (!$invitee) {
+                $pageError = 'Invalid or expired invitation link.';
             } else {
-                $sdkError = 'Invalid or expired invitation link.';
+                $inviteHintEmail = strtolower(trim((string) ($invitee['recipient_email'] ?? '')));
+                $inviteHintName = trim((string) ($invitee['recipient_name'] ?? ''));
             }
         } elseif ($isGuestRequest) {
             if ($guestToken === '' || !hash_equals($storedGuestToken, $guestToken)) {
-                $sdkError = 'Invalid external guest link.';
-            } elseif ($postedName !== '') {
-                $displayName = $postedName;
-                $userEmail = $postedEmail;
-                $participantType = 'guest';
-            } else {
-                $guestForm = true;
-                $gateMode = true;
+                $pageError = 'Invalid external guest link.';
             }
         } else {
-            $sdkError = 'Open the personal link from your invitation email, or ask the organizer for the external guest link.';
+            $pageError = 'Open the personal link from your invitation email, or ask the organizer for the external guest link.';
         }
-
-        if (!$gateMode && $sdkError === '' && $displayName === '') {
-            $displayName = 'Guest';
-        }
-
-        if (!$gateMode && $sdkError === '' && $meetingNumber !== '') {
-            $plBase = fm_meeting_parrot_learning_frontend_base();
-            if ($plBase !== '') {
-                $embedPath = fm_meeting_embed_room_path(
-                    $meetingNumber,
-                    0,
-                    $password,
-                    $displayName,
-                    $userEmail !== '' ? $userEmail : null
-                );
-                header('Location: ' . $plBase . $embedPath);
-                exit;
-            }
-
-            $sdkResult = zoom_sdk_build_join_payload(
-                $meetingNumber,
-                $displayName,
-                0,
-                $password,
-                $userEmail !== '' ? $userEmail : null,
-                false
-            );
-            if ($sdkResult['ok']) {
-                $sdkAuth = $sdkResult['sdk'];
-                if ($password !== '') {
-                    $sdkAuth['password_candidates'] = array_values(array_unique([$password, '']));
-                }
-            } else {
-                $sdkError = (string) ($sdkResult['message'] ?? 'SDK auth failed');
-            }
-        }
-    } else {
-        $sdkError = 'Meeting invitation not found.';
     }
-} else {
-    $sdkError = 'Missing invitation link.';
 }
 
-if (!$assetsOk && $sdkError === '' && !$gateMode) {
-    $sdkError = 'Zoom Meeting SDK files are missing on the server.';
-}
-if (!zoom_sdk_is_configured() && $sdkError === '' && !$gateMode) {
-    $sdkError = 'Zoom embed credentials are not configured.';
-}
-
-$zoomLibUrl = $assetBase . '/dist/lib';
-$zoomCssHref = $assetBase . '/dist/ui/zoom-meetingsdk.css';
-$left = isset($_GET['left']);
-$attendanceMeta = [
-    'invitation_id' => $invitationId,
-    'invitee_id' => $inviteeId,
-    'join_token' => $token,
-    'participant_type' => $participantType,
-    'participant_name' => $displayName,
-    'participant_email' => $userEmail,
-    'source_type' => $sourceType,
-    'source_id' => $sourceId,
-];
-$avatarBranding = fm_meeting_participant_avatar_branding(
-    $conn,
+$brand = PCVC_COMPANY_DISPLAY_NAME;
+$primary = PCVC_BRAND_PRIMARY;
+$accent = PCVC_BRAND_ACCENT;
+$rejoinPath = fm_meeting_participant_join_path(
     $invitationId,
-    $displayName,
-    $userEmail,
-    $publicBase
+    $token !== '' ? $token : null
 );
+if ($isGuestRequest && $token === '') {
+    $rejoinPath = fm_meeting_guest_join_path($invitationId, $guestToken);
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Join meeting — <?= htmlspecialchars($topic, ENT_QUOTES, 'UTF-8') ?></title>
-    <?php if (!$gateMode && !$left && $sdkError === ''): ?>
-    <link rel="stylesheet" href="assets/css/francophonie-zoom-room.css?v=10">
-    <?php endif; ?>
+    <title>Join meeting — <?= htmlspecialchars($brand, ENT_QUOTES, 'UTF-8') ?></title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap" rel="stylesheet">
     <style>
-        html, body { background:#1a1a1a; font-family:Arial,sans-serif; }
-        .join-boot, .join-gate {
-            position:fixed; inset:0; z-index:5; display:flex; flex-direction:column;
-            align-items:center; justify-content:center; gap:1rem; padding:1.5rem;
-            text-align:center; background:#0f172a; color:#e2e8f0;
+        :root {
+            --ccn-blue: <?= htmlspecialchars($primary, ENT_QUOTES, 'UTF-8') ?>;
+            --ccn-blue-deep: <?= htmlspecialchars(PCVC_BRAND_PRIMARY_DEEP, ENT_QUOTES, 'UTF-8') ?>;
+            --ccn-orange: <?= htmlspecialchars($accent, ENT_QUOTES, 'UTF-8') ?>;
         }
-        .join-boot.hidden { opacity:0; pointer-events:none; transition:opacity .3s; }
-        .join-boot .err { color:#fecaca; background:#7f1d1d55; padding:.75rem 1rem; border-radius:8px; max-width:560px; }
-        .join-gate { background:linear-gradient(160deg,#0f172a,#1e293b); }
-        .join-gate .card {
-            background:#fff; color:#0f172a; border-radius:12px; padding:2rem; max-width:420px; width:100%;
-            box-shadow:0 20px 50px rgba(0,0,0,.35);
+        * { box-sizing: border-box; }
+        html, body { margin:0; padding:0; min-height:100%; font-family:"DM Sans", system-ui, sans-serif; color:#0f172a; }
+        body {
+            background:
+                radial-gradient(1200px 600px at 10% -10%, rgba(248,160,0,.22), transparent 55%),
+                radial-gradient(900px 500px at 100% 0%, rgba(46,111,209,.28), transparent 50%),
+                linear-gradient(165deg, #001a3a 0%, var(--ccn-blue-deep) 42%, #0b2f66 100%);
         }
-        .join-gate input {
-            width:100%; padding:.65rem .85rem; border:1px solid #cbd5e1; border-radius:8px; font-size:1rem; margin-bottom:.75rem;
+        #dailyFrame { position:fixed; inset:0; z-index:2; display:none; background:#0b1220; }
+        .gate {
+            min-height:100vh; display:flex; align-items:center; justify-content:center;
+            padding:1.5rem; position:relative; z-index:3;
         }
-        .join-gate label { display:block; text-align:left; font-size:.85rem; font-weight:600; margin-bottom:.35rem; }
-        .join-gate button {
-            width:100%; margin-top:.25rem; padding:.75rem; border:none; border-radius:8px;
-            background:linear-gradient(135deg,#1e4d2b,#3661B9); color:#fff; font-weight:600; font-size:1rem; cursor:pointer;
+        .card {
+            width:min(440px, 100%);
+            background:rgba(255,255,255,.96);
+            border-radius:20px;
+            padding:1.75rem 1.6rem 1.5rem;
+            box-shadow:0 28px 60px rgba(0,26,58,.35);
+            border:1px solid rgba(255,255,255,.55);
+            text-align:center;
         }
-        .join-gate .hint { font-size:.85rem; color:#64748b; margin-top:.75rem; }
+        .brand-row {
+            display:flex; align-items:center; justify-content:center; gap:.75rem; margin-bottom:1rem;
+        }
+        .brand-row img { width:52px; height:52px; object-fit:contain; border-radius:12px; background:#fff; border:1px solid #e2e8f0; }
+        .brand-name {
+            font-family:"Fraunces", Georgia, serif; font-size:1.35rem; font-weight:700;
+            color:var(--ccn-blue-deep); line-height:1.15; text-align:left;
+        }
+        .accent-bar {
+            height:4px; width:72px; margin:0 auto 1.1rem; border-radius:999px;
+            background:linear-gradient(90deg, var(--ccn-orange), var(--ccn-blue));
+        }
+        h1 { margin:0 0 .4rem; font-size:1.2rem; font-weight:700; color:#0f172a; }
+        .topic { color:#475569; font-size:.95rem; margin:0 0 1.15rem; line-height:1.45; }
+        .hint { color:#64748b; font-size:.86rem; margin:1rem 0 0; line-height:1.45; }
+        .err {
+            background:#fef2f2; color:#991b1b; border:1px solid #fecaca;
+            border-radius:12px; padding:.85rem 1rem; font-size:.92rem; text-align:left;
+        }
+        .field { text-align:left; margin-bottom:.75rem; }
+        .field label { display:block; font-size:.82rem; font-weight:600; margin-bottom:.35rem; }
+        .field input {
+            width:100%; padding:.7rem .8rem; border:1px solid #cbd5e1; border-radius:10px; font:inherit;
+        }
+        .join-btn {
+            width:100%; background:var(--ccn-blue); color:#fff; border:0; border-radius:10px;
+            padding:.85rem 1rem; font-weight:700; cursor:pointer; font-size:1rem;
+        }
+        .status { margin-top:1rem; color:#334155; font-size:.9rem; display:none; }
         .spinner {
-            width:42px; height:42px; border:3px solid #334155; border-top-color:#22c55e;
-            border-radius:50%; animation:spin .8s linear infinite;
+            width:28px; height:28px; border:3px solid #cbd5e1; border-top-color:var(--ccn-blue);
+            border-radius:50%; animation:spin .8s linear infinite; margin:0 auto .65rem;
         }
-        @keyframes spin { to { transform:rotate(360deg); } }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        a.rejoin {
+            display:inline-block; margin-top:1rem; background:var(--ccn-blue); color:#fff;
+            text-decoration:none; padding:.7rem 1.2rem; border-radius:10px; font-weight:600;
+        }
+        .badge {
+            display:inline-flex; align-items:center; gap:.35rem; font-size:.75rem; font-weight:600;
+            color:var(--ccn-blue-deep); background:#e8f1ff; border-radius:999px; padding:.25rem .65rem; margin-bottom:.85rem;
+        }
     </style>
 </head>
 <body>
+<div id="dailyFrame" aria-live="polite"></div>
+
 <?php if ($left): ?>
-<div class="join-gate">
+<div class="gate">
     <div class="card">
-        <h2 style="margin:0 0 .5rem">You left the meeting</h2>
-        <p style="color:#64748b;margin:0 0 1rem"><?= htmlspecialchars($topic, ENT_QUOTES, 'UTF-8') ?></p>
-        <a href="<?= htmlspecialchars(fm_meeting_participant_join_path($invitationId, $token !== '' ? $token : null), ENT_QUOTES, 'UTF-8') ?>"
-           style="display:inline-block;background:#1e4d2b;color:#fff;text-decoration:none;padding:.65rem 1.25rem;border-radius:8px;font-weight:600">Rejoin in browser</a>
+        <div class="brand-row">
+            <img src="<?= htmlspecialchars($logoUrl, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($brand, ENT_QUOTES, 'UTF-8') ?>">
+            <div class="brand-name"><?= htmlspecialchars($brand, ENT_QUOTES, 'UTF-8') ?></div>
+        </div>
+        <div class="accent-bar"></div>
+        <h1>You left the meeting</h1>
+        <p class="topic"><?= htmlspecialchars($topic, ENT_QUOTES, 'UTF-8') ?></p>
+        <a class="rejoin" href="<?= htmlspecialchars($rejoinPath, ENT_QUOTES, 'UTF-8') ?>">Rejoin meeting</a>
     </div>
 </div>
-<?php elseif ($sdkError !== '' && !$guestForm): ?>
-<div class="join-gate">
+<?php elseif ($pageError !== ''): ?>
+<div class="gate">
     <div class="card">
-        <h2 style="margin:0 0 .5rem">Cannot join meeting</h2>
-        <p style="color:#64748b;margin:0;font-size:.95rem"><?= htmlspecialchars($sdkError, ENT_QUOTES, 'UTF-8') ?></p>
-    </div>
-</div>
-<?php elseif ($gateMode && $guestForm): ?>
-<div class="join-gate">
-    <div class="card">
-        <h2 style="margin:0 0 .25rem">External guest — join in browser</h2>
-        <p style="color:#64748b;margin:0 0 1.25rem;font-size:.95rem"><?= htmlspecialchars($topic, ENT_QUOTES, 'UTF-8') ?></p>
-        <form method="post" action="">
-            <input type="hidden" name="invitation_id" value="<?= (int) $invitationId ?>">
-            <input type="hidden" name="guest" value="1">
-            <input type="hidden" name="guest_token" value="<?= htmlspecialchars($guestToken, ENT_QUOTES, 'UTF-8') ?>">
-            <label for="display_name">Your full name</label>
-            <input id="display_name" name="display_name" required maxlength="120" placeholder="Full name" autofocus>
-            <label for="display_email">Your email</label>
-            <input id="display_email" name="display_email" type="email" required maxlength="190" placeholder="email@example.com">
-            <button type="submit">Join meeting in browser</button>
-        </form>
-        <p class="hint">For invited applicants, use the personal link from your email — your name is filled in automatically.</p>
+        <div class="brand-row">
+            <img src="<?= htmlspecialchars($logoUrl, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($brand, ENT_QUOTES, 'UTF-8') ?>">
+            <div class="brand-name"><?= htmlspecialchars($brand, ENT_QUOTES, 'UTF-8') ?></div>
+        </div>
+        <div class="accent-bar"></div>
+        <h1>Cannot join meeting</h1>
+        <div class="err"><?= htmlspecialchars($pageError, ENT_QUOTES, 'UTF-8') ?></div>
     </div>
 </div>
 <?php else: ?>
-<div id="zmmtg-root"></div>
-<div class="join-boot" id="joinBoot">
-    <div class="spinner" id="joinSpinner"></div>
-    <div id="joinBootTitle">Joining meeting in browser…</div>
-    <div style="color:#94a3b8;font-size:.9rem;max-width:520px"><?= htmlspecialchars($topic, ENT_QUOTES, 'UTF-8') ?></div>
-    <?php if ($displayName !== ''): ?>
-    <div style="color:#94a3b8;font-size:.85rem">As <?= htmlspecialchars($displayName, ENT_QUOTES, 'UTF-8') ?><?php if ($userEmail !== ''): ?> &lt;<?= htmlspecialchars($userEmail, ENT_QUOTES, 'UTF-8') ?>&gt;<?php endif; ?></div>
-    <?php endif; ?>
-    <div class="err" id="joinBootErr" style="display:none"></div>
+<div class="gate" id="joinGate">
+    <div class="card">
+        <div class="brand-row">
+            <img src="<?= htmlspecialchars($logoUrl, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($brand, ENT_QUOTES, 'UTF-8') ?>">
+            <div class="brand-name"><?= htmlspecialchars($brand, ENT_QUOTES, 'UTF-8') ?></div>
+        </div>
+        <div class="accent-bar"></div>
+        <div class="badge">Self-identification required</div>
+        <h1>Join meeting</h1>
+        <p class="topic"><?= htmlspecialchars($topic, ENT_QUOTES, 'UTF-8') ?></p>
+        <form id="guestJoinForm">
+            <div class="field">
+                <label for="guestName">Your name</label>
+                <input id="guestName" name="guest_name" required autocomplete="name" placeholder="Full name" value="<?= htmlspecialchars($inviteHintName, ENT_QUOTES, 'UTF-8') ?>">
+            </div>
+            <div class="field">
+                <label for="guestEmail">Email</label>
+                <input id="guestEmail" name="guest_email" type="email" required autocomplete="email" placeholder="you@example.com" value="<?= htmlspecialchars($inviteHintEmail, ENT_QUOTES, 'UTF-8') ?>" <?= $inviteHintEmail !== '' ? 'readonly' : '' ?>>
+            </div>
+            <button type="submit" class="join-btn">Join meeting</button>
+        </form>
+        <p class="hint">Enter your name and email so we can identify you in the room.</p>
+        <div class="status" id="joinStatus">
+            <div class="spinner"></div>
+            <div id="joinStatusText">Connecting…</div>
+        </div>
+        <div class="err" id="joinErr" style="display:none;margin-top:1rem"></div>
+    </div>
 </div>
 
-<script src="assets/js/francophonie-zoom-room.js?v=10"></script>
+<script src="https://unpkg.com/@daily-co/daily-js@0.79.0"></script>
+<script src="assets/js/ccn-daily-meeting.js?v=7"></script>
 <script>
 (function () {
-    var sdk = <?= $sdkAuth ? json_encode($sdkAuth, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : 'null' ?>;
-    var serverError = <?= json_encode($sdkError, JSON_UNESCAPED_UNICODE) ?>;
-    var leaveUrl = <?= json_encode($leaveUrl, JSON_UNESCAPED_UNICODE) ?>;
-    var zoomLibUrl = <?= json_encode($zoomLibUrl, JSON_UNESCAPED_UNICODE) ?>;
-    var assetBase = <?= json_encode($assetBase, JSON_UNESCAPED_UNICODE) ?>;
-    var meetingJs = <?= json_encode($meetingJs, JSON_UNESCAPED_UNICODE) ?>;
-    var zoomCssHref = <?= json_encode($zoomCssHref, JSON_UNESCAPED_UNICODE) ?>;
-    var attendanceMeta = <?= json_encode($attendanceMeta, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
-    var avatarBranding = <?= json_encode($avatarBranding, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
-    var fmAttendanceId = 0;
+    var invitationId = <?= (int) $invitationId ?>;
+    var joinToken = <?= json_encode($token, JSON_UNESCAPED_UNICODE) ?>;
+    var guestToken = <?= json_encode($guestToken, JSON_UNESCAPED_UNICODE) ?>;
+    var isGuest = <?= $isGuestRequest && $token === '' ? 'true' : 'false' ?>;
+    var brandPrimary = <?= json_encode($primary, JSON_UNESCAPED_UNICODE) ?>;
+    var leaveRedirect = <?= json_encode($rejoinPath . (strpos($rejoinPath, '?') !== false ? '&' : '?') . 'left=1', JSON_UNESCAPED_UNICODE) ?>;
+    var attendanceId = 0;
+    var attendanceMeta = {
+        invitation_id: invitationId,
+        invitee_id: 0,
+        join_token: joinToken,
+        participant_type: isGuest ? 'guest' : 'invitee',
+        participant_name: '',
+        participant_email: '',
+        source_type: '',
+        source_id: 0
+    };
 
-    var boot = document.getElementById('joinBoot');
-    var bootErr = document.getElementById('joinBootErr');
-    var bootTitle = document.getElementById('joinBootTitle');
-    var spinner = document.getElementById('joinSpinner');
+    var gate = document.getElementById('joinGate');
+    var statusEl = document.getElementById('joinStatus');
+    var statusText = document.getElementById('joinStatusText');
+    var errEl = document.getElementById('joinErr');
+    var frame = document.getElementById('dailyFrame');
+
+    function showError(msg) {
+        statusEl.style.display = 'none';
+        errEl.style.display = 'block';
+        errEl.textContent = msg || 'Could not join meeting.';
+        gate.style.display = 'flex';
+        frame.style.display = 'none';
+    }
 
     function recordAttendance(action) {
         var body = Object.assign({ action: action }, attendanceMeta);
-        if (action === 'leave' && fmAttendanceId > 0) {
-            body.attendance_id = fmAttendanceId;
-        }
+        if (action === 'leave' && attendanceId > 0) body.attendance_id = attendanceId;
         var payload = JSON.stringify(body);
         if (action === 'leave' && navigator.sendBeacon) {
             navigator.sendBeacon('record_fm_meeting_attendance.php', new Blob([payload], { type: 'application/json' }));
@@ -288,51 +280,77 @@ $avatarBranding = fm_meeting_participant_avatar_branding(
             body: payload,
             credentials: 'same-origin'
         }).then(function (r) { return r.json(); }).then(function (d) {
-            if (d && d.ok && d.attendance_id) fmAttendanceId = d.attendance_id;
+            if (d && d.ok && d.attendance_id) attendanceId = d.attendance_id;
         }).catch(function () {});
     }
 
     window.addEventListener('beforeunload', function () {
-        if (fmAttendanceId > 0) recordAttendance('leave');
+        if (attendanceId > 0) recordAttendance('leave');
     });
 
-    function showError(msg) {
-        boot.style.display = 'flex';
-        boot.classList.remove('hidden');
-        bootTitle.textContent = 'Could not join meeting';
-        spinner.style.display = 'none';
-        bootErr.style.display = 'block';
-        bootErr.textContent = msg;
+    function requestToken(name, email) {
+        statusEl.style.display = 'block';
+        errEl.style.display = 'none';
+        statusText.textContent = 'Connecting…';
+
+        fetch('francophonie_meeting_daily_token.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({
+                invitation_id: invitationId,
+                role: 'participant',
+                token: joinToken,
+                guest: isGuest ? 1 : 0,
+                guest_token: guestToken,
+                guest_name: name,
+                guest_email: email
+            })
+        }).then(function (r) { return r.json(); }).then(function (data) {
+            if (!data || !data.ok) {
+                showError((data && data.message) || 'Could not authorize meeting access.');
+                return;
+            }
+            attendanceMeta.participant_name = data.user_name || '';
+            attendanceMeta.participant_email = data.user_email || '';
+            attendanceMeta.participant_type = data.participant_type || attendanceMeta.participant_type;
+            attendanceMeta.invitee_id = data.invitee_id || 0;
+            attendanceMeta.source_type = data.source_type || '';
+            attendanceMeta.source_id = data.source_id || 0;
+            statusText.textContent = 'Opening CCN meeting room…';
+
+            return window.CcnDailyMeeting.startCall({
+                frameEl: frame,
+                gateEl: gate,
+                roomUrl: data.room_url,
+                token: data.token,
+                userName: data.user_name,
+                brandName: <?= json_encode($brand, JSON_UNESCAPED_UNICODE) ?>,
+                brandLogo: <?= json_encode($logoUrl, JSON_UNESCAPED_UNICODE) ?>,
+                topic: <?= json_encode($topic, JSON_UNESCAPED_UNICODE) ?>,
+                brandPrimary: brandPrimary,
+                isHost: false,
+                startVideoOff: true,
+                startAudioOff: true,
+                leaveRedirect: leaveRedirect,
+                onJoined: function () { recordAttendance('join'); },
+                onLeft: function () { recordAttendance('leave'); },
+                onError: showError
+            });
+        }).catch(function (err) {
+            showError((err && err.message) || 'Network error while authorizing join.');
+        });
     }
 
-    function hideBoot() {
-        boot.classList.add('hidden');
-        setTimeout(function () { boot.style.display = 'none'; }, 350);
-    }
-
-    if (serverError) { showError(serverError); return; }
-    if (!sdk || !sdk.signature) { showError('SDK credentials missing.'); return; }
-    if (!window.FmZoomRoom || typeof FmZoomRoom.startMeeting !== 'function') {
-        showError('Zoom loader missing. Refresh the page.');
-        return;
-    }
-
-    FmZoomRoom.startMeeting({
-        sdk: sdk,
-        leaveUrl: leaveUrl,
-        zoomLibUrl: zoomLibUrl,
-        assetBase: assetBase,
-        meetingJs: meetingJs,
-        zoomCssHref: zoomCssHref,
-        isHost: false,
-        avatarBranding: avatarBranding,
-        onStatus: function (msg) { bootTitle.textContent = msg; },
-        onPreJoin: function () { hideBoot(); },
-        onJoined: function () {
-            recordAttendance('join');
-            hideBoot();
-        },
-        onError: function (msg) { showError(msg); }
+    document.getElementById('guestJoinForm')?.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var name = (document.getElementById('guestName')?.value || '').trim();
+        var email = (document.getElementById('guestEmail')?.value || '').trim();
+        if (!name || !email) {
+            showError('Name and email are required.');
+            return;
+        }
+        requestToken(name, email);
     });
 })();
 </script>
