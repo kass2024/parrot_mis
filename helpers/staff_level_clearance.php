@@ -150,6 +150,10 @@ function pcvc_staff_level_clearance_catalog(): array
             'admin-generate-qatar-contract-french.php' => 'Issue Qatar work contract (French)',
             'admin-qatar-contracts.php' => 'View Qatar work contracts',
         ]],
+        'poland_work' => ['group' => 'Work Abroad', 'label' => 'Poland – Work Contract', 'items' => [
+            'admin-generate-poland-contract.php' => 'Issue Poland work contract',
+            'admin-poland-contracts.php' => 'View Poland work contracts',
+        ]],
         'visit_study_visa' => ['group' => 'Visit & Immigration', 'label' => 'Visitor & Study Visa Applications', 'items' => [
             'visa-report.php' => 'Visa Applicant List',
             'visa-report.php?process_status=rejected' => 'Rejected',
@@ -638,6 +642,8 @@ function pcvc_staff_clearance_guard_request(mysqli $conn): void
         'admin-generate-qatar-contract-french.php',
         'qatar-work-contract.php',
         'qatar-work-contract-french.php',
+        'poland-work-contract.php',
+        'admin-generate-poland-contract.php',
     ], true)) {
         return;
     }
