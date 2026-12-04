@@ -161,9 +161,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $doneRef === '' && !$access
         }
         $dobSql = $dob !== '' ? $dob : null;
 
-        $passport = csc_store_upload($_FILES['passport_file'] ?? [], 'passport');
-        $cv = csc_store_upload($_FILES['cv_file'] ?? [], 'cv');
-        $academic = csc_store_upload($_FILES['academic_file'] ?? [], 'academic');
+        $passport = csc_resolve_document($_FILES['passport_file'] ?? [], (string) ($_POST['passport_saved'] ?? ''), 'passport');
+        $cv = csc_resolve_document($_FILES['cv_file'] ?? [], (string) ($_POST['cv_saved'] ?? ''), 'cv');
+        $academic = csc_resolve_document($_FILES['academic_file'] ?? [], (string) ($_POST['academic_saved'] ?? ''), 'academic');
 
         $reference = csc_next_reference($conn);
         $source = $isStaffAdd ? 'staff' : 'invite';
@@ -228,6 +228,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $doneRef === '' && !$access
                 throw new RuntimeException('This one-time application link was just used. Contact Parrot if you need help.');
             }
             unset($_SESSION['csc_invite_token'], $_SESSION['csc_uid_' . $inviteToken]);
+            csc_session_uploads_clear($inviteToken);
+        } else {
+            $adminIdClear = (int) ($_SESSION['id'] ?? $_SESSION['admin_id'] ?? 0);
+            csc_session_uploads_clear('staff_' . $adminIdClear);
         }
 
         $doneRef = $reference;
@@ -237,95 +241,217 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $doneRef === '' && !$access
     }
 }
 
+$uploadBagKey = $isStaffAdd
+    ? ('staff_' . (int) ($_SESSION['id'] ?? $_SESSION['admin_id'] ?? 0))
+    : $inviteToken;
+$savedUploads = (!$accessBlocked && $doneRef === '') ? csc_session_uploads_bag($uploadBagKey) : [];
+$savedPassport = is_array($savedUploads['passport'] ?? null) ? $savedUploads['passport'] : ['path' => '', 'name' => ''];
+$savedCv = is_array($savedUploads['cv'] ?? null) ? $savedUploads['cv'] : ['path' => '', 'name' => ''];
+$savedAcademic = is_array($savedUploads['academic'] ?? null) ? $savedUploads['academic'] : ['path' => '', 'name' => ''];
+if ($savedPassport['path'] === '' && isset($_POST['passport_saved'])) {
+    $savedPassport = ['path' => (string) $_POST['passport_saved'], 'name' => (string) ($_POST['passport_saved_name'] ?? 'Passport')];
+}
+if ($savedCv['path'] === '' && isset($_POST['cv_saved'])) {
+    $savedCv = ['path' => (string) $_POST['cv_saved'], 'name' => (string) ($_POST['cv_saved_name'] ?? 'CV')];
+}
+if ($savedAcademic['path'] === '' && isset($_POST['academic_saved'])) {
+    $savedAcademic = ['path' => (string) $_POST['academic_saved'], 'name' => (string) ($_POST['academic_saved_name'] ?? 'Academic')];
+}
+
 $p = static function (string $key, string $default = '') : string {
     return trim((string) ($_POST[$key] ?? $default));
+};
+$checkedPost = static function (string $key) : bool {
+    return isset($_POST[$key]);
 };
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Canada Short Courses — Career Technical Centre | Parrot Canada</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <style>
 @import url("https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap");
 :root {
-  --green:#1b4332; --mid:#2d6a4f; --ink:#122018; --muted:#5c6b63; --line:#d7e0da;
-  --bg:#f3f6f4; --red:#b42318; --soft:#eef6f1;
+  --green:#1b4332; --mid:#2d6a4f; --leaf:#40916c; --ink:#122018; --muted:#5c6b63;
+  --line:#d5e0d9; --bg:#eef3f0; --red:#b42318; --soft:#e8f3ec; --card:#fff;
 }
 * { box-sizing:border-box; }
-body { margin:0; font-family:Manrope,"Segoe UI",system-ui,sans-serif; background:var(--bg); color:var(--ink); }
-.wrap { max-width:980px; margin:0 auto; padding:1.2rem 1rem 3rem; }
-.letterhead { display:block; width:100%; height:auto; margin:0 0 14px; border-radius:12px; overflow:hidden; box-shadow:0 10px 28px rgba(18,32,24,.08); }
-.letter-footer { display:block; width:100%; height:auto; margin:18px 0 0; border-radius:12px; }
+body {
+  margin:0; font-family:Manrope,"Segoe UI",system-ui,sans-serif; color:var(--ink);
+  background:
+    radial-gradient(1200px 500px at 10% -10%, rgba(64,145,108,.18), transparent 55%),
+    radial-gradient(900px 420px at 100% 0%, rgba(27,67,50,.14), transparent 50%),
+    linear-gradient(180deg, #f7faf8 0%, var(--bg) 40%, #e7eee9 100%);
+  min-height:100vh;
+}
+.wrap { width:min(980px,100%); margin:0 auto; padding:clamp(.75rem,2.5vw,1.35rem) clamp(.75rem,3vw,1.2rem) 3rem; }
+.letterhead, .letter-footer {
+  display:block; width:100%; height:auto; margin:0 0 14px; border-radius:14px;
+  box-shadow:0 14px 34px rgba(18,32,24,.1);
+}
+.letter-footer { margin:18px 0 0; }
 .hero {
-  background:linear-gradient(145deg,#143326,#1b4332 48%,#2d6a4f); color:#fff;
-  border-radius:18px; padding:1.35rem 1.4rem 1.2rem; box-shadow:0 16px 36px rgba(20,51,38,.16);
+  position:relative; overflow:hidden; color:#fff; border-radius:22px;
+  padding:clamp(1.15rem,3.5vw,1.7rem); margin-bottom:.95rem;
+  background:linear-gradient(135deg,#0f2b21 0%, #1b4332 42%, #2d6a4f 78%, #40916c 100%);
+  box-shadow:0 18px 40px rgba(15,43,33,.22);
+}
+.hero::after {
+  content:""; position:absolute; inset:auto -20% -55% auto; width:280px; height:280px; border-radius:50%;
+  background:rgba-gradient(circle, rgba(255,255,255,.16), transparent 68%); pointer-events:none;
 }
 .kicker {
-  display:inline-block; background:rgba(255,255,255,.14); border-radius:999px;
-  padding:.3rem .72rem; font-size:.72rem; font-weight:800; letter-spacing:.06em; text-transform:uppercase;
+  display:inline-flex; align-items:center; gap:.4rem; background:rgba(255,255,255,.14);
+  border:1px solid rgba(255,255,255,.18); border-radius:999px; padding:.34rem .78rem;
+  font-size:.72rem; font-weight:800; letter-spacing:.07em; text-transform:uppercase;
 }
-.hero h1 { margin:.55rem 0 0; font-size:clamp(1.35rem,2.8vw,1.9rem); letter-spacing:-.03em; }
-.hero p { margin:.55rem 0 0; color:rgba(255,255,255,.92); line-height:1.5; max-width:70ch; font-weight:600; }
-.card {
-  background:#fff; border:1px solid #e4ebe6; border-radius:18px; padding:1.25rem 1.3rem 1.35rem;
-  margin-top:1rem; box-shadow:0 10px 28px rgba(18,32,24,.05);
+.hero h1 { margin:.65rem 0 0; font-size:clamp(1.35rem,4.2vw,2rem); letter-spacing:-.03em; line-height:1.15; max-width:18ch; }
+.hero p { margin:.6rem 0 0; color:rgba(255,255,255,.92); line-height:1.55; max-width:62ch; font-weight:600; font-size:clamp(.9rem,2.8vw,.98rem); }
+.live-pill {
+  display:inline-flex; align-items:center; gap:.4rem; margin-top:.85rem; background:rgba(255,255,255,.12);
+  border-radius:999px; padding:.35rem .75rem; font-size:.78rem; font-weight:700;
 }
-h2 { margin:0 0 .35rem; font-size:1.05rem; color:var(--green); }
-.note { margin:0 0 1rem; color:var(--muted); font-size:.9rem; font-weight:650; }
-.grid { display:grid; gap:.9rem 1rem; }
-@media (min-width:760px){ .grid.two{grid-template-columns:1fr 1fr;} .grid.three{grid-template-columns:1fr 1fr 1fr;} }
-label { display:block; margin:0 0 .35rem; font-size:.8rem; font-weight:800; color:#1c2b23; letter-spacing:.02em; text-transform:uppercase; }
-label.req::after { content:" *"; color:var(--red); }
+.live-pill i { color:#95d5b2; }
+.section {
+  background:var(--card); border:1px solid rgba(27,67,50,.08); border-radius:18px;
+  padding:clamp(1rem,3vw,1.35rem); margin-bottom:.9rem;
+  box-shadow:0 10px 28px rgba(18,32,24,.05);
+  animation:rise .45s ease both;
+}
+.section:nth-of-type(2){animation-delay:.04s} .section:nth-of-type(3){animation-delay:.08s}
+.section:nth-of-type(4){animation-delay:.12s} .section:nth-of-type(5){animation-delay:.16s}
+@keyframes rise { from { opacity:0; transform:translateY(10px);} to { opacity:1; transform:none;} }
+.section-head { display:flex; align-items:flex-start; gap:.75rem; margin-bottom:.85rem; }
+.step {
+  flex:0 0 auto; width:34px; height:34px; border-radius:11px; display:grid; place-items:center;
+  background:linear-gradient(145deg,var(--green),var(--mid)); color:#fff; font:800 .85rem Manrope,sans-serif;
+  box-shadow:0 8px 16px rgba(27,67,50,.2);
+}
+.section-head h2 { margin:0; font-size:clamp(1rem,3.4vw,1.12rem); color:var(--green); letter-spacing:-.02em; }
+.section-head p { margin:.25rem 0 0; color:var(--muted); font-size:.88rem; font-weight:650; line-height:1.4; }
+.grid { display:grid; gap:.85rem 1rem; }
+@media (min-width:720px){ .grid.two{grid-template-columns:1fr 1fr;} }
+label.field { display:block; margin:0 0 .35rem; font-size:.76rem; font-weight:800; color:#1c2b23; letter-spacing:.04em; text-transform:uppercase; }
+label.field.req::after { content:" *"; color:var(--red); }
 input, select, textarea {
-  width:100%; border:1.5px solid var(--line); border-radius:10px; padding:11px 12px;
-  font:650 14.5px Manrope,sans-serif; color:var(--ink); background:#fbfcfb;
+  width:100%; border:1.5px solid var(--line); border-radius:12px; padding:12px 13px;
+  font:650 15px Manrope,sans-serif; color:var(--ink); background:#fbfcfb; min-height:48px;
+  transition:border-color .15s ease, box-shadow .15s ease, background .15s ease;
 }
-textarea { min-height:96px; resize:vertical; }
-input:focus, select:focus, textarea:focus { outline:none; border-color:var(--green); box-shadow:0 0 0 4px rgba(27,67,50,.12); background:#fff; }
+textarea { min-height:110px; resize:vertical; }
+input:focus, select:focus, textarea:focus {
+  outline:none; border-color:var(--mid); background:#fff;
+  box-shadow:0 0 0 4px rgba(45,106,79,.14);
+}
 .choice-grid { display:grid; gap:.55rem; }
 @media (min-width:760px){ .choice-grid{grid-template-columns:1fr 1fr;} }
 .choice {
-  display:flex; gap:.65rem; align-items:flex-start; border:1.5px solid var(--line); border-radius:12px;
-  padding:.8rem .85rem; background:#fff; cursor:pointer;
+  display:flex; gap:.7rem; align-items:flex-start; border:1.5px solid var(--line); border-radius:14px;
+  padding:.85rem .9rem; background:#fff; cursor:pointer; transition:border-color .15s, background .15s, transform .15s;
 }
-.choice:hover { border-color:#b7c7bd; }
-.choice:has(input:checked) { border-color:var(--green); background:var(--soft); box-shadow:0 0 0 3px rgba(27,67,50,.08); }
-.choice input { width:17px; height:17px; margin-top:2px; accent-color:var(--green); flex:0 0 auto; }
-.months { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.45rem; }
-@media (max-width:640px){ .months{grid-template-columns:repeat(2,minmax(0,1fr));} }
+.choice:hover { border-color:#b7c7bd; transform:translateY(-1px); }
+.choice:has(input:checked) {
+  border-color:var(--green); background:linear-gradient(180deg,#f4fbf7,#eaf6ef);
+  box-shadow:0 0 0 3px rgba(27,67,50,.08);
+}
+.choice input { width:18px; height:18px; margin-top:2px; accent-color:var(--green); flex:0 0 auto; min-height:0; }
+.choice span { font-weight:700; color:#24362c; line-height:1.35; font-size:.92rem; }
+.months { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.5rem; }
+@media (min-width:720px){ .months{grid-template-columns:repeat(4,minmax(0,1fr));} }
+@media (min-width:960px){ .months{grid-template-columns:repeat(6,minmax(0,1fr));} }
 .month {
-  border:1.5px solid var(--line); border-radius:10px; padding:.55rem .4rem; text-align:center;
-  font:800 12px Manrope,sans-serif; cursor:pointer; background:#fff;
+  border:1.5px solid var(--line); border-radius:12px; padding:.7rem .35rem; text-align:center;
+  font:800 .78rem Manrope,sans-serif; cursor:pointer; background:#fff; transition:.15s ease;
 }
-.month:has(input:checked) { border-color:var(--green); background:var(--soft); color:var(--green); }
+.month:hover { border-color:#b7c7bd; }
+.month:has(input:checked) {
+  border-color:var(--green); background:linear-gradient(180deg,#f4fbf7,#e7f4ec); color:var(--green);
+  box-shadow:0 6px 14px rgba(27,67,50,.1);
+}
 .month input { display:none; }
-.checks { display:grid; gap:.45rem; margin-top:.35rem; }
-.check { display:flex; gap:.55rem; align-items:flex-start; font-weight:650; color:#24362c; }
-.check input { margin-top:3px; accent-color:var(--green); }
-.docs { display:grid; gap:.75rem; }
-@media (min-width:760px){ .docs{grid-template-columns:1fr 1fr 1fr;} }
-.doc { border:1.5px solid var(--line); border-radius:14px; padding:1rem .95rem; background:#fbfcfb; min-height:150px; }
-.doc strong { display:block; color:var(--green); }
-.doc p { margin:.35rem 0 .8rem; color:var(--muted); font-size:.82rem; font-weight:650; line-height:1.4; }
-.file-btn {
-  position:relative; display:inline-flex; align-items:center; justify-content:center; min-height:40px;
-  padding:0 14px; border-radius:8px; border:1.5px solid var(--green); color:var(--green);
-  background:#fff; font-size:.84rem; font-weight:800; cursor:pointer;
+.checks { display:grid; gap:.5rem; }
+.check {
+  display:flex; gap:.65rem; align-items:flex-start; font-weight:650; color:#24362c;
+  background:#f8fbf9; border:1px solid var(--line); border-radius:12px; padding:.75rem .85rem;
 }
-.file-btn input { position:absolute; inset:0; opacity:0; cursor:pointer; }
-.file-name { display:block; margin-top:.5rem; font-size:.78rem; color:var(--muted); word-break:break-word; }
-.file-name.is-set { color:var(--green); font-weight:750; }
+.check input { margin-top:3px; accent-color:var(--green); width:18px; height:18px; min-height:0; }
+.docs { display:grid; gap:.8rem; }
+@media (min-width:800px){ .docs{grid-template-columns:1fr 1fr 1fr;} }
+.doc {
+  border:1.5px solid var(--line); border-radius:16px; padding:1rem .95rem 1.05rem; background:
+    linear-gradient(180deg,#ffffff,#f7faf8); min-height:180px; display:flex; flex-direction:column;
+}
+.doc-ico {
+  width:40px; height:40px; border-radius:12px; display:grid; place-items:center; margin-bottom:.65rem;
+  background:rgba(27,67,50,.08); color:var(--green); font-size:1rem;
+}
+.doc strong { display:block; color:var(--green); font-size:.95rem; }
+.doc .hint { margin:.35rem 0 .85rem; color:var(--muted); font-size:.8rem; font-weight:650; line-height:1.4; flex:1; }
+.zone {
+  border:2px dashed #b9cbbf; border-radius:12px; padding:.9rem .7rem; text-align:center; cursor:pointer;
+  background:#fbfcfb; transition:border-color .15s, background .15s, transform .15s; min-height:88px;
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.25rem;
+}
+.zone:hover, .zone.dragover { border-color:var(--mid); background:#eef7f2; transform:translateY(-1px); }
+.zone.is-saved { border-style:solid; border-color:var(--leaf); background:#eef8f2; }
+.zone .zt { font-weight:800; color:var(--green); font-size:.84rem; }
+.zone .zs { font-size:.74rem; color:var(--muted); font-weight:650; }
+.zone input { display:none; }
+.progress {
+  display:none; width:100%; height:7px; border-radius:999px; background:#dfe8e2; overflow:hidden; margin-top:.55rem;
+}
+.progress > span { display:block; height:100%; width:0; background:linear-gradient(90deg,var(--mid),var(--leaf)); transition:width .15s linear; }
+.chip {
+  display:none; margin-top:.55rem; align-items:center; justify-content:space-between; gap:.5rem;
+  background:#f1f8f4; border:1px solid #c7e4d3; border-radius:10px; padding:.55rem .65rem; font-size:.8rem; font-weight:700;
+}
+.chip.show { display:flex; }
+.chip span { min-width:0; overflow-wrap:anywhere; color:var(--green); }
+.chip button {
+  border:0; background:#fff; color:#991b1b; border:1px solid #fecaca; border-radius:8px;
+  padding:.3rem .55rem; font:750 .72rem Manrope,sans-serif; cursor:pointer; white-space:nowrap;
+}
+.decl {
+  background:linear-gradient(180deg,#f3faf6,#e8f3ec); border:1px solid #c8e6d3; border-radius:14px;
+  padding:1rem 1.05rem; color:#24362c; font-weight:650; line-height:1.55;
+}
+.submit-wrap { margin-top:.35rem; }
 button[type=submit] {
-  width:100%; margin-top:1.15rem; background:var(--green); color:#fff; border:0; border-radius:11px;
-  height:52px; font:800 1rem Manrope,sans-serif; cursor:pointer;
+  width:100%; background:linear-gradient(135deg,#143326,#1b4332 45%,#2d6a4f); color:#fff; border:0;
+  border-radius:14px; min-height:54px; font:800 1rem Manrope,sans-serif; cursor:pointer;
+  box-shadow:0 14px 28px rgba(20,51,38,.22); transition:transform .15s ease, filter .15s ease;
 }
-button[type=submit]:hover { background:#143326; }
-.err { background:#fef2f2; border:1px solid #fecaca; color:#991b1b; border-radius:12px; padding:.9rem 1rem; margin-top:1rem; font-weight:750; }
-.ok { text-align:center; }
-.ref { font-family:ui-monospace,Consolas,monospace; background:#f4f7f5; padding:.8rem 1rem; border-radius:8px; display:inline-block; margin:.5rem 0; font-weight:800; }
-.decl { background:var(--soft); border:1px solid #c8e6d3; border-radius:12px; padding:.9rem 1rem; color:#24362c; font-weight:650; line-height:1.5; }
+button[type=submit]:hover { filter:brightness(1.05); transform:translateY(-1px); }
+button[type=submit]:disabled { opacity:.7; cursor:wait; transform:none; }
+.err {
+  background:#fef2f2; border:1px solid #fecaca; color:#991b1b; border-radius:14px;
+  padding:.95rem 1rem; margin-bottom:.9rem; font-weight:750;
+}
+.ok-card {
+  background:#fff; border:1px solid #d7e8dd; border-radius:18px; padding:clamp(1.2rem,4vw,1.8rem);
+  text-align:center; box-shadow:0 12px 30px rgba(18,32,24,.06);
+}
+.ok-card h2 { margin:0 0 .4rem; color:var(--green); }
+.ref {
+  font-family:ui-monospace,Consolas,monospace; background:#f1f6f3; padding:.85rem 1rem; border-radius:10px;
+  display:inline-block; margin:.65rem 0; font-weight:800; word-break:break-word;
+}
+.save-toast {
+  position:fixed; right:14px; bottom:14px; z-index:40; background:#123528; color:#fff;
+  border-radius:999px; padding:.65rem 1rem; font:750 .84rem Manrope,sans-serif;
+  box-shadow:0 12px 28px rgba(18,32,24,.28); opacity:0; transform:translateY(10px);
+  pointer-events:none; transition:opacity .2s ease, transform .2s ease;
+}
+.save-toast.show { opacity:1; transform:none; }
+.save-toast.err { background:#991b1b; }
+@media (max-width:560px) {
+  .section-head { gap:.6rem; }
+  .step { width:30px; height:30px; border-radius:9px; font-size:.78rem; }
+  .choice { padding:.75rem .8rem; }
+}
 </style>
 </head>
 <body>
@@ -333,20 +459,21 @@ button[type=submit]:hover { background:#143326; }
   <img class="letterhead" src="assets/qatar-contract/letterhead.png" alt="Parrot Canada Visa Consultant Company">
 
   <div class="hero">
-    <span class="kicker">Canada · Short courses · Career Technical Centre</span>
-    <h1>Short Courses Admission Application Form</h1>
-    <p>Canada | Monthly intakes | Private one-time link. Passport, CV, and academic documents are required. This form keeps admission records only — no approval email is sent.</p>
+    <span class="kicker"><i class="fa-solid fa-graduation-cap"></i> Canada · Career Technical Centre</span>
+    <h1>Short Courses Admission Form</h1>
+    <p>Private one-time link · Monthly intakes · Passport, CV and academic documents upload instantly as you choose them.</p>
+    <div class="live-pill"><i class="fa-solid fa-cloud-arrow-up"></i> Live document save enabled</div>
   </div>
 
   <?php if ($accessBlocked): ?>
-    <div class="card ok">
+    <div class="ok-card">
       <h2>Private one-time link required</h2>
       <p><?= csc_h($accessMessage) ?></p>
       <p style="color:var(--muted);font-weight:650;margin-top:.8rem">Each student receives a unique link. Sharing one link with many students will not work after the first submission.</p>
     </div>
   <?php elseif ($doneRef !== ''): ?>
-    <div class="card ok">
-      <h2>Application received</h2>
+    <div class="ok-card">
+      <h2><i class="fa-solid fa-circle-check" style="color:var(--leaf)"></i> Application received</h2>
       <p>Your Short Courses application has been recorded. Keep this reference for follow-up.</p>
       <div class="ref"><?= csc_h($doneRef) ?></div>
       <p style="color:var(--muted);font-weight:650">Application ID: <?= csc_h($doneUser) ?></p>
@@ -359,172 +486,394 @@ button[type=submit]:hover { background:#143326; }
   <?php else: ?>
     <?php if ($error !== ''): ?><div class="err"><?= csc_h($error) ?></div><?php endif; ?>
 
-    <form class="card" method="post" enctype="multipart/form-data">
+    <form id="cscForm" method="post" enctype="multipart/form-data" novalidate>
       <?php if ($isStaffAdd): ?><input type="hidden" name="staff_add" value="1"><?php endif; ?>
       <?php if (!$isStaffAdd && $inviteToken !== ''): ?><input type="hidden" name="invite_token" value="<?= csc_h($inviteToken) ?>"><?php endif; ?>
+      <input type="hidden" name="passport_saved" id="passport_saved" value="<?= csc_h((string) ($savedPassport['path'] ?? '')) ?>">
+      <input type="hidden" name="cv_saved" id="cv_saved" value="<?= csc_h((string) ($savedCv['path'] ?? '')) ?>">
+      <input type="hidden" name="academic_saved" id="academic_saved" value="<?= csc_h((string) ($savedAcademic['path'] ?? '')) ?>">
+      <input type="hidden" name="passport_saved_name" id="passport_saved_name" value="<?= csc_h((string) ($savedPassport['name'] ?? '')) ?>">
+      <input type="hidden" name="cv_saved_name" id="cv_saved_name" value="<?= csc_h((string) ($savedCv['name'] ?? '')) ?>">
+      <input type="hidden" name="academic_saved_name" id="academic_saved_name" value="<?= csc_h((string) ($savedAcademic['name'] ?? '')) ?>">
 
-      <h2>1. Applicant information</h2>
-      <p class="note">Use the name exactly as it appears in the passport.</p>
-      <div class="grid">
-        <div>
-          <label class="req" for="full_name">Full name (as in passport)</label>
-          <input id="full_name" name="full_name" required maxlength="200" value="<?= csc_h($p('full_name')) ?>">
+      <section class="section">
+        <div class="section-head">
+          <div class="step">1</div>
+          <div>
+            <h2>Applicant information</h2>
+            <p>Use the name exactly as it appears in the passport.</p>
+          </div>
         </div>
-      </div>
-      <div class="grid two" style="margin-top:.9rem">
-        <div>
-          <label for="date_of_birth">Date of birth</label>
-          <input id="date_of_birth" type="date" name="date_of_birth" value="<?= csc_h($p('date_of_birth')) ?>">
+        <div class="grid">
+          <div>
+            <label class="field req" for="full_name">Full name (as in passport)</label>
+            <input id="full_name" name="full_name" required maxlength="200" value="<?= csc_h($p('full_name')) ?>" autocomplete="name">
+          </div>
         </div>
-        <div>
-          <label for="nationality">Nationality</label>
-          <input id="nationality" name="nationality" maxlength="120" value="<?= csc_h($p('nationality')) ?>">
+        <div class="grid two" style="margin-top:.85rem">
+          <div>
+            <label class="field" for="date_of_birth">Date of birth</label>
+            <input id="date_of_birth" type="date" name="date_of_birth" value="<?= csc_h($p('date_of_birth')) ?>">
+          </div>
+          <div>
+            <label class="field" for="nationality">Nationality</label>
+            <input id="nationality" name="nationality" maxlength="120" value="<?= csc_h($p('nationality')) ?>">
+          </div>
+          <div>
+            <label class="field" for="passport_number">Passport number</label>
+            <input id="passport_number" name="passport_number" maxlength="80" value="<?= csc_h($p('passport_number')) ?>">
+          </div>
+          <div>
+            <label class="field" for="country_of_residence">Country of residence</label>
+            <input id="country_of_residence" name="country_of_residence" maxlength="120" value="<?= csc_h($p('country_of_residence')) ?>">
+          </div>
+          <div>
+            <label class="field req" for="email">Email</label>
+            <input id="email" type="email" name="email" required maxlength="150" value="<?= csc_h($p('email')) ?>" autocomplete="email">
+          </div>
+          <div>
+            <label class="field req" for="phone">Phone / WhatsApp</label>
+            <input id="phone" name="phone" required maxlength="60" value="<?= csc_h($p('phone')) ?>" autocomplete="tel">
+          </div>
         </div>
-        <div>
-          <label for="passport_number">Passport number</label>
-          <input id="passport_number" name="passport_number" maxlength="80" value="<?= csc_h($p('passport_number')) ?>">
-        </div>
-        <div>
-          <label for="country_of_residence">Country of residence</label>
-          <input id="country_of_residence" name="country_of_residence" maxlength="120" value="<?= csc_h($p('country_of_residence')) ?>">
-        </div>
-        <div>
-          <label class="req" for="email">Email</label>
-          <input id="email" type="email" name="email" required maxlength="150" value="<?= csc_h($p('email')) ?>">
-        </div>
-        <div>
-          <label class="req" for="phone">Phone / WhatsApp</label>
-          <input id="phone" name="phone" required maxlength="60" value="<?= csc_h($p('phone')) ?>">
-        </div>
-      </div>
+      </section>
 
-      <h2 style="margin-top:1.4rem">2. Select your preferred trade</h2>
-      <p class="note">Tick one trade category, then name the specific course.</p>
-      <div class="choice-grid">
-        <?php foreach ($trades as $key => $label): ?>
+      <section class="section">
+        <div class="section-head">
+          <div class="step">2</div>
+          <div>
+            <h2>Preferred trade</h2>
+            <p>Choose one trade category, then name the specific course.</p>
+          </div>
+        </div>
+        <div class="choice-grid">
+          <?php foreach ($trades as $key => $label): ?>
+            <label class="choice">
+              <input type="radio" name="trade_category" value="<?= csc_h($key) ?>" required <?= $p('trade_category') === $key ? 'checked' : '' ?>>
+              <span><?= csc_h($label) ?></span>
+            </label>
+          <?php endforeach; ?>
+        </div>
+        <div class="grid two" style="margin-top:.9rem">
+          <div>
+            <label class="field req" for="preferred_course">Preferred specific course</label>
+            <input id="preferred_course" name="preferred_course" required maxlength="220" value="<?= csc_h($p('preferred_course')) ?>">
+          </div>
+          <div>
+            <label class="field" for="alternative_course">Alternative course (optional)</label>
+            <input id="alternative_course" name="alternative_course" maxlength="220" value="<?= csc_h($p('alternative_course')) ?>">
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <div class="step">3</div>
+          <div>
+            <h2>Preferred intake</h2>
+            <p>Pick the month and year you want to start.</p>
+          </div>
+        </div>
+        <div class="months">
+          <?php foreach ($months as $num => $name): ?>
+            <label class="month">
+              <input type="radio" name="intake_month" value="<?= (int) $num ?>" required <?= (int) $p('intake_month') === (int) $num ? 'checked' : '' ?>>
+              <?= csc_h($name) ?>
+            </label>
+          <?php endforeach; ?>
+        </div>
+        <div class="grid two" style="margin-top:.9rem">
+          <div>
+            <label class="field req" for="intake_year">Intake year</label>
+            <input id="intake_year" type="number" name="intake_year" min="2024" max="2100" required value="<?= csc_h($p('intake_year', (string) ((int) date('Y') + 1))) ?>">
+          </div>
+          <div>
+            <label class="field" for="preferred_duration">Preferred duration (if known)</label>
+            <input id="preferred_duration" name="preferred_duration" maxlength="120" value="<?= csc_h($p('preferred_duration')) ?>" placeholder="e.g. 6 months">
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <div class="step">4</div>
+          <div>
+            <h2>Education and work experience</h2>
+            <p>Share your background so the centre can match the right program.</p>
+          </div>
+        </div>
+        <div class="grid two">
+          <div>
+            <label class="field" for="highest_education">Highest education level</label>
+            <input id="highest_education" name="highest_education" maxlength="220" value="<?= csc_h($p('highest_education')) ?>">
+          </div>
+          <div>
+            <label class="field" for="school_institution">School / institution</label>
+            <input id="school_institution" name="school_institution" maxlength="220" value="<?= csc_h($p('school_institution')) ?>">
+          </div>
+          <div>
+            <label class="field" for="year_completed">Year completed</label>
+            <input id="year_completed" name="year_completed" maxlength="20" value="<?= csc_h($p('year_completed')) ?>">
+          </div>
+        </div>
+        <div class="checks" style="margin-top:.85rem">
+          <label class="check">
+            <input type="checkbox" name="has_secondary_certificate" value="1" <?= $checkedPost('has_secondary_certificate') ? 'checked' : '' ?>>
+            <span>Secondary school certificate or equivalent available</span>
+          </label>
+        </div>
+        <div style="margin-top:.85rem">
+          <label class="field" for="work_experience">Relevant work experience (job, employer and duration)</label>
+          <textarea id="work_experience" name="work_experience"><?= csc_h($p('work_experience')) ?></textarea>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <div class="step">5</div>
+          <div>
+            <h2>English language and accommodation</h2>
+            <p>English test certificate is not required; conversational ability may be assessed.</p>
+          </div>
+        </div>
+        <div class="checks">
+          <label class="check">
+            <input type="checkbox" name="english_conversational" value="1" <?= $checkedPost('english_conversational') ? 'checked' : '' ?>>
+            <span>I can communicate in conversational English and follow safety instructions.</span>
+          </label>
+          <label class="check">
+            <input type="checkbox" name="english_assessment" value="1" <?= $checkedPost('english_assessment') ? 'checked' : '' ?>>
+            <span>I would like an English conversation assessment if required.</span>
+          </label>
+        </div>
+        <div class="choice-grid" style="margin-top:.85rem">
           <label class="choice">
-            <input type="radio" name="trade_category" value="<?= csc_h($key) ?>" required <?= $p('trade_category') === $key ? 'checked' : '' ?>>
-            <span><?= csc_h($label) ?></span>
+            <input type="radio" name="accommodation" value="requested" required <?= $p('accommodation') === 'requested' ? 'checked' : '' ?>>
+            <span>Accommodation requested</span>
           </label>
-        <?php endforeach; ?>
-      </div>
-      <div class="grid two" style="margin-top:.9rem">
-        <div>
-          <label class="req" for="preferred_course">Preferred specific course</label>
-          <input id="preferred_course" name="preferred_course" required maxlength="220" value="<?= csc_h($p('preferred_course')) ?>">
-        </div>
-        <div>
-          <label for="alternative_course">Alternative course (optional)</label>
-          <input id="alternative_course" name="alternative_course" maxlength="220" value="<?= csc_h($p('alternative_course')) ?>">
-        </div>
-      </div>
-
-      <h2 style="margin-top:1.4rem">3. Select your preferred intake</h2>
-      <div class="months">
-        <?php foreach ($months as $num => $name): ?>
-          <label class="month">
-            <input type="radio" name="intake_month" value="<?= (int) $num ?>" required <?= (int) $p('intake_month') === (int) $num ? 'checked' : '' ?>>
-            <?= csc_h($name) ?>
+          <label class="choice">
+            <input type="radio" name="accommodation" value="own" <?= $p('accommodation') === 'own' ? 'checked' : '' ?>>
+            <span>I will arrange my own accommodation</span>
           </label>
-        <?php endforeach; ?>
-      </div>
-      <div class="grid two" style="margin-top:.9rem">
-        <div>
-          <label class="req" for="intake_year">Intake year</label>
-          <input id="intake_year" type="number" name="intake_year" min="2024" max="2100" required value="<?= csc_h($p('intake_year', (string) ((int) date('Y') + 1))) ?>">
         </div>
-        <div>
-          <label for="preferred_duration">Preferred duration (if known)</label>
-          <input id="preferred_duration" name="preferred_duration" maxlength="120" value="<?= csc_h($p('preferred_duration')) ?>" placeholder="e.g. 6 months">
-        </div>
-      </div>
+      </section>
 
-      <h2 style="margin-top:1.4rem">4. Education and work experience</h2>
-      <div class="grid two">
-        <div>
-          <label for="highest_education">Highest education level</label>
-          <input id="highest_education" name="highest_education" maxlength="220" value="<?= csc_h($p('highest_education')) ?>">
+      <section class="section">
+        <div class="section-head">
+          <div class="step">6</div>
+          <div>
+            <h2>Supporting documents</h2>
+            <p>Files upload and save immediately. You can replace a file anytime before submit.</p>
+          </div>
         </div>
-        <div>
-          <label for="school_institution">School / institution</label>
-          <input id="school_institution" name="school_institution" maxlength="220" value="<?= csc_h($p('school_institution')) ?>">
+        <div class="docs">
+          <?php
+          $docCards = [
+              ['passport', 'Passport biodata page', 'Clear scan or photo of the passport biodata page.', 'fa-passport', $savedPassport],
+              ['cv', 'CV / work evidence', 'CV or evidence of relevant work experience.', 'fa-file-lines', $savedCv],
+              ['academic', 'Academic documents', 'Secondary school certificate or equivalent academic records.', 'fa-graduation-cap', $savedAcademic],
+          ];
+          foreach ($docCards as [$field, $title, $hint, $icon, $saved]):
+              $has = trim((string) ($saved['path'] ?? '')) !== '';
+          ?>
+          <div class="doc" data-doc="<?= csc_h($field) ?>">
+            <div class="doc-ico"><i class="fa-solid <?= csc_h($icon) ?>"></i></div>
+            <strong><?= csc_h($title) ?> *</strong>
+            <p class="hint"><?= csc_h($hint) ?></p>
+            <div class="zone<?= $has ? ' is-saved' : '' ?>" id="<?= csc_h($field) ?>Zone" tabindex="0" role="button" aria-label="Upload <?= csc_h($title) ?>">
+              <div class="zone-inner" id="<?= csc_h($field) ?>ZoneInner">
+                <?php if ($has): ?>
+                  <div class="zt"><i class="fa-solid fa-circle-check"></i> Saved</div>
+                  <div class="zs"><?= csc_h((string) ($saved['name'] !== '' ? $saved['name'] : 'Document ready')) ?></div>
+                <?php else: ?>
+                  <div class="zt"><i class="fa-solid fa-cloud-arrow-up"></i> Tap or drop file</div>
+                  <div class="zs">PDF, Word, JPG, PNG · max 8 MB</div>
+                <?php endif; ?>
+              </div>
+              <input type="file" id="<?= csc_h($field) ?>Input" accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx">
+            </div>
+            <div class="progress" id="<?= csc_h($field) ?>Progress"><span></span></div>
+            <div class="chip<?= $has ? ' show' : '' ?>" id="<?= csc_h($field) ?>Chip">
+              <span id="<?= csc_h($field) ?>ChipName"><?= csc_h((string) ($saved['name'] ?? '')) ?></span>
+              <button type="button" data-clear="<?= csc_h($field) ?>">Replace</button>
+            </div>
+          </div>
+          <?php endforeach; ?>
         </div>
-        <div>
-          <label for="year_completed">Year completed</label>
-          <input id="year_completed" name="year_completed" maxlength="20" value="<?= csc_h($p('year_completed')) ?>">
+        <div style="margin-top:.95rem">
+          <label class="field" for="personal_statement">Personal statement (optional)</label>
+          <textarea id="personal_statement" name="personal_statement" placeholder="Explain training goals and experience"><?= csc_h($p('personal_statement')) ?></textarea>
         </div>
-      </div>
-      <div class="checks">
-        <label class="check">
-          <input type="checkbox" name="has_secondary_certificate" value="1" <?= isset($_POST['has_secondary_certificate']) ? 'checked' : '' ?>>
-          <span>Secondary school certificate or equivalent available</span>
-        </label>
-      </div>
-      <div style="margin-top:.8rem">
-        <label for="work_experience">Relevant work experience (job, employer and duration)</label>
-        <textarea id="work_experience" name="work_experience"><?= csc_h($p('work_experience')) ?></textarea>
-      </div>
+      </section>
 
-      <h2 style="margin-top:1.4rem">5. English language and accommodation</h2>
-      <div class="checks">
-        <label class="check">
-          <input type="checkbox" name="english_conversational" value="1" <?= isset($_POST['english_conversational']) ? 'checked' : '' ?>>
-          <span>I can communicate in conversational English and follow safety instructions.</span>
-        </label>
-        <label class="check">
-          <input type="checkbox" name="english_assessment" value="1" <?= isset($_POST['english_assessment']) ? 'checked' : '' ?>>
-          <span>I would like an English conversation assessment if required.</span>
-        </label>
-      </div>
-      <p class="note">English test certificate is not required; conversational ability may be assessed.</p>
-      <div class="choice-grid">
-        <label class="choice">
-          <input type="radio" name="accommodation" value="requested" required <?= $p('accommodation') === 'requested' ? 'checked' : '' ?>>
-          <span>Accommodation requested</span>
-        </label>
-        <label class="choice">
-          <input type="radio" name="accommodation" value="own" <?= $p('accommodation') === 'own' ? 'checked' : '' ?>>
-          <span>I will arrange my own accommodation</span>
-        </label>
-      </div>
-
-      <h2 style="margin-top:1.4rem">6. Supporting documents</h2>
-      <p class="note">Attach passport, CV, and academic documents (required).</p>
-      <div class="docs">
-        <div class="doc">
-          <strong>Passport biodata page *</strong>
-          <p>Clear scan or photo of the passport biodata page.</p>
-          <label class="file-btn">Choose file<input type="file" name="passport_file" required accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" onchange="this.parentElement.nextElementSibling.textContent=this.files[0]?this.files[0].name:'No file chosen'; this.parentElement.nextElementSibling.classList.toggle('is-set',!!this.files[0])"></label>
-          <span class="file-name">No file chosen</span>
+      <section class="section">
+        <div class="section-head">
+          <div class="step">7</div>
+          <div>
+            <h2>Applicant declaration</h2>
+            <p>Review and submit when your documents are saved.</p>
+          </div>
         </div>
-        <div class="doc">
-          <strong>CV / work evidence *</strong>
-          <p>CV or evidence of relevant work experience.</p>
-          <label class="file-btn">Choose file<input type="file" name="cv_file" required accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" onchange="this.parentElement.nextElementSibling.textContent=this.files[0]?this.files[0].name:'No file chosen'; this.parentElement.nextElementSibling.classList.toggle('is-set',!!this.files[0])"></label>
-          <span class="file-name">No file chosen</span>
+        <div class="decl">
+          I confirm that the information provided is accurate and authorize Parrot to share this application and relevant documents with the training institution for admission assessment. Admission, course availability and intake dates are subject to institutional confirmation.
         </div>
-        <div class="doc">
-          <strong>Academic documents *</strong>
-          <p>Secondary school certificate or equivalent academic records.</p>
-          <label class="file-btn">Choose file<input type="file" name="academic_file" required accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" onchange="this.parentElement.nextElementSibling.textContent=this.files[0]?this.files[0].name:'No file chosen'; this.parentElement.nextElementSibling.classList.toggle('is-set',!!this.files[0])"></label>
-          <span class="file-name">No file chosen</span>
+        <div class="submit-wrap">
+          <button type="submit" id="cscSubmit">Submit Short Courses application</button>
         </div>
-      </div>
-      <div style="margin-top:.9rem">
-        <label for="personal_statement">Personal statement (optional)</label>
-        <textarea id="personal_statement" name="personal_statement" placeholder="Explain training goals and experience"><?= csc_h($p('personal_statement')) ?></textarea>
-      </div>
-
-      <h2 style="margin-top:1.4rem">7. Applicant declaration</h2>
-      <div class="decl">
-        I confirm that the information provided is accurate and authorize Parrot to share this application and relevant documents with the training institution for admission assessment. Admission, course availability and intake dates are subject to institutional confirmation.
-      </div>
-
-      <button type="submit">Submit Short Courses application</button>
+      </section>
     </form>
+    <div class="save-toast" id="cscToast">Document saved</div>
   <?php endif; ?>
 
   <img class="letter-footer" src="assets/qatar-contract/letter-footer.png" alt="Providing Best Study and Travel Abroad Services">
 </div>
+<?php if (!$accessBlocked && $doneRef === ''): ?>
+<script>
+(() => {
+  const form = document.getElementById('cscForm');
+  if (!form) return;
+  const toast = document.getElementById('cscToast');
+  const isStaff = <?= $isStaffAdd ? 'true' : 'false' ?>;
+  const inviteToken = <?= json_encode($inviteToken, JSON_UNESCAPED_SLASHES) ?>;
+  const fields = ['passport', 'cv', 'academic'];
+  const labels = { passport: 'Passport', cv: 'CV', academic: 'Academic documents' };
+
+  function showToast(msg, isErr) {
+    toast.textContent = msg;
+    toast.classList.toggle('err', !!isErr);
+    toast.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => toast.classList.remove('show'), 2200);
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  function setSaved(field, path, name) {
+    document.getElementById(field + '_saved').value = path || '';
+    document.getElementById(field + '_saved_name').value = name || '';
+    const zone = document.getElementById(field + 'Zone');
+    const inner = document.getElementById(field + 'ZoneInner');
+    const chip = document.getElementById(field + 'Chip');
+    const chipName = document.getElementById(field + 'ChipName');
+    if (path) {
+      zone.classList.add('is-saved');
+      inner.innerHTML = `<div class="zt"><i class="fa-solid fa-circle-check"></i> Saved</div><div class="zs">${escapeHtml(name || 'Document ready')}</div>`;
+      chipName.textContent = name || 'Document ready';
+      chip.classList.add('show');
+    } else {
+      zone.classList.remove('is-saved');
+      inner.innerHTML = `<div class="zt"><i class="fa-solid fa-cloud-arrow-up"></i> Tap or drop file</div><div class="zs">PDF, Word, JPG, PNG · max 8 MB</div>`;
+      chip.classList.remove('show');
+      chipName.textContent = '';
+    }
+  }
+
+  function uploadFile(file, field, onProgress) {
+    return new Promise((resolve, reject) => {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('field', field);
+      if (isStaff) fd.append('staff_add', '1');
+      if (inviteToken) fd.append('invite_token', inviteToken);
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', 'canada_short_courses_upload.php');
+      xhr.timeout = 120000;
+      if (xhr.upload && typeof onProgress === 'function') {
+        xhr.upload.onprogress = (ev) => {
+          if (ev.lengthComputable && ev.total > 0) onProgress(Math.round((ev.loaded / ev.total) * 100));
+        };
+      }
+      xhr.onload = () => {
+        let data;
+        try { data = JSON.parse(xhr.responseText || '{}'); } catch (e) { reject(new Error('Upload failed')); return; }
+        if (!data.success) { reject(new Error(data.message || 'Upload failed')); return; }
+        resolve(data);
+      };
+      xhr.ontimeout = () => reject(new Error('Upload timed out'));
+      xhr.onerror = () => reject(new Error('Network error during upload'));
+      xhr.send(fd);
+    });
+  }
+
+  function wireField(field) {
+    const zone = document.getElementById(field + 'Zone');
+    const input = document.getElementById(field + 'Input');
+    const progress = document.getElementById(field + 'Progress');
+    const bar = progress.querySelector('span');
+    const openPicker = () => input.click();
+    zone.addEventListener('click', openPicker);
+    zone.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPicker(); }
+    });
+    zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('dragover'); });
+    zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
+    zone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      zone.classList.remove('dragover');
+      if (e.dataTransfer.files?.length) handleFile(e.dataTransfer.files[0]);
+    });
+    input.addEventListener('change', () => {
+      if (input.files?.length) handleFile(input.files[0]);
+      input.value = '';
+    });
+    document.querySelector(`[data-clear="${field}"]`)?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setSaved(field, '', '');
+      showToast(labels[field] + ' ready to replace');
+    });
+
+    async function handleFile(file) {
+      if (!file) return;
+      if (file.size > 8 * 1024 * 1024) {
+        showToast('Each document must be 8 MB or smaller', true);
+        return;
+      }
+      const defaultHtml = document.getElementById(field + 'ZoneInner').innerHTML;
+      progress.style.display = 'block';
+      bar.style.width = '0%';
+      document.getElementById(field + 'ZoneInner').innerHTML =
+        `<div class="zt"><i class="fa-solid fa-spinner fa-spin"></i> Uploading… 0%</div><div class="zs">${escapeHtml(file.name)}</div>`;
+      try {
+        const res = await uploadFile(file, field, (pct) => {
+          bar.style.width = pct + '%';
+          document.getElementById(field + 'ZoneInner').innerHTML =
+            `<div class="zt"><i class="fa-solid fa-spinner fa-spin"></i> Uploading… ${pct}%</div><div class="zs">${escapeHtml(file.name)}</div>`;
+        });
+        bar.style.width = '100%';
+        setSaved(field, res.file_path, res.original_name || file.name);
+        showToast(labels[field] + ' saved');
+        setTimeout(() => { progress.style.display = 'none'; bar.style.width = '0%'; }, 500);
+      } catch (err) {
+        document.getElementById(field + 'ZoneInner').innerHTML =
+          `<div class="zt" style="color:#991b1b">${escapeHtml(err.message || 'Upload failed')}</div>`;
+        showToast(err.message || 'Upload failed', true);
+        setTimeout(() => {
+          document.getElementById(field + 'ZoneInner').innerHTML = defaultHtml;
+          progress.style.display = 'none';
+          bar.style.width = '0%';
+        }, 2800);
+      }
+    }
+  }
+
+  fields.forEach(wireField);
+
+  form.addEventListener('submit', (e) => {
+    const missing = fields.filter((f) => !document.getElementById(f + '_saved').value);
+    if (missing.length) {
+      e.preventDefault();
+      showToast('Please upload passport, CV, and academic documents', true);
+      document.getElementById(missing[0] + 'Zone')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    const btn = document.getElementById('cscSubmit');
+    btn.disabled = true;
+    btn.textContent = 'Submitting…';
+  });
+})();
+</script>
+<?php endif; ?>
 </body>
 </html>

@@ -377,3 +377,78 @@ function csc_store_upload(array $file, string $prefix): string
 
     return 'uploads/canada_short_courses/' . $name;
 }
+
+function csc_normalize_saved_upload_path(string $path): string
+{
+    $path = str_replace('\\', '/', trim($path));
+    $path = ltrim($path, '/');
+    if ($path === '' || str_contains($path, '..')) {
+        return '';
+    }
+    if (!preg_match('#^uploads/canada_short_courses/[a-zA-Z0-9._-]+$#', $path)) {
+        return '';
+    }
+    $abs = dirname(__DIR__) . '/' . $path;
+    if (!is_file($abs)) {
+        return '';
+    }
+
+    return $path;
+}
+
+/**
+ * Prefer a live-saved path; fall back to a traditional multipart upload.
+ */
+function csc_resolve_document(array $file, string $savedPath, string $prefix): string
+{
+    $saved = csc_normalize_saved_upload_path($savedPath);
+    if ($saved !== '') {
+        return $saved;
+    }
+    $error = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
+    if ($error === UPLOAD_ERR_NO_FILE) {
+        throw new RuntimeException('Please upload passport, CV, and academic documents.');
+    }
+
+    return csc_store_upload($file, $prefix);
+}
+
+/** @return array{passport?:array{path:string,name:string},cv?:array{path:string,name:string},academic?:array{path:string,name:string}} */
+function csc_session_uploads_bag(string $bagKey): array
+{
+    if ($bagKey === '') {
+        return [];
+    }
+    if (!isset($_SESSION['csc_live_uploads']) || !is_array($_SESSION['csc_live_uploads'])) {
+        $_SESSION['csc_live_uploads'] = [];
+    }
+    $bag = $_SESSION['csc_live_uploads'][$bagKey] ?? [];
+
+    return is_array($bag) ? $bag : [];
+}
+
+function csc_session_uploads_set(string $bagKey, string $field, string $path, string $name): void
+{
+    if ($bagKey === '' || !in_array($field, ['passport', 'cv', 'academic'], true)) {
+        return;
+    }
+    $path = csc_normalize_saved_upload_path($path);
+    if ($path === '') {
+        return;
+    }
+    if (!isset($_SESSION['csc_live_uploads']) || !is_array($_SESSION['csc_live_uploads'])) {
+        $_SESSION['csc_live_uploads'] = [];
+    }
+    $_SESSION['csc_live_uploads'][$bagKey][$field] = [
+        'path' => $path,
+        'name' => mb_substr(trim($name), 0, 180),
+    ];
+}
+
+function csc_session_uploads_clear(string $bagKey): void
+{
+    if ($bagKey === '') {
+        return;
+    }
+    unset($_SESSION['csc_live_uploads'][$bagKey]);
+}
