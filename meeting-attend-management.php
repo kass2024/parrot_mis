@@ -195,12 +195,26 @@ label.field-label {
   display:block; font-size:11px; font-weight:800; letter-spacing:.04em;
   text-transform:uppercase; color:var(--muted); margin:0 0 7px;
 }
-input[type="text"], input[type="url"], input[type="number"], input[type="datetime-local"], textarea, .search-input {
+input[type="text"],
+input[type="url"],
+input[type="number"],
+input[type="datetime-local"],
+input[type="search"],
+input:not([type]),
+textarea,
+.search-input {
   width:100%; border:1px solid var(--line); border-radius:12px; padding:12px 13px;
   font:650 14px Manrope,sans-serif; color:var(--ink); background:#fff;
   transition:border-color .15s ease, box-shadow .15s ease;
 }
-input:focus, textarea:focus, .search-input:focus {
+input[type="text"]:focus,
+input[type="url"]:focus,
+input[type="number"]:focus,
+input[type="datetime-local"]:focus,
+input[type="search"]:focus,
+input:not([type]):focus,
+textarea:focus,
+.search-input:focus {
   outline:none; border-color:#86efac; box-shadow:0 0 0 4px rgba(21,128,61,.12);
 }
 textarea { min-height:88px; resize:vertical; }
@@ -341,7 +355,7 @@ textarea { min-height:88px; resize:vertical; }
 
         <div class="field">
           <label class="field-label" for="title">Meeting name</label>
-          <input id="title" name="title" required maxlength="220" value="<?= meeting_attend_h($formTitle) ?>" placeholder="e.g. Weekly admissions standup">
+          <input id="title" type="text" name="title" required maxlength="220" value="<?= meeting_attend_h($formTitle) ?>" placeholder="e.g. Weekly admissions standup">
         </div>
         <div class="row2">
           <div class="field">
