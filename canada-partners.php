@@ -533,16 +533,16 @@ body {
               <div>
                 <label>Commission</label>
                 <div class="pc-input">
-                  <?php $type = (string) ($editing['commission_type'] ?? 'fixed'); ?>
+                  <?php $type = (string) ($editing['commission_type'] ?? 'percent'); ?>
                   <select name="commission_type" id="commission_type">
-                    <option value="fixed" <?= $type === 'fixed' ? 'selected' : '' ?>>Fixed CAD</option>
-                    <option value="percent" <?= $type === 'percent' ? 'selected' : '' ?>>Percent</option>
+                    <option value="percent" <?= $type === 'percent' ? 'selected' : '' ?>>% of payments (RWF)</option>
+                    <option value="fixed" <?= $type === 'fixed' ? 'selected' : '' ?>>Fixed RWF</option>
                   </select>
                 </div>
               </div>
               <div>
-                <label>Amount</label>
-                <div class="pc-input"><input name="commission_value" id="commission_value" type="number" min="0" step="0.01" required value="<?= canada_partner_h((string) ($editing['commission_value'] ?? '50')) ?>"></div>
+                <label>Rate / amount</label>
+                <div class="pc-input"><input name="commission_value" id="commission_value" type="number" min="0" step="0.01" required value="<?= canada_partner_h((string) ($editing['commission_value'] ?? '25')) ?>"></div>
               </div>
             </div>
           </div>
@@ -617,7 +617,7 @@ body {
 </div>
 <script>
 const presets = {
-  tcf: { name: 'TCF Canada Training', type: 'fixed', value: '50' },
+  tcf: { name: 'TCF Canada Training', type: 'percent', value: '25' },
   pr: { name: 'Permanent Residence / Express Entry', type: 'percent', value: '25' }
 };
 const choice = document.getElementById('service_choice');

@@ -175,13 +175,13 @@ if ($client) {
         <?php if ($client): ?>
           <p>Paid <?= canada_partner_h(canada_partner_cad((float) $client['amount_paid'])) ?> · Balance <?= canada_partner_h(canada_partner_cad((float) $client['balance'])) ?> · <span class="badge <?= canada_partner_pay_class((string) $client['payment_state']) ?>"><?= canada_partner_h((string) $client['payment_state']) ?></span></p>
         <?php endif; ?>
-        <label>Total service fee (CAD)</label>
-        <input name="service_fee" type="number" min="0" step="0.01" value="<?= canada_partner_h($value('service_fee', '0')) ?>">
+        <label>Total service fee (RWF)</label>
+        <input name="service_fee" type="number" min="0" step="1" value="<?= canada_partner_h($value('service_fee', '0')) ?>">
       </div>
       <div class="card commission">
-        <strong class="section-title">Parrot commission</strong>
+        <strong class="section-title">Parrot commission (automatic)</strong>
         <p id="commission-rule" class="muted"></p>
-        <p id="commission-amount" class="commission-amount">CAD 0.00</p>
+        <p id="commission-amount" class="commission-amount">RWF 0</p>
         <p id="commission-note" class="muted"></p>
       </div>
     </div>
@@ -211,8 +211,8 @@ if ($client) {
         <input type="hidden" name="id" value="<?= (int) $id ?>">
         <div class="grid">
           <div><label>Date</label><input type="date" name="paid_on" value="<?= canada_partner_h($today) ?>" required></div>
-          <div><label>Amount (CAD)</label><input type="number" name="amount" min="0.01" step="0.01" required></div>
-          <div><label>Method</label><select name="method"><option>Interac</option><option>Bank Transfer</option><option>Cash</option><option>Card</option><option>Other</option></select></div>
+          <div><label>Amount (RWF)</label><input type="number" name="amount" min="1" step="1" required></div>
+          <div><label>Method</label><select name="method"><option>Mobile Money</option><option>Bank Transfer</option><option>Cash</option><option>Card</option><option>Other</option></select></div>
           <div><label>Receipt</label><input type="file" name="receipt" accept=".pdf,.jpg,.jpeg,.png,.webp"></div>
         </div>
         <label>Note</label><input name="note">
@@ -248,8 +248,8 @@ if ($client) {
         <input type="hidden" name="id" value="<?= (int) $id ?>">
         <div class="grid">
           <div><label>Date</label><input type="date" name="paid_on" value="<?= canada_partner_h($today) ?>" required></div>
-          <div><label>Amount (CAD)</label><input type="number" name="amount" min="0.01" step="0.01" required></div>
-          <div><label>Method</label><select name="method"><option>Interac</option><option>Bank Transfer</option><option>Cash</option><option>Other</option></select></div>
+          <div><label>Amount (RWF)</label><input type="number" name="amount" min="1" step="1" required></div>
+          <div><label>Method</label><select name="method"><option>Mobile Money</option><option>Bank Transfer</option><option>Cash</option><option>Other</option></select></div>
         </div>
         <label>Note</label><input name="note">
         <p><button type="submit">Record commission received</button></p>
@@ -294,10 +294,10 @@ document.getElementById('copy-status').addEventListener('click', async () => {
 <?php endif; ?>
 <script>
 const commissionReceived = <?= json_encode($client ? (float) $client['commission_received'] : 0.0) ?>;
-const earnedStages = ['accepted', 'started', 'paid', 'decision'];
-function cad(amount) {
-  const value = Math.round((Number(amount) || 0) * 100) / 100;
-  return 'CAD ' + value.toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const amountPaid = <?= json_encode($client ? (float) $client['amount_paid'] : 0.0) ?>;
+function rwf(amount) {
+  const value = Math.round(Number(amount) || 0);
+  return 'RWF ' + value.toLocaleString('en-US');
 }
 function refreshCommission() {
   const select = document.querySelector('[name="partner_id"]');
@@ -305,34 +305,28 @@ function refreshCommission() {
   const type = option ? (option.dataset.type || '') : '';
   const ruleValue = option ? parseFloat(option.dataset.value || '0') : 0;
   const label = option ? (option.dataset.label || '') : '';
-  const fee = parseFloat(document.querySelector('[name="service_fee"]').value) || 0;
-  const statusInput = document.querySelector('[name="progress_status"]:checked');
-  const status = statusInput ? statusInput.value : 'discussion';
   const rule = document.getElementById('commission-rule');
   const amount = document.getElementById('commission-amount');
   const note = document.getElementById('commission-note');
   if (!type) {
     rule.textContent = '';
-    amount.textContent = 'CAD 0.00';
+    amount.textContent = 'RWF 0';
     note.textContent = 'Choose a partner to calculate the commission.';
     return;
   }
-  const full = type === 'percent'
-    ? Math.round((fee * ruleValue / 100) * 100) / 100
-    : Math.round(ruleValue * 100) / 100;
-  const earned = earnedStages.indexOf(status) === -1 ? 0 : full;
+  const earned = type === 'percent'
+    ? Math.round((amountPaid * ruleValue / 100) * 100) / 100
+    : (amountPaid > 0 ? Math.round(ruleValue * 100) / 100 : 0);
   const outstanding = Math.round((earned - commissionReceived) * 100) / 100;
-  rule.textContent = label;
-  amount.textContent = cad(full);
-  if (earned === 0 && full > 0) {
-    note.textContent = 'Counted once the client is accepted.';
+  rule.textContent = label || (ruleValue + '% of client payments in RWF');
+  amount.textContent = rwf(earned);
+  if (amountPaid <= 0) {
+    note.textContent = 'Commission updates automatically from payments. Example: RWF 200,000 paid → RWF ' + Math.round(200000 * ruleValue / 100).toLocaleString('en-US') + ' at ' + ruleValue + '%.';
   } else {
-    note.textContent = 'Earned ' + cad(earned) + ' · Received ' + cad(commissionReceived) + ' · Outstanding ' + cad(outstanding);
+    note.textContent = 'Paid ' + rwf(amountPaid) + ' · Earned ' + rwf(earned) + ' · Received ' + rwf(commissionReceived) + ' · Outstanding ' + rwf(outstanding);
   }
 }
-document.querySelector('[name="service_fee"]').addEventListener('input', refreshCommission);
 document.querySelector('[name="partner_id"]').addEventListener('change', refreshCommission);
-document.querySelectorAll('[name="progress_status"]').forEach((input) => input.addEventListener('change', refreshCommission));
 refreshCommission();
 </script>
 </body>

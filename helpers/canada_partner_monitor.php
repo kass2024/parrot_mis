@@ -4,8 +4,10 @@ declare(strict_types=1);
 /**
  * Canada consultant partnerships.
  * Service progress and client payments are stored separately.
- * A fixed partner pays a set amount per accepted client.
- * A percent partner pays that share of the client's service fee.
+ * Commission is tracked in RWF.
+ * Percent partners earn that share of each client payment (default 25%:
+ * RWF 200,000 paid → RWF 50,000 commission).
+ * Fixed partners earn a set RWF amount once any client payment is recorded.
  */
 
 function canada_partner_ensure_schema(mysqli $conn): void
@@ -99,8 +101,8 @@ function canada_partner_ensure_schema(mysqli $conn): void
              VALUES (?, ?, ?, ?, ?, ?)'
         );
         $rows = [
-            ['TCF Canada consultant', 'TCF Canada Training', 'Canada', 'fixed', 50.00, 'Pays Parrot CAD 50 for each client who accepts the service. Replace this name with the consultant\'s name.'],
-            ['PR and Express Entry consultant', 'Permanent Residence / Express Entry', 'Canada', 'percent', 25.00, 'Pays Parrot 25% of the client service fee once the client accepts the service. Replace this name with the consultant\'s name.'],
+            ['TCF Canada consultant', 'TCF Canada Training', 'Canada', 'percent', 25.00, 'Pays Parrot 25% of each client payment in RWF (example: RWF 200,000 paid → RWF 50,000 commission). Replace this name with the consultant\'s name.'],
+            ['PR and Express Entry consultant', 'Permanent Residence / Express Entry', 'Canada', 'percent', 25.00, 'Pays Parrot 25% of each client payment in RWF. Replace this name with the consultant\'s name.'],
         ];
         foreach ($rows as $row) {
             [$seedName, $seedService, $seedCity, $seedType, $seedValue, $seedNotes] = $row;
@@ -109,6 +111,12 @@ function canada_partner_ensure_schema(mysqli $conn): void
         }
         $seed->close();
     }
+    // Commission is RWF and automatic: 25% of client payments (was fixed CAD per accepted client).
+    $conn->query(
+        "UPDATE canada_partners
+         SET commission_type = 'percent', commission_value = 25
+         WHERE commission_type = 'fixed'"
+    );
 }
 
 /** @return array<string, array{n:int,label:string,detail:string}> */
@@ -128,9 +136,15 @@ function canada_partner_h(string $value): string
     return htmlspecialchars($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
 }
 
+function canada_partner_money(float $amount): string
+{
+    return 'RWF ' . number_format(round($amount, 0), 0, '.', ',');
+}
+
+/** @deprecated Use canada_partner_money(); kept as alias for existing callers. */
 function canada_partner_cad(float $amount): string
 {
-    return 'CAD ' . number_format($amount, 2, '.', ',');
+    return canada_partner_money($amount);
 }
 
 function canada_partner_date_or_null(string $value): ?string
@@ -146,13 +160,20 @@ function canada_partner_date_or_null(string $value): ?string
     return $value;
 }
 
-function canada_partner_earned(string $type, float $value, string $status, float $fee): float
+function canada_partner_earned(string $type, float $value, string $status, float $fee, float $paid = 0.0): float
 {
-    if (!in_array($status, ['accepted', 'started', 'paid', 'decision'], true)) {
-        return 0.0;
-    }
+    $paid = max(0.0, round($paid, 2));
+    // Automatic percent of money actually paid (e.g. 25% of RWF 100,000 = RWF 25,000).
     if ($type === 'percent') {
-        return round($fee * $value / 100, 2);
+        if ($paid <= 0) {
+            return 0.0;
+        }
+
+        return round($paid * $value / 100, 2);
+    }
+    // Fixed RWF amount once any client payment exists.
+    if ($paid <= 0) {
+        return 0.0;
     }
 
     return round($value, 2);
@@ -194,10 +215,11 @@ function canada_partner_enrich(array $row): array
     $fee = round((float) ($row['service_fee'] ?? 0), 2);
     $paid = round((float) ($row['amount_paid'] ?? 0), 2);
     $earned = canada_partner_earned(
-        (string) ($row['commission_type'] ?? 'fixed'),
-        (float) ($row['commission_value'] ?? 0),
+        (string) ($row['commission_type'] ?? 'percent'),
+        (float) ($row['commission_value'] ?? 25),
         (string) ($row['progress_status'] ?? 'discussion'),
-        $fee
+        $fee,
+        $paid
     );
     $received = round((float) ($row['commission_received'] ?? 0), 2);
     $row['service_fee'] = $fee;
@@ -383,7 +405,7 @@ function canada_partner_save(mysqli $conn, array $input, int $id = 0): int
     }
     $value = round((float) ($input['commission_value'] ?? 0), 2);
     if ($value < 0 || ($type === 'percent' && $value > 100)) {
-        throw new InvalidArgumentException('Enter a commission of 0 to 100 percent, or a fixed amount of CAD 0 or more.');
+        throw new InvalidArgumentException('Enter a commission of 0 to 100 percent, or a fixed amount of RWF 0 or more.');
     }
     $email = trim((string) ($input['email'] ?? ''));
     $phone = trim((string) ($input['phone'] ?? ''));
@@ -671,10 +693,12 @@ function canada_partner_staff_label(array $row): string
 function canada_partner_rule_label(string $type, float $value): string
 {
     if ($type === 'percent') {
-        return rtrim(rtrim(number_format($value, 2, '.', ''), '0'), '.') . '% of the service fee';
+        $pct = rtrim(rtrim(number_format($value, 2, '.', ''), '0'), '.');
+
+        return $pct . '% of client payments (RWF)';
     }
 
-    return canada_partner_cad($value) . ' per accepted client';
+    return canada_partner_money($value) . ' once a client payment is recorded';
 }
 
 /** @param list<array<string, mixed>> $clients @return array<string, float|int> */
