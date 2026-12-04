@@ -30,41 +30,87 @@ if ($isStaffAdd) {
 $error = '';
 $doneRef = '';
 $doneUser = '';
+$accessBlocked = false;
+$accessMessage = '';
+$inviteToken = '';
 $trades = csc_trade_categories();
 $months = csc_intake_months();
 
-if (!$isStaffAdd && isset($_GET['new']) && (string) $_GET['new'] === '1') {
-    $_SESSION['csc_user_id'] = 'csc_' . bin2hex(random_bytes(6)) . '_' . time();
-    header('Location: canada-short-courses-application.php');
-    exit;
-}
-
-if (!$isStaffAdd) {
-    $resumeId = trim((string) ($_GET['id'] ?? ''));
-    if ($resumeId !== '' && preg_match('/^csc_[a-zA-Z0-9_]+$/', $resumeId)) {
-        $_SESSION['csc_user_id'] = $resumeId;
-    }
-    if (empty($_SESSION['csc_user_id']) || !preg_match('/^csc_[a-zA-Z0-9_]+$/', (string) $_SESSION['csc_user_id'])) {
-        $_SESSION['csc_user_id'] = 'csc_' . bin2hex(random_bytes(6)) . '_' . time();
-    }
-    $userId = (string) $_SESSION['csc_user_id'];
-    $st = $conn->prepare('SELECT reference_id FROM canada_short_courses_applications WHERE user_id = ? LIMIT 1');
-    if ($st) {
-        $st->bind_param('s', $userId);
-        $st->execute();
-        $existing = $st->get_result()->fetch_assoc();
-        $st->close();
-        if ($existing) {
-            $doneRef = (string) $existing['reference_id'];
-            $doneUser = $userId;
+if ($isStaffAdd) {
+    $userId = 'csc_staff_' . bin2hex(random_bytes(6)) . '_' . time();
+} else {
+    $inviteToken = csc_normalize_invite_token((string) ($_GET['t'] ?? $_POST['invite_token'] ?? $_SESSION['csc_invite_token'] ?? ''));
+    if ($inviteToken === '') {
+        $accessBlocked = true;
+        $accessMessage = 'This Short Courses form is private. Ask Parrot for your personal one-time application link.';
+        $userId = '';
+    } else {
+        $invite = csc_find_invite_token($conn, $inviteToken);
+        if ($invite === null) {
+            $accessBlocked = true;
+            $accessMessage = 'This application link is invalid. Request a new private link from Parrot.';
+            $userId = '';
+        } elseif (!empty($invite['revoked_at'])) {
+            $accessBlocked = true;
+            $accessMessage = 'This application link was revoked. Request a new private link from Parrot.';
+            $userId = '';
+        } elseif (!empty($invite['used_at'])) {
+            $doneRef = (string) ($invite['application_reference'] ?? '');
+            $doneUser = 'invite_' . substr($inviteToken, 0, 12);
+            if ($doneRef === '' && !empty($invite['application_id'])) {
+                $lookupId = (int) $invite['application_id'];
+                $st = $conn->prepare('SELECT reference_id, user_id FROM canada_short_courses_applications WHERE id = ? LIMIT 1');
+                if ($st) {
+                    $st->bind_param('i', $lookupId);
+                    $st->execute();
+                    $existing = $st->get_result()->fetch_assoc();
+                    $st->close();
+                    if ($existing) {
+                        $doneRef = (string) $existing['reference_id'];
+                        $doneUser = (string) $existing['user_id'];
+                    }
+                }
+            }
+            if ($doneRef === '') {
+                $accessBlocked = true;
+                $accessMessage = 'This one-time application link has already been used and cannot be shared with another student.';
+            }
+            $userId = $doneUser;
+        } else {
+            $_SESSION['csc_invite_token'] = $inviteToken;
+            csc_mark_invite_opened($conn, $inviteToken);
+            $sessionKey = 'csc_uid_' . $inviteToken;
+            if (empty($_SESSION[$sessionKey]) || !preg_match('/^csc_[a-zA-Z0-9_]+$/', (string) $_SESSION[$sessionKey])) {
+                $_SESSION[$sessionKey] = 'csc_' . bin2hex(random_bytes(6)) . '_' . time();
+            }
+            $userId = (string) $_SESSION[$sessionKey];
+            $st = $conn->prepare('SELECT reference_id FROM canada_short_courses_applications WHERE user_id = ? OR invite_token = ? LIMIT 1');
+            if ($st) {
+                $st->bind_param('ss', $userId, $inviteToken);
+                $st->execute();
+                $existing = $st->get_result()->fetch_assoc();
+                $st->close();
+                if ($existing) {
+                    $doneRef = (string) $existing['reference_id'];
+                    $doneUser = $userId;
+                }
+            }
         }
     }
-} else {
-    $userId = 'csc_staff_' . bin2hex(random_bytes(6)) . '_' . time();
 }
 
-if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $doneRef === '') {
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $doneRef === '' && !$accessBlocked) {
     try {
+        if (!$isStaffAdd) {
+            $inviteToken = csc_normalize_invite_token((string) ($_POST['invite_token'] ?? $_SESSION['csc_invite_token'] ?? ''));
+            $invite = csc_find_invite_token($conn, $inviteToken);
+            if (!csc_invite_is_usable($invite)) {
+                throw new RuntimeException('This one-time application link is no longer valid. Request a new private link.');
+            }
+        } else {
+            $inviteToken = '';
+        }
+
         $fullName = trim((string) ($_POST['full_name'] ?? ''));
         $dob = trim((string) ($_POST['date_of_birth'] ?? ''));
         $nationality = trim((string) ($_POST['nationality'] ?? ''));
@@ -120,21 +166,21 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $doneRef === '') {
         $academic = csc_store_upload($_FILES['academic_file'] ?? [], 'academic');
 
         $reference = csc_next_reference($conn);
-        $source = $isStaffAdd ? 'staff' : 'public';
+        $source = $isStaffAdd ? 'staff' : 'invite';
         $stmt = $conn->prepare(
             'INSERT INTO canada_short_courses_applications
              (user_id, reference_id, full_name, date_of_birth, nationality, passport_number, country_of_residence,
               email, phone, trade_category, preferred_course, alternative_course, intake_month, intake_year,
               preferred_duration, highest_education, school_institution, year_completed, has_secondary_certificate,
               work_experience, english_conversational, english_assessment, accommodation, personal_statement,
-              passport_file, cv_file, academic_file, source)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+              passport_file, cv_file, academic_file, source, invite_token)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
         );
         if (!$stmt) {
             throw new RuntimeException('Could not save the application.');
         }
         $stmt->bind_param(
-            'ssssssssssssiissssisiissssss',
+            'ssssssssssssiissssisiisssssss',
             $userId,
             $reference,
             $fullName,
@@ -162,12 +208,28 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $doneRef === '') {
             $passport,
             $cv,
             $academic,
-            $source
+            $source,
+            $inviteToken
         );
         if (!$stmt->execute()) {
             throw new RuntimeException('Could not save the application. Please try again.');
         }
+        $applicationId = (int) $stmt->insert_id;
         $stmt->close();
+
+        if (!$isStaffAdd) {
+            if (!csc_mark_invite_used($conn, $inviteToken, $applicationId, $reference)) {
+                $del = $conn->prepare('DELETE FROM canada_short_courses_applications WHERE id = ? LIMIT 1');
+                if ($del) {
+                    $del->bind_param('i', $applicationId);
+                    $del->execute();
+                    $del->close();
+                }
+                throw new RuntimeException('This one-time application link was just used. Contact Parrot if you need help.');
+            }
+            unset($_SESSION['csc_invite_token'], $_SESSION['csc_uid_' . $inviteToken]);
+        }
+
         $doneRef = $reference;
         $doneUser = $userId;
     } catch (Throwable $e) {
@@ -273,10 +335,16 @@ button[type=submit]:hover { background:#143326; }
   <div class="hero">
     <span class="kicker">Canada · Short courses · Career Technical Centre</span>
     <h1>Short Courses Admission Application Form</h1>
-    <p>Canada | Monthly intakes | Complete all applicable fields. Passport, CV, and academic documents are required. This form keeps admission records only — no approval email is sent.</p>
+    <p>Canada | Monthly intakes | Private one-time link. Passport, CV, and academic documents are required. This form keeps admission records only — no approval email is sent.</p>
   </div>
 
-  <?php if ($doneRef !== ''): ?>
+  <?php if ($accessBlocked): ?>
+    <div class="card ok">
+      <h2>Private one-time link required</h2>
+      <p><?= csc_h($accessMessage) ?></p>
+      <p style="color:var(--muted);font-weight:650;margin-top:.8rem">Each student receives a unique link. Sharing one link with many students will not work after the first submission.</p>
+    </div>
+  <?php elseif ($doneRef !== ''): ?>
     <div class="card ok">
       <h2>Application received</h2>
       <p>Your Short Courses application has been recorded. Keep this reference for follow-up.</p>
@@ -285,7 +353,7 @@ button[type=submit]:hover { background:#143326; }
       <?php if ($isStaffAdd): ?>
         <p><a href="canada-short-courses-applications.php">Back to applications</a></p>
       <?php else: ?>
-        <p><a href="canada-short-courses-application.php?new=1">Submit another application</a></p>
+        <p style="color:var(--muted);font-weight:650">This private link is now closed and cannot be reused by another student.</p>
       <?php endif; ?>
     </div>
   <?php else: ?>
@@ -293,6 +361,7 @@ button[type=submit]:hover { background:#143326; }
 
     <form class="card" method="post" enctype="multipart/form-data">
       <?php if ($isStaffAdd): ?><input type="hidden" name="staff_add" value="1"><?php endif; ?>
+      <?php if (!$isStaffAdd && $inviteToken !== ''): ?><input type="hidden" name="invite_token" value="<?= csc_h($inviteToken) ?>"><?php endif; ?>
 
       <h2>1. Applicant information</h2>
       <p class="note">Use the name exactly as it appears in the passport.</p>

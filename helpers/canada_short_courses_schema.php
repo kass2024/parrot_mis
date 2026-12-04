@@ -76,9 +76,195 @@ function csc_ensure_schema(mysqli $conn): bool
         error_log('csc_ensure_schema failed: ' . $conn->error);
         return false;
     }
+
+    $cols = [];
+    $colRes = $conn->query('SHOW COLUMNS FROM `canada_short_courses_applications`');
+    if ($colRes) {
+        while ($col = $colRes->fetch_assoc()) {
+            $cols[(string) ($col['Field'] ?? '')] = true;
+        }
+        $colRes->free();
+    }
+    if (!isset($cols['invite_token'])) {
+        $conn->query(
+            "ALTER TABLE `canada_short_courses_applications`
+             ADD COLUMN `invite_token` VARCHAR(64) NOT NULL DEFAULT '' AFTER `source`,
+             ADD KEY `idx_csc_invite_token` (`invite_token`)"
+        );
+    }
+
+    $inviteSql = "CREATE TABLE IF NOT EXISTS `canada_short_courses_invite_tokens` (
+      `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+      `token` CHAR(64) NOT NULL,
+      `label` VARCHAR(160) NOT NULL DEFAULT '',
+      `created_by_admin_id` INT UNSIGNED NOT NULL DEFAULT 0,
+      `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      `opened_at` DATETIME NULL DEFAULT NULL,
+      `used_at` DATETIME NULL DEFAULT NULL,
+      `revoked_at` DATETIME NULL DEFAULT NULL,
+      `application_id` INT UNSIGNED NULL DEFAULT NULL,
+      `application_reference` VARCHAR(28) NOT NULL DEFAULT '',
+      PRIMARY KEY (`id`),
+      UNIQUE KEY `uq_csc_invite_token` (`token`),
+      KEY `idx_csc_invite_used` (`used_at`),
+      KEY `idx_csc_invite_created` (`created_at`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
+    if (!$conn->query($inviteSql)) {
+        error_log('csc_ensure_schema invite table failed: ' . $conn->error);
+        return false;
+    }
+
     $ok = true;
 
     return true;
+}
+
+function csc_public_base_url(): string
+{
+    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || ((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+    $host = trim((string) ($_SERVER['HTTP_HOST'] ?? 'mis.visaconsultantcanada.com'));
+    if ($host === '') {
+        $host = 'mis.visaconsultantcanada.com';
+    }
+
+    return ($https ? 'https://' : 'http://') . $host;
+}
+
+function csc_invite_public_url(string $token): string
+{
+    return csc_public_base_url() . '/canada-short-courses-application.php?t=' . rawurlencode($token);
+}
+
+function csc_normalize_invite_token(string $token): string
+{
+    $token = strtolower(trim($token));
+    if ($token === '' || !preg_match('/^[a-f0-9]{64}$/', $token)) {
+        return '';
+    }
+
+    return $token;
+}
+
+/** @return array<string,mixed>|null */
+function csc_find_invite_token(mysqli $conn, string $token): ?array
+{
+    $token = csc_normalize_invite_token($token);
+    if ($token === '') {
+        return null;
+    }
+    $stmt = $conn->prepare('SELECT * FROM canada_short_courses_invite_tokens WHERE token = ? LIMIT 1');
+    if (!$stmt) {
+        return null;
+    }
+    $stmt->bind_param('s', $token);
+    $stmt->execute();
+    $row = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+
+    return is_array($row) ? $row : null;
+}
+
+function csc_invite_is_usable(?array $row): bool
+{
+    if ($row === null) {
+        return false;
+    }
+    if (!empty($row['revoked_at']) || !empty($row['used_at'])) {
+        return false;
+    }
+
+    return csc_normalize_invite_token((string) ($row['token'] ?? '')) !== '';
+}
+
+/**
+ * @return array{ok:bool,token?:string,url?:string,error?:string}
+ */
+function csc_create_invite_token(mysqli $conn, int $adminId, string $label = ''): array
+{
+    csc_ensure_schema($conn);
+    $token = bin2hex(random_bytes(32));
+    $label = mb_substr(trim($label), 0, 160);
+    $stmt = $conn->prepare(
+        'INSERT INTO canada_short_courses_invite_tokens (token, label, created_by_admin_id) VALUES (?,?,?)'
+    );
+    if (!$stmt) {
+        return ['ok' => false, 'error' => 'Could not create invite link.'];
+    }
+    $stmt->bind_param('ssi', $token, $label, $adminId);
+    if (!$stmt->execute()) {
+        $stmt->close();
+
+        return ['ok' => false, 'error' => 'Could not create invite link.'];
+    }
+    $stmt->close();
+
+    return [
+        'ok' => true,
+        'token' => $token,
+        'url' => csc_invite_public_url($token),
+    ];
+}
+
+function csc_mark_invite_opened(mysqli $conn, string $token): void
+{
+    $token = csc_normalize_invite_token($token);
+    if ($token === '') {
+        return;
+    }
+    $stmt = $conn->prepare(
+        'UPDATE canada_short_courses_invite_tokens
+         SET opened_at = COALESCE(opened_at, NOW())
+         WHERE token = ? AND used_at IS NULL AND revoked_at IS NULL'
+    );
+    if ($stmt) {
+        $stmt->bind_param('s', $token);
+        $stmt->execute();
+        $stmt->close();
+    }
+}
+
+function csc_mark_invite_used(mysqli $conn, string $token, int $applicationId, string $reference): bool
+{
+    $token = csc_normalize_invite_token($token);
+    if ($token === '' || $applicationId <= 0) {
+        return false;
+    }
+    $stmt = $conn->prepare(
+        'UPDATE canada_short_courses_invite_tokens
+         SET used_at = NOW(), application_id = ?, application_reference = ?
+         WHERE token = ? AND used_at IS NULL AND revoked_at IS NULL'
+    );
+    if (!$stmt) {
+        return false;
+    }
+    $stmt->bind_param('iss', $applicationId, $reference, $token);
+    $stmt->execute();
+    $ok = $stmt->affected_rows > 0;
+    $stmt->close();
+
+    return $ok;
+}
+
+function csc_revoke_invite_token(mysqli $conn, int $inviteId): bool
+{
+    if ($inviteId <= 0) {
+        return false;
+    }
+    $stmt = $conn->prepare(
+        'UPDATE canada_short_courses_invite_tokens
+         SET revoked_at = NOW()
+         WHERE id = ? AND used_at IS NULL AND revoked_at IS NULL'
+    );
+    if (!$stmt) {
+        return false;
+    }
+    $stmt->bind_param('i', $inviteId);
+    $stmt->execute();
+    $ok = $stmt->affected_rows > 0;
+    $stmt->close();
+
+    return $ok;
 }
 
 function csc_h(string $value): string

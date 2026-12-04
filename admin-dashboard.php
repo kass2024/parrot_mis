@@ -566,6 +566,7 @@ $cards = [
     'title' => 'Canada Short Courses – Career Technical Centre',
     'icon' => 'bi-journal-text',
     'links' => [
+      'canada-short-courses-share-link.php' => 'Issue private link',
       'canada-short-courses-application.php?staff=1' => 'Add student',
       'canada-short-courses-applications.php' => 'View applications',
     ]
@@ -2674,6 +2675,10 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
           <i class="bi bi-chevron-down arrow"></i>
         </a>
         <div class="sidebar-submenu" id="submenu_canada_short_courses">
+          <a href="#" onclick="return loadInFrame('canada-short-courses-share-link.php', 'Issue Short Courses private link')">
+            <i class="bi bi-link-45deg"></i>
+            Issue private link
+          </a>
           <a href="#" onclick="return loadInFrame('canada-short-courses-application.php?staff=1', 'Add Short Courses student')">
             <i class="bi bi-person-plus"></i>
             Add student
@@ -2689,10 +2694,6 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
           <a href="#" onclick="return loadInFrame('canada-short-courses-applications.php?status=under_review', 'Short Courses under review')">
             <i class="bi bi-hourglass-split"></i>
             Under review
-          </a>
-          <a href="#" onclick="window.open('canada-short-courses-application.php', '_blank')">
-            <i class="bi bi-box-arrow-up-right"></i>
-            Open public form
           </a>
         </div>
         <?php endif; ?>

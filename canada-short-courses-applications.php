@@ -119,7 +119,10 @@ body { background:#f3f6f4; font-family:system-ui,sans-serif; color:#122018; }
       <h1>Canada Short Courses — Career Technical Centre</h1>
       <p>Admission records only · Passport, CV, and academic documents</p>
     </div>
-    <a class="btn btn-success" href="canada-short-courses-application.php?staff=1">Add student</a>
+    <div class="d-flex gap-2">
+      <a class="btn btn-outline-success" href="canada-short-courses-share-link.php">Issue private link</a>
+      <a class="btn btn-success" href="canada-short-courses-application.php?staff=1">Add student</a>
+    </div>
   </div>
 
   <?php if ($notice !== ''): ?><div class="alert alert-success"><?= csc_h($notice) ?></div><?php endif; ?>
