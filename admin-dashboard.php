@@ -55,8 +55,8 @@ $topRightName = trim((string) (($admin['first_name'] ?? '') . ' ' . ($admin['las
 $topRightRole = ucfirst($role);
 $sidebarBrandLogo = 'parrot-canada-logo.png';
 $sidebarBrandLogoFallback = 'assets/brand/parrot-mark.svg';
-$sidebarBrandTitle = 'Partners of Parrot';
-$sidebarBrandSubtitle = 'Canada Visa Consultant';
+$sidebarBrandTitle = 'PARROT CANADA';
+$sidebarBrandSubtitle = 'VISA CONSULTANT';
 $sidebarBrandIsCompany = false;
 $selfIsCompany = function_exists('pcvc_admin_is_company_account') && pcvc_admin_is_company_account($admin);
 if ($selfIsCompany) {
