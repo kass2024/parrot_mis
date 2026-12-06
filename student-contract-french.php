@@ -1209,54 +1209,10 @@ button {
   </div>
 </div>
 
-<?php if ($selectedPackageCode === 'p71'): ?>
-<div class="package-item">
-  <label class="package-label">
-    <input type="radio" name="package" onclick="showPkg('p71')">
-    7.2 <?= pcvc_country_flag('us') ?>  Études aux États-Unis (avec prêt)
-  </label>
-  <div id="p71" class="package-details">
-    ✔ Accompagnement à l’admission<br>
-    ➤ Frais d’inscription et de dossier : 150 USD (remboursables si l’admission n’est pas obtenue dans les 4 mois)<br>
-    ➤ Après l’approbation du prêt : 1 200 USD<br>
-    ➤ Frais de préparation à l’entrevue simulée : 150 USD<br>
-    ➤ Après l’approbation du visa : 1 500 USD<br>
-    <strong>Total de la formule : 3 000 USD</strong><br>
-  </div>
-</div>
-<?php endif; ?>
-
-<div class="package-item">
-  <label class="package-label">
-    <input type="radio" name="package" onclick="showPkg('p72')">
-    7.2 <?= pcvc_country_flag('us') ?>  Études aux États-Unis (sans prêt)
-  </label>
-  <div id="p72" class="package-details">
-    ✔ Accompagnement à l’admission<br>
-    ➤ Frais d’inscription et de dossier : 150 USD (remboursables si l’admission n’est pas obtenue dans les 4 mois)<br>
-    ➤ Frais de préparation à l’entrevue simulée : 150 USD<br>
-    ➤ Après l’approbation du visa : 2 000 USD<br>
-    <strong>Total de la formule : 2 300 USD</strong><br>
-  </div>
-</div>
-
-<div class="package-item">
-  <label class="package-label">
-    <input type="radio" name="package" onclick="showPkg('p73')">
-    7.3 <?= pcvc_country_flag('eu') ?>  Études en Europe (sans prêt)
-  </label>
-  <div id="p73" class="package-details">
-    ➤ Frais d’inscription et de dossier : EUR 250 (remboursables si l’admission n’est pas obtenue dans les 4 mois)<br>
-    ➤ Avant la demande de visa : EUR 250<br>
-    ➤ Après l’approbation du visa : EUR 1,500<br>
-    <strong>Total de la formule : EUR 2,000</strong><br>
-  </div>
-</div>
-
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p74')">
-    7.4 <?= pcvc_country_flag('ca') ?>  Études au Canada (avec prêt)
+    7.2 <?= pcvc_country_flag('ca') ?>  Études au Canada (avec prêt)
   </label>
   <div id="p74" class="package-details">
     ➤ Frais d’inscription et de dossier : 450 CAD (remboursables si l’admission n’est pas obtenue dans les 4 mois)<br>
@@ -1275,7 +1231,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p75')">
-    7.5 <?= pcvc_country_flag('ca') ?>  Études au Canada (sans prêt)
+    7.3 <?= pcvc_country_flag('ca') ?>  Études au Canada (sans prêt)
   </label>
   <div id="p75" class="package-details">
     ➤ Frais d’inscription et de dossier : 450 CAD (remboursables si l’admission n’est pas obtenue dans les 4 mois)<br>
@@ -1294,7 +1250,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p76')">
-    7.6 <?= pcvc_country_flag('ca') ?>  Canada – Diplômé du secondaire (avec prêt)
+    7.4 <?= pcvc_country_flag('ca') ?>  Canada – Diplômé du secondaire (avec prêt)
   </label>
   <div id="p76" class="package-details">
     ➤ Frais d’inscription et de dossier : CAD 450<br>
@@ -1318,7 +1274,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p77loa')">
-    7.7 <?= pcvc_country_flag('ca') ?>  Études au Canada avec lettre d’admission (sans consultation d’avocat)
+    7.5 <?= pcvc_country_flag('ca') ?>  Études au Canada avec lettre d’admission (sans consultation d’avocat)
   </label>
   <div id="p77loa" class="package-details">
     ➤ Frais d’inscription au système : 225 CAD<br>
@@ -1332,7 +1288,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p77loalawyer')">
-    7.8 <?= pcvc_country_flag('ca') ?>  Études au Canada avec lettre d’admission (avec consultation d’avocat)
+    7.6 <?= pcvc_country_flag('ca') ?>  Études au Canada avec lettre d’admission (avec consultation d’avocat)
   </label>
   <div id="p77loalawyer" class="package-details">
     ➤ Frais d’inscription au système : 225 CAD<br>
@@ -1346,125 +1302,8 @@ button {
 
 <div class="package-item">
   <label class="package-label">
-    <input type="radio" name="package" onclick="showPkg('p77')">
-    7.9 <?= pcvc_country_flag('kr') ?>  Études en Corée du Sud (autofinancées)
-  </label>
-  <div id="p77" class="package-details">
-    ➤ Frais d’inscription et de suivi du dossier : 500 USD (à payer avant le début de l’admission ; remboursables si la lettre d’admission n’est pas obtenue)<br>
-    ➤ Frais de service autofinancés – baccalauréat : 2 000 USD (formation gratuite de coréen pendant 3 mois et orientation avant le départ)<br>
-    ➤ Frais de service autofinancés – maîtrise : 2 400 USD (formation gratuite de coréen pendant 3 mois et orientation avant le départ)<br>
-    ➤ Frais de service autofinancés – doctorat : 2 800 USD (formation gratuite de coréen pendant 3 mois et orientation avant le départ)<br>
-    ✔ Lorsque la lettre d’acceptation finale est approuvée, la moitié (1/2) des frais de service applicables doit être payée avant la demande de visa<br>
-    ✔ Une formation gratuite de coréen (3 mois) et une orientation avant le départ sont offertes au besoin
-  </div>
-</div>
-
-<div class="package-item">
-  <label class="package-label">
-    <input type="radio" name="package" onclick="showPkg('p78')">
-    7.10 <?= pcvc_country_flag('kr') ?>  Visa de visiteur pour la Corée du Sud
-  </label>
-  <div id="p78" class="package-details">
-    ➤ Frais d’inscription et de dossier : USD 500<br>
-    ➤ Frais de service (payés après réception de la lettre d’invitation et de la lettre de garantie) : 1 500 USD<br>
-    ➤ Les frais de participation varient selon l’organisateur de l’événement.
-  </div>
-</div>
-
-<div class="package-item">
-  <label class="package-label">
-    <input type="radio" name="package" onclick="showPkg('p79')">
-    7.11 Transfert de crédits (baccalauréat, maîtrise, doctorat)
-  </label>
-  <div id="p79" class="package-details">
-    ➤ Baccalauréat : 920 USD<br>
-    ➤ Maîtrise : 1 220 USD<br>
-    ➤ Doctorat : 1 620 USD
-  </div>
-</div>
-
-<div class="package-item">
-  <label class="package-label">
-    <input type="radio" name="package" onclick="showPkg('p710')">
-    7.12 <?= pcvc_country_flag('ca') ?>  Visa de visiteur pour le Canada
-  </label>
-  <div id="p710" class="package-details">
-    ➤ Documents et lettre d’invitation : 1 000 USD<br>
-    ➤ Frais de demande de visa : 100 CAD<br>
-    ➤ Frais de biométrie : 85 CAD<br>
-    ➤ Frais de service (après l’approbation du visa) : 2 000 CAD
-  </div>
-</div>
-
-<div class="package-item">
-  <label class="package-label">
-    <input type="radio" name="package" onclick="showPkg('p710b')">
-    7.13 <?= pcvc_country_flag('ca') ?>  Visa de visiteur pour le Canada – avec lettre d’invitation
-  </label>
-  <div id="p710b" class="package-details">
-    ➤ Lettre d’invitation : déjà fournie par le demandeur<br>
-    ➤ Préparation des documents et vérification de la demande de visa : 815 CAD<br>
-    ➤ Frais de demande de visa : 100 CAD<br>
-    ➤ Frais de biométrie : 85 CAD<br>
-    ➤ Frais de service (après l’approbation du visa) : 2 000 CAD<br>
-    <strong>Coût total : 3 000 CAD</strong>
-  </div>
-</div>
-
-<div class="package-item">
-  <label class="package-label">
-    <input type="radio" name="package" onclick="showPkg('p710promo')">
-    7.14 <?= pcvc_country_flag('ca') ?>  Visiter le Canada avec invitation, tarif promotionnel
-  </label>
-  <div id="p710promo" class="package-details">
-    ➤ Frais de lettre d’invitation : 360 CAD<br>
-    ➤ Frais de préparation des documents : 240 CAD<br>
-    ➤ Frais de consultation d’avocat : 400 CAD<br>
-    ➤ Service Fees Après l’approbation du visa : 1 000 CAD<br>
-    <strong>Total de la formule : 2 000 CAD</strong>
-  </div>
-</div>
-
-<div class="package-item">
-  <label class="package-label">
-    <input type="radio" name="package" onclick="showPkg('p711')">
-    7.15 <?= pcvc_country_flag('us') ?>  Visa de visiteur pour les États-Unis
-  </label>
-  <div id="p711" class="package-details">
-    ➤ Documents et lettre d’invitation : 1 000 USD<br>
-    ➤ Frais de demande de visa : 185 USD<br>
-    ➤ Frais de service (après l’approbation du visa) : 1 500 USD
-  </div>
-</div>
-
-<div class="package-item">
-  <label class="package-label">
-    <input type="radio" name="package" onclick="showPkg('p712')">
-    7.16 <?= pcvc_country_flag('eu') ?>  Visa de visiteur pour l’Europe
-  </label>
-  <div id="p712" class="package-details">
-    ➤ Documents et lettre d’invitation : 600 €<br>
-    ➤ Frais de demande de visa : 85 à 500 € (selon le pays)<br>
-    ➤ Frais de service (après l’approbation du visa) : 1 000 €
-  </div>
-</div>
-
-<div class="package-item">
-  <label class="package-label">
-    <input type="radio" name="package" onclick="showPkg('p713')">
-    7.17 Visa de visiteur pour l’Asie
-  </label>
-  <div id="p713" class="package-details">
-    ➤ Documents et lettre d’invitation : 800 USD<br>
-    ➤ Frais de demande de visa : 85 à 500 USD<br>
-    ➤ Frais de service (après l’approbation du visa) : 1 500 USD
-  </div>
-</div>
-
-<div class="package-item">
-  <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p714')">
-    7.18 COURS DE COURTE DURÉE – CANADA
+    7.7 COURS DE COURTE DURÉE – CANADA
   </label>
   <div id="p714" class="package-details">
     ➤ Frais d’inscription et de dossier : 450 CAD (remboursables si l’admission n’est pas obtenue dans les 2 semaines)<br>
@@ -1486,25 +1325,20 @@ button {
 
 <div class="package-item">
   <label class="package-label">
-    <input type="radio" name="package" onclick="showPkg('p715')">
-    7.19 DOCTORAT AU CANADA, AUX ÉTATS-UNIS, EN EUROPE ET EN ASIE
+    <input type="radio" name="package" onclick="showPkg('p719')">
+    7.8 <?= pcvc_country_flag('ca') ?>  Études au secondaire au Canada (sans prêt)
   </label>
-  <div id="p715" class="package-details">
-    ➤ Frais d’inscription et de dossier pour le Canada : 500 CAD (remboursables si l’admission n’est pas obtenue dans les 9 mois)<br>
-    ➤ Frais d’inscription et de dossier pour les États-Unis, l’Europe et l’Asie : 350 USD (remboursables si l’admission n’est pas obtenue dans les 9 mois)<br>
-    ➤ Frais de publication d’article (non remboursables) : 280 USD (s’il y a lieu)<br>
-    ➤ Aide à la rédaction de la proposition de recherche de doctorat (non remboursable) : 300 USD (s’il y a lieu)<br>
-    ➤ Frais de demande de visa pour un membre de la famille (non remboursables) : Canada 400 CAD (s’il y a lieu)<br>
-    ➤ Frais de demande de visa pour un membre de la famille (non remboursables) : États-Unis, Europe et Asie 250 USD (s’il y a lieu)<br>
-    ➤ Acompte de scolarité après la lettre d’offre pour le Canada : 1 000 à 5 000 CAD (payé directement à l’école après l’admission)<br>
-    ➤ Acompte de scolarité après la lettre d’offre pour les États-Unis, l’Europe et l’Asie : 500 à 5 000 USD (payé directement à l’école après l’admission)<br>
-    ➤ Après l’approbation du visa pour le Canada : 5 000 CAD<br>
-    ➤ Après l’approbation du visa pour les États-Unis, l’Europe et l’Asie : 4 500 USD<br>
+  <div id="p719" class="package-details">
+    ➤ Frais d’inscription et de dossier : 450 CAD (remboursables si l’admission n’est pas obtenue dans un délai de 4 mois).<br>
+    ➤ Après l’approbation du visa : 2 050 CAD<br>
+    <strong>🔥 Formule complète d’accompagnement visa : 2 500 CAD</strong><br>
     <div class="package-notes">
-      <strong>NOTE:</strong>
+      <strong>NOTE :</strong>
       <ol>
-        <li>Acompte de scolarité : 500 à 5 000 CAD, payable directement par l’étudiant.</li>
-        <li>Chaque personne à charge paie 1 000 CAD après l’approbation du visa.</li>
+        <li>Frais de scolarité : la plupart des écoles exigent le paiement des frais de scolarité pour toute l’année scolaire avant la demande de permis d’études. Cela permet de démontrer la capacité financière et peut renforcer les chances d’approbation du visa.</li>
+        <li>Refus de visa : les frais de scolarité sont remboursables en cas de refus de visa, sous réserve de la politique de remboursement de l’école et des frais administratifs applicables.</li>
+        <li>Personnes à charge accompagnantes : chaque personne à charge paie 2 000 CAD de frais de service après l’approbation du visa.</li>
+        <li>Tutelle et hébergement : les frais sont payables séparément, le cas échéant.</li>
       </ol>
     </div>
   </div>
@@ -1512,8 +1346,72 @@ button {
 
 <div class="package-item">
   <label class="package-label">
+    <input type="radio" name="package" onclick="showPkg('p720')">
+    7.9 <?= pcvc_country_flag('ca') ?>  Études au primaire au Canada (sans prêt)
+  </label>
+  <div id="p720" class="package-details">
+    ➤ Frais d’inscription et de dossier : 450 CAD (remboursables si l’admission n’est pas obtenue dans un délai de 4 mois).<br>
+    ➤ Après l’approbation du visa : 2 050 CAD<br>
+    <strong>🔥 Formule complète d’accompagnement visa : 2 500 CAD</strong><br>
+    <div class="package-notes">
+      <strong>NOTE :</strong>
+      <ol>
+        <li>Frais de scolarité : la plupart des écoles exigent le paiement des frais de scolarité pour toute l’année scolaire avant la demande de permis d’études afin de renforcer la preuve financière et de maximiser les chances d’approbation du visa.</li>
+        <li>Refus de visa : les frais de scolarité sont remboursables si le visa est refusé, sous réserve de la politique de remboursement de l’école et des frais administratifs applicables.</li>
+        <li>Membres de la famille accompagnants : chaque parent accompagnant ou membre de la famille admissible paie 2 000 CAD de frais de service après l’approbation du visa.</li>
+        <li>Tutelle et hébergement : les frais sont payables séparément, le cas échéant.</li>
+        <li>Conditions d’admission : l’admission dépend de l’âge de l’enfant, de ses résultats scolaires antérieurs et des exigences de l’école choisie.</li>
+      </ol>
+    </div>
+  </div>
+</div>
+
+<div class="package-item">
+  <label class="package-label">
+    <input type="radio" name="package" onclick="showPkg('p710')">
+    7.10 <?= pcvc_country_flag('ca') ?>  Visa de visiteur pour le Canada
+  </label>
+  <div id="p710" class="package-details">
+    ➤ Documents et lettre d’invitation : 1 000 USD<br>
+    ➤ Frais de demande de visa : 100 CAD<br>
+    ➤ Frais de biométrie : 85 CAD<br>
+    ➤ Frais de service (après l’approbation du visa) : 2 000 CAD
+  </div>
+</div>
+
+<div class="package-item">
+  <label class="package-label">
+    <input type="radio" name="package" onclick="showPkg('p710b')">
+    7.11 <?= pcvc_country_flag('ca') ?>  Visa de visiteur pour le Canada – avec lettre d’invitation
+  </label>
+  <div id="p710b" class="package-details">
+    ➤ Lettre d’invitation : déjà fournie par le demandeur<br>
+    ➤ Préparation des documents et vérification de la demande de visa : 815 CAD<br>
+    ➤ Frais de demande de visa : 100 CAD<br>
+    ➤ Frais de biométrie : 85 CAD<br>
+    ➤ Frais de service (après l’approbation du visa) : 2 000 CAD<br>
+    <strong>Coût total : 3 000 CAD</strong>
+  </div>
+</div>
+
+<div class="package-item">
+  <label class="package-label">
+    <input type="radio" name="package" onclick="showPkg('p710promo')">
+    7.12 <?= pcvc_country_flag('ca') ?>  Visiter le Canada avec invitation, tarif promotionnel
+  </label>
+  <div id="p710promo" class="package-details">
+    ➤ Frais de lettre d’invitation : 360 CAD<br>
+    ➤ Frais de préparation des documents : 240 CAD<br>
+    ➤ Frais de consultation d’avocat : 400 CAD<br>
+    ➤ Service Fees Après l’approbation du visa : 1 000 CAD<br>
+    <strong>Total de la formule : 2 000 CAD</strong>
+  </div>
+</div>
+
+<div class="package-item">
+  <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p716')">
-    7.20 ÉVALUATION WES – ÉQUIVALENCE INTERNATIONALE
+    7.13 ÉVALUATION WES – ÉQUIVALENCE INTERNATIONALE
   </label>
   <div id="p716" class="package-details">
     <strong>1. Honoraires professionnels : 200 CAD</strong><br>
@@ -1533,7 +1431,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p717')">
-    7.21 ACCOMPAGNEMENT GARANTI POUR L’ÉVALUATION
+    7.14 ACCOMPAGNEMENT GARANTI POUR L’ÉVALUATION
   </label>
   <div id="p717" class="package-details">
     <strong>1. Honoraires professionnels : 200 CAD</strong><br>
@@ -1550,10 +1448,78 @@ button {
   </div>
 </div>
 
+<?php if ($selectedPackageCode === 'p71'): ?>
+<div class="package-item">
+  <label class="package-label">
+    <input type="radio" name="package" onclick="showPkg('p71')">
+    7.15 <?= pcvc_country_flag('us') ?>  Études aux États-Unis (avec prêt)
+  </label>
+  <div id="p71" class="package-details">
+    ✔ Accompagnement à l’admission<br>
+    ➤ Frais d’inscription et de dossier : 150 USD (remboursables si l’admission n’est pas obtenue dans les 4 mois)<br>
+    ➤ Après l’approbation du prêt : 1 200 USD<br>
+    ➤ Frais de préparation à l’entrevue simulée : 150 USD<br>
+    ➤ Après l’approbation du visa : 1 500 USD<br>
+    <strong>Total de la formule : 3 000 USD</strong><br>
+  </div>
+</div>
+<?php endif; ?>
+
+<div class="package-item">
+  <label class="package-label">
+    <input type="radio" name="package" onclick="showPkg('p72')">
+    7.16 <?= pcvc_country_flag('us') ?>  Études aux États-Unis (sans prêt)
+  </label>
+  <div id="p72" class="package-details">
+    ✔ Accompagnement à l’admission<br>
+    ➤ Frais d’inscription et de dossier : 150 USD (remboursables si l’admission n’est pas obtenue dans les 4 mois)<br>
+    ➤ Frais de préparation à l’entrevue simulée : 150 USD<br>
+    ➤ Après l’approbation du visa : 2 000 USD<br>
+    <strong>Total de la formule : 2 300 USD</strong><br>
+  </div>
+</div>
+
+<div class="package-item">
+  <label class="package-label">
+    <input type="radio" name="package" onclick="showPkg('p711')">
+    7.17 <?= pcvc_country_flag('us') ?>  Visa de visiteur pour les États-Unis
+  </label>
+  <div id="p711" class="package-details">
+    ➤ Documents et lettre d’invitation : 1 000 USD<br>
+    ➤ Frais de demande de visa : 185 USD<br>
+    ➤ Frais de service (après l’approbation du visa) : 1 500 USD
+  </div>
+</div>
+
+<div class="package-item">
+  <label class="package-label">
+    <input type="radio" name="package" onclick="showPkg('p73')">
+    7.18 <?= pcvc_country_flag('eu') ?>  Études en Europe (sans prêt)
+  </label>
+  <div id="p73" class="package-details">
+    ➤ Frais d’inscription et de dossier : EUR 250 (remboursables si l’admission n’est pas obtenue dans les 4 mois)<br>
+    ➤ Avant la demande de visa : EUR 250<br>
+    ➤ Après l’approbation du visa : EUR 1,500<br>
+    <strong>Total de la formule : EUR 2,000</strong><br>
+  </div>
+</div>
+
+<div class="package-item">
+  <label class="package-label">
+    <input type="radio" name="package" onclick="showPkg('p712')">
+    7.19 <?= pcvc_country_flag('eu') ?>  Visa de visiteur pour l’Europe
+  </label>
+  <div id="p712" class="package-details">
+    ➤ Documents et lettre d’invitation : 600 €<br>
+    ➤ Frais de demande de visa : 85 à 500 € (selon le pays)<br>
+    ➤ Frais de service (après l’approbation du visa) : 1 000 €
+  </div>
+</div>
+
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p718')">
-    7.22 🇲🇹 Cours professionnels à Malte – pays européen de l’espace Schengen
+    7.20 🇲🇹 Cours professionnels à Malte – pays européen de l’espace Schengen
   </label>
   <div id="p718" class="package-details">
     ➤ Frais d’inscription et de dossier : 250 EUR<br>
@@ -1580,42 +1546,76 @@ button {
 
 <div class="package-item">
   <label class="package-label">
-    <input type="radio" name="package" onclick="showPkg('p719')">
-    7.23 <?= pcvc_country_flag('ca') ?>  Études au secondaire au Canada (sans prêt)
+    <input type="radio" name="package" onclick="showPkg('p77')">
+    7.21 <?= pcvc_country_flag('kr') ?>  Études en Corée du Sud (autofinancées)
   </label>
-  <div id="p719" class="package-details">
-    ➤ Frais d’inscription et de dossier : 450 CAD (remboursables si l’admission n’est pas obtenue dans un délai de 4 mois).<br>
-    ➤ Après l’approbation du visa : 2 050 CAD<br>
-    <strong>🔥 Formule complète d’accompagnement visa : 2 500 CAD</strong><br>
-    <div class="package-notes">
-      <strong>NOTE :</strong>
-      <ol>
-        <li>Frais de scolarité : la plupart des écoles exigent le paiement des frais de scolarité pour toute l’année scolaire avant la demande de permis d’études. Cela permet de démontrer la capacité financière et peut renforcer les chances d’approbation du visa.</li>
-        <li>Refus de visa : les frais de scolarité sont remboursables en cas de refus de visa, sous réserve de la politique de remboursement de l’école et des frais administratifs applicables.</li>
-        <li>Personnes à charge accompagnantes : chaque personne à charge paie 2 000 CAD de frais de service après l’approbation du visa.</li>
-        <li>Tutelle et hébergement : les frais sont payables séparément, le cas échéant.</li>
-      </ol>
-    </div>
+  <div id="p77" class="package-details">
+    ➤ Frais d’inscription et de suivi du dossier : 500 USD (à payer avant le début de l’admission ; remboursables si la lettre d’admission n’est pas obtenue)<br>
+    ➤ Frais de service autofinancés – baccalauréat : 2 000 USD (formation gratuite de coréen pendant 3 mois et orientation avant le départ)<br>
+    ➤ Frais de service autofinancés – maîtrise : 2 400 USD (formation gratuite de coréen pendant 3 mois et orientation avant le départ)<br>
+    ➤ Frais de service autofinancés – doctorat : 2 800 USD (formation gratuite de coréen pendant 3 mois et orientation avant le départ)<br>
+    ✔ Lorsque la lettre d’acceptation finale est approuvée, la moitié (1/2) des frais de service applicables doit être payée avant la demande de visa<br>
+    ✔ Une formation gratuite de coréen (3 mois) et une orientation avant le départ sont offertes au besoin
   </div>
 </div>
 
 <div class="package-item">
   <label class="package-label">
-    <input type="radio" name="package" onclick="showPkg('p720')">
-    7.24 <?= pcvc_country_flag('ca') ?>  Études au primaire au Canada (sans prêt)
+    <input type="radio" name="package" onclick="showPkg('p78')">
+    7.22 <?= pcvc_country_flag('kr') ?>  Visa de visiteur pour la Corée du Sud
   </label>
-  <div id="p720" class="package-details">
-    ➤ Frais d’inscription et de dossier : 450 CAD (remboursables si l’admission n’est pas obtenue dans un délai de 4 mois).<br>
-    ➤ Après l’approbation du visa : 2 050 CAD<br>
-    <strong>🔥 Formule complète d’accompagnement visa : 2 500 CAD</strong><br>
+  <div id="p78" class="package-details">
+    ➤ Frais d’inscription et de dossier : USD 500<br>
+    ➤ Frais de service (payés après réception de la lettre d’invitation et de la lettre de garantie) : 1 500 USD<br>
+    ➤ Les frais de participation varient selon l’organisateur de l’événement.
+  </div>
+</div>
+
+<div class="package-item">
+  <label class="package-label">
+    <input type="radio" name="package" onclick="showPkg('p713')">
+    7.23 Visa de visiteur pour l’Asie
+  </label>
+  <div id="p713" class="package-details">
+    ➤ Documents et lettre d’invitation : 800 USD<br>
+    ➤ Frais de demande de visa : 85 à 500 USD<br>
+    ➤ Frais de service (après l’approbation du visa) : 1 500 USD
+  </div>
+</div>
+
+<div class="package-item">
+  <label class="package-label">
+    <input type="radio" name="package" onclick="showPkg('p79')">
+    7.24 Transfert de crédits (baccalauréat, maîtrise, doctorat)
+  </label>
+  <div id="p79" class="package-details">
+    ➤ Baccalauréat : 920 USD<br>
+    ➤ Maîtrise : 1 220 USD<br>
+    ➤ Doctorat : 1 620 USD
+  </div>
+</div>
+
+<div class="package-item">
+  <label class="package-label">
+    <input type="radio" name="package" onclick="showPkg('p715')">
+    7.25 DOCTORAT AU CANADA, AUX ÉTATS-UNIS, EN EUROPE ET EN ASIE
+  </label>
+  <div id="p715" class="package-details">
+    ➤ Frais d’inscription et de dossier pour le Canada : 500 CAD (remboursables si l’admission n’est pas obtenue dans les 9 mois)<br>
+    ➤ Frais d’inscription et de dossier pour les États-Unis, l’Europe et l’Asie : 350 USD (remboursables si l’admission n’est pas obtenue dans les 9 mois)<br>
+    ➤ Frais de publication d’article (non remboursables) : 280 USD (s’il y a lieu)<br>
+    ➤ Aide à la rédaction de la proposition de recherche de doctorat (non remboursable) : 300 USD (s’il y a lieu)<br>
+    ➤ Frais de demande de visa pour un membre de la famille (non remboursables) : Canada 400 CAD (s’il y a lieu)<br>
+    ➤ Frais de demande de visa pour un membre de la famille (non remboursables) : États-Unis, Europe et Asie 250 USD (s’il y a lieu)<br>
+    ➤ Acompte de scolarité après la lettre d’offre pour le Canada : 1 000 à 5 000 CAD (payé directement à l’école après l’admission)<br>
+    ➤ Acompte de scolarité après la lettre d’offre pour les États-Unis, l’Europe et l’Asie : 500 à 5 000 USD (payé directement à l’école après l’admission)<br>
+    ➤ Après l’approbation du visa pour le Canada : 5 000 CAD<br>
+    ➤ Après l’approbation du visa pour les États-Unis, l’Europe et l’Asie : 4 500 USD<br>
     <div class="package-notes">
-      <strong>NOTE :</strong>
+      <strong>NOTE:</strong>
       <ol>
-        <li>Frais de scolarité : la plupart des écoles exigent le paiement des frais de scolarité pour toute l’année scolaire avant la demande de permis d’études afin de renforcer la preuve financière et de maximiser les chances d’approbation du visa.</li>
-        <li>Refus de visa : les frais de scolarité sont remboursables si le visa est refusé, sous réserve de la politique de remboursement de l’école et des frais administratifs applicables.</li>
-        <li>Membres de la famille accompagnants : chaque parent accompagnant ou membre de la famille admissible paie 2 000 CAD de frais de service après l’approbation du visa.</li>
-        <li>Tutelle et hébergement : les frais sont payables séparément, le cas échéant.</li>
-        <li>Conditions d’admission : l’admission dépend de l’âge de l’enfant, de ses résultats scolaires antérieurs et des exigences de l’école choisie.</li>
+        <li>Acompte de scolarité : 500 à 5 000 CAD, payable directement par l’étudiant.</li>
+        <li>Chaque personne à charge paie 1 000 CAD après l’approbation du visa.</li>
       </ol>
     </div>
   </div>

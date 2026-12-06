@@ -78,7 +78,7 @@ function getPackageDetails(string $code): array
            7.2 USA – Loan-Based
         ========================== */
         'p71' => [
-            'title' => '7.2 Study in the USA (Loan-Based)',
+            'title' => '7.15 Study in the USA (Loan-Based)',
             'lines' => [
                 'Admission Support',
                 'Registration & Application Fee: USD 150 (Refundable if admission is not secured within 4 months)',
@@ -93,7 +93,7 @@ function getPackageDetails(string $code): array
            7.2 USA – Without Loan
         ========================== */
         'p72' => [
-            'title' => '7.2 Study in the USA (Without Loan-Based)',
+            'title' => '7.16 Study in the USA (Without Loan-Based)',
             'lines' => [
                 'Admission Support',
                 'Registration & Application Fee: USD 150 (Refundable if admission is not secured within 4 months)',
@@ -107,7 +107,7 @@ function getPackageDetails(string $code): array
            7.3 Europe – Without Loan
         ========================== */
         'p73' => [
-            'title' => '7.3 Study in Europe (Without Loan-Based)',
+            'title' => '7.18 Study in Europe (Without Loan-Based)',
             'lines' => [
                 'Registration & Application Fee: EUR 250 (Refundable if admission is not secured within 4 months)',
                 'Fees payable before visa application: EUR 250',
@@ -120,7 +120,7 @@ function getPackageDetails(string $code): array
            7.4 Canada – Loan-Based
         ========================== */
         'p74' => [
-            'title' => '7.4 Study in Canada (Loan-Based)',
+            'title' => '7.2 Study in Canada (Loan-Based)',
             'lines' => [
                 'Registration & Application Fee: CAD 450 (Refundable if admission is not secured within 4 months)',
                 'Service Fees (payable after visa approval): CAD 3,050',
@@ -134,7 +134,7 @@ function getPackageDetails(string $code): array
            7.5 Canada – Without Loan
         ========================== */
         'p75' => [
-            'title' => '7.5 Study in Canada (Without Loan-Based)',
+            'title' => '7.3 Study in Canada (Without Loan-Based)',
             'lines' => [
                 'Registration & Application Fee: CAD 450 (Refundable if admission is not secured within 4 months)',
                 'After Visa Approval: CAD 2,050',
@@ -148,7 +148,7 @@ function getPackageDetails(string $code): array
            7.6 Canada – High School Graduate
         ========================== */
         'p76' => [
-            'title' => '7.6 Canada – High School Graduate (Loan-Based)',
+            'title' => '7.4 Canada – High School Graduate (Loan-Based)',
             'lines' => [
                 'Registration & Application Fee: CAD 450',
                 'Study Permit Fees (Embassy): CAD 150',
@@ -167,7 +167,7 @@ function getPackageDetails(string $code): array
            7.7 South Korea – Study
         ========================== */
         'p77' => [
-            'title' => '7.7 Study in South Korea (Self-Sponsored)',
+            'title' => '7.21 Study in South Korea (Self-Sponsored)',
             'lines' => [
                 'Registration & Application Fee: USD 500 (Refundable if admission is not secured)',
                 'Service Fees – Bachelor’s Program: USD 1,800',
@@ -184,7 +184,7 @@ function getPackageDetails(string $code): array
            7.8 South Korea – Visit Visa
         ========================== */
         'p78' => [
-            'title' => '7.8 South Korea Visitor Visa',
+            'title' => '7.22 South Korea Visitor Visa',
             'lines' => [
                 'Registration & Application Fee: USD 500',
                 'Service Fee (Paid After Receiving the Invitation Letter and Guarantee Letter): USD 1,500',
@@ -197,7 +197,7 @@ function getPackageDetails(string $code): array
            7.9 Credit Transfer
         ========================== */
         'p79' => [
-            'title' => '7.9 Credit Transfer (Bachelor, Masters & PhD)',
+            'title' => '7.24 Credit Transfer (Bachelor, Masters & PhD)',
             'lines' => [
                 'Bachelor Program: USD 920',
                 'Masters Program: USD 1,220',
@@ -224,7 +224,7 @@ function getPackageDetails(string $code): array
            7.11 USA Visit Visa
         ========================== */
         'p711' => [
-            'title' => '7.11 USA Visit Visa',
+            'title' => '7.17 USA Visit Visa',
             'lines' => [
                 'Documents Preparation & Invitation Letter: USD 1,000',
                 'Visa Application Fees (Embassy): USD 185',
@@ -237,7 +237,7 @@ function getPackageDetails(string $code): array
            7.12 Europe Visit Visa
         ========================== */
         'p712' => [
-            'title' => '7.12 Europe Visit Visa',
+            'title' => '7.19 Europe Visit Visa',
             'lines' => [
                 'Documents Preparation & Invitation Letter: EUR 600',
                 'Visa Application Fees (Embassy): EUR 85 – EUR 500 (depending on country)',
@@ -250,7 +250,7 @@ function getPackageDetails(string $code): array
            7.13 Asia Visit Visa
         ========================== */
         'p713' => [
-            'title' => '7.13 Asia Visit Visa',
+            'title' => '7.23 Asia Visit Visa',
             'lines' => [
                 'Documents Preparation & Invitation Letter: USD 800',
                 'Visa Application Fees (Embassy): USD 85 – USD 500',

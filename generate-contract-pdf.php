@@ -95,7 +95,7 @@ function getPackageDetails(string $code): array
            7.2 USA – Loan Based
         ========================== */
         'p71' => [
-            'title' => '7.2 Study in the USA (Loan-Based)',
+            'title' => '7.15 Study in the USA (Loan-Based)',
             'lines' => [
                 'Registration & Application Fee: USD 150 (Refundable if admission is not secured within 4 months)',
                 'After Loan Approval: USD 1,200',
@@ -109,7 +109,7 @@ function getPackageDetails(string $code): array
            7.2 USA – Without Loan
         ========================== */
         'p72' => [
-            'title' => '7.2 Study in the USA (Without Loan)',
+            'title' => '7.16 Study in the USA (Without Loan)',
             'lines' => [
                 'Registration & Application Fee: USD 150 (Refundable if admission is not secured within 4 months)',
                 'Mock Interview Preparation Fees: USD 150',
@@ -122,7 +122,7 @@ function getPackageDetails(string $code): array
            7.3 Europe – Without Loan
         ========================== */
         'p73' => [
-            'title' => '7.3 Study in Europe (Without Loan)',
+            'title' => '7.18 Study in Europe (Without Loan)',
             'lines' => [
                 'Registration & Application Fee: EUR 250 (Refundable if admission is not secured within 4 months)',
                 'Before Visa Application: EUR 250',
@@ -135,7 +135,7 @@ function getPackageDetails(string $code): array
            7.4 Canada – Loan Based
         ========================== */
         'p74' => [
-            'title' => '7.4 Study in Canada (Loan-Based)',
+            'title' => '7.2 Study in Canada (Loan-Based)',
             'lines' => [
                 'Registration & Application Fee: CAD 450 (Refundable if admission is not secured within 4 months)',
                 'After Visa Approval: CAD 3,050',
@@ -149,7 +149,7 @@ function getPackageDetails(string $code): array
            7.5 Canada – Without Loan
         ========================== */
         'p75' => [
-            'title' => '7.5 Study in Canada (Without Loan)',
+            'title' => '7.3 Study in Canada (Without Loan)',
             'lines' => [
                 'Registration & Application Fee: CAD 450 (Refundable if admission is not secured within 4 months)',
                 'After Visa Approval: CAD 2,050',
@@ -163,7 +163,7 @@ function getPackageDetails(string $code): array
            7.6 Canada – High School (Loan)
         ========================== */
         'p76' => [
-            'title' => '7.6 Canada – High School Graduate (Loan-Based)',
+            'title' => '7.4 Canada – High School Graduate (Loan-Based)',
             'lines' => [
                 'Registration & Application Fee: CAD 450',
                 'Study Permit Fees (Embassy): CAD 150',
@@ -182,7 +182,7 @@ function getPackageDetails(string $code): array
            7.7 Canada – LOA Without Lawyer
         ========================== */
         'p77loa' => [
-            'title' => '7.7 Study in Canada having LOA (Without Lawyer Consultation)',
+            'title' => '7.5 Study in Canada having LOA (Without Lawyer Consultation)',
             'lines' => [
                 'MIS Registration Fee: CAD 225',
                 'Documents Preparation Fees: CAD 375',
@@ -196,7 +196,7 @@ function getPackageDetails(string $code): array
            7.8 Canada – LOA With Lawyer
         ========================== */
         'p77loalawyer' => [
-            'title' => '7.8 Study in Canada having LOA (Lawyer Consultation)',
+            'title' => '7.6 Study in Canada having LOA (Lawyer Consultation)',
             'lines' => [
                 'MIS Registration Fee: CAD 225',
                 'Documents Preparation Fees: CAD 375',
@@ -211,7 +211,7 @@ function getPackageDetails(string $code): array
            7.9 South Korea – Study
         ========================== */
         'p77' => [
-            'title' => '7.9 Study in South Korea (Self-Sponsored)',
+            'title' => '7.21 Study in South Korea (Self-Sponsored)',
             'lines' => [
                 'Registration and Application Follow-up fees: USD 500 (Must be paid before starting the admission process; refundable if admission letter is not secured)',
                 'Self-Sponsored Service Fees – Bachelor: USD 2,000 (Includes free Korean language training for 3 months & Pre-Departure Orientation)',
@@ -227,7 +227,7 @@ function getPackageDetails(string $code): array
            7.10 South Korea – Visit
         ========================== */
         'p78' => [
-            'title' => '7.10 🇰🇷 South Korea Visitor Visa',
+            'title' => '7.22 🇰🇷 South Korea Visitor Visa',
             'lines' => [
                 'Registration & Application Fee: USD 500',
                 'Service Fee (Paid After Receiving the Invitation Letter and Guarantee Letter): USD 1,500',
@@ -240,7 +240,7 @@ function getPackageDetails(string $code): array
            7.11 Credit Transfer
         ========================== */
         'p79' => [
-            'title' => '7.11 Credit Transfer (Bachelor, Masters, PhD)',
+            'title' => '7.24 Credit Transfer (Bachelor, Masters, PhD)',
             'lines' => [
                 'Bachelor Program: USD 920',
                 'Masters Program: USD 1,220',
@@ -253,7 +253,7 @@ function getPackageDetails(string $code): array
            7.12 Canada Visit Visa
         ========================== */
         'p710' => [
-            'title' => '7.12 Canada Visit Visa',
+            'title' => '7.10 Canada Visit Visa',
             'lines' => [
                 'Documents & Invitation Letter: USD 1,000',
                 'Visa Application Fees: CAD 100',
@@ -267,7 +267,7 @@ function getPackageDetails(string $code): array
            7.13 Canada Visit Visa – With Invitation Letter
         ========================== */
         'p710b' => [
-            'title' => '7.13 Canada Visit Visa – With Invitation Letter',
+            'title' => '7.11 Canada Visit Visa – With Invitation Letter',
             'lines' => [
                 'Invitation Letter: Already Provided by Applicant',
                 'Document Preparation and Visa Application Screening: CAD 815',
@@ -283,7 +283,7 @@ function getPackageDetails(string $code): array
            7.14 Visit Canada with Invitation on Promotion
         ========================== */
         'p710promo' => [
-            'title' => '7.14 Visit Canada with Invitation on Promotion',
+            'title' => '7.12 Visit Canada with Invitation on Promotion',
             'lines' => [
                 'Invitation Fees: CAD 360',
                 'Documents Preparation Fees: CAD 240',
@@ -297,7 +297,7 @@ function getPackageDetails(string $code): array
            7.15 USA Visit Visa
         ========================== */
         'p711' => [
-            'title' => '7.15 USA Visit Visa',
+            'title' => '7.17 USA Visit Visa',
             'lines' => [
                 'Documents & Invitation Letter: USD 1,000',
                 'Visa Application Fees: USD 185',
@@ -310,7 +310,7 @@ function getPackageDetails(string $code): array
            7.16 Europe Visit Visa
         ========================== */
         'p712' => [
-            'title' => '7.16 Europe Visit Visa',
+            'title' => '7.19 Europe Visit Visa',
             'lines' => [
                 'Documents & Invitation Letter: €600',
                 'Visa Application Fees: €85 – €500 (depending on country)',
@@ -323,7 +323,7 @@ function getPackageDetails(string $code): array
            7.17 Asia Visit Visa
         ========================== */
         'p713' => [
-            'title' => '7.17 Asia Visit Visa',
+            'title' => '7.23 Asia Visit Visa',
             'lines' => [
                 'Documents & Invitation Letter: USD 800',
                 'Visa Application Fees: USD 85 – USD 500',
@@ -336,7 +336,7 @@ function getPackageDetails(string $code): array
            7.18 Short Courses - Canada
         ========================== */
         'p714' => [
-            'title' => '7.18 SHORT COURSES-CANADA',
+            'title' => '7.7 SHORT COURSES-CANADA',
             'lines' => [
                 'Registration & Application Fee: CAD 450 (Refundable if admission is not secured within 2 weeks)',
                 'Registration & Application Fee for Family Member: CAD 200 (If applicable)',
@@ -354,7 +354,7 @@ function getPackageDetails(string $code): array
            7.19 Study PhD in Multiple Destinations
         ========================== */
         'p715' => [
-            'title' => '7.19 STUDY PhD IN CANADA-USA-EUROPE & ASIA',
+            'title' => '7.25 STUDY PhD IN CANADA-USA-EUROPE & ASIA',
             'lines' => [
                 'Registration & Application Fee for Canada: CAD 500 (Refundable if admission is not secured within 9 months)',
                 'Registration & Application Fee for USA, Europe & Asia: USD 350 (Refundable if admission is not secured within 9 months)',
@@ -376,7 +376,7 @@ function getPackageDetails(string $code): array
            7.20 WES Evaluation – International Equivalence
         ========================== */
         'p716' => [
-            'title' => '7.20 WES EVALUATION – INTERNATIONAL EQUIVALENCE',
+            'title' => '7.13 WES EVALUATION – INTERNATIONAL EQUIVALENCE',
             'lines' => [
                 '1. Professional Service Fees: CAD 200 — The fee includes professional consultation, guidance, document preparation assistance, and personalized support throughout the WES evaluation process.',
                 '2. Application & Processing Costs: CAD 300 — The amount covers application-related expenses, communication with institutions, document handling, and processing follow-up during the evaluation procedure.',
@@ -391,7 +391,7 @@ function getPackageDetails(string $code): array
            7.21 Guaranteed Evaluation Support
         ========================== */
         'p717' => [
-            'title' => '7.21 GUARANTEED EVALUATION SUPPORT!',
+            'title' => '7.14 GUARANTEED EVALUATION SUPPORT!',
             'lines' => [
                 '1. Professional Service Fees: CAD 200 — The fee includes professional consultation, guidance, document preparation assistance, and personalized support throughout the all evaluation process.',
                 '2. Application & Processing Costs: CAD 300 — The amount covers application-related expenses, communication with institutions, document handling, and processing follow-up during the evaluation procedure.',
@@ -407,7 +407,7 @@ function getPackageDetails(string $code): array
            7.22 Malta – Professional courses
         ========================== */
         'p718' => [
-            'title' => '7.22 Study Professional Courses in Malta – European Schengen Country',
+            'title' => '7.20 Study Professional Courses in Malta – European Schengen Country',
             'lines' => [
                 'Registration & Application Fee: EUR 250',
                 'After Visa Approval: EUR 1,750',
@@ -430,7 +430,7 @@ function getPackageDetails(string $code): array
            7.23 Canada – High School Without Loan
         ========================== */
         'p719' => [
-            'title' => '7.23 Study High School in Canada (Without Loan)',
+            'title' => '7.8 Study High School in Canada (Without Loan)',
             'lines' => [
                 'Registration & Application Fee: CAD 450 (Refundable if admission is not secured within 4 months).',
                 'After Visa Approval: CAD 2,050',
@@ -448,7 +448,7 @@ function getPackageDetails(string $code): array
            7.24 Canada – Primary School Without Loan
         ========================== */
         'p720' => [
-            'title' => '7.24 Study Primary School in Canada (Without Loan)',
+            'title' => '7.9 Study Primary School in Canada (Without Loan)',
             'lines' => [
                 'Registration & Application Fee: CAD 450 (Refundable if admission is not secured within 4 months).',
                 'After Visa Approval: CAD 2,050',

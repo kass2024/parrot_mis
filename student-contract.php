@@ -1209,54 +1209,10 @@ button {
   </div>
 </div>
 
-<?php if ($selectedPackageCode === 'p71'): ?>
-<div class="package-item">
-  <label class="package-label">
-    <input type="radio" name="package" onclick="showPkg('p71')">
-    7.2 <?= pcvc_country_flag('us') ?>  Study in the USA (Loan-Based)
-  </label>
-  <div id="p71" class="package-details">
-    ✔ Admission Support<br>
-    ➤ Registration & Application Fee: USD 150 (Refundable if admission is not secured within 4 months)<br>
-    ➤ After Loan Approval: USD 1,200<br>
-    ➤ MOCK Interview Preparation Fees: USD 150<br>
-    ➤ After Visa Approval: USD 1,500<br>
-    <strong>Total Package: USD 3,000</strong><br>
-  </div>
-</div>
-<?php endif; ?>
-
-<div class="package-item">
-  <label class="package-label">
-    <input type="radio" name="package" onclick="showPkg('p72')">
-    7.2 <?= pcvc_country_flag('us') ?>  Study in the USA (Without Loan)
-  </label>
-  <div id="p72" class="package-details">
-    ✔ Admission Support<br>
-    ➤ Registration & Application Fee: USD 150 (Refundable if admission is not secured within 4 months)<br>
-    ➤ MOCK Interview Preparation Fees: USD 150<br>
-    ➤ After Visa Approval: USD 2,000<br>
-    <strong>Total Package: USD 2,300</strong><br>
-  </div>
-</div>
-
-<div class="package-item">
-  <label class="package-label">
-    <input type="radio" name="package" onclick="showPkg('p73')">
-    7.3 <?= pcvc_country_flag('eu') ?>  Study in Europe (Without Loan)
-  </label>
-  <div id="p73" class="package-details">
-    ➤ Registration & Application Fee: EUR 250 (Refundable if admission is not secured within 4 months)<br>
-    ➤ Before Visa Application: EUR 250<br>
-    ➤ After Visa Approval: EUR 1,500<br>
-    <strong>Total Package: EUR 2,000</strong><br>
-  </div>
-</div>
-
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p74')">
-    7.4 <?= pcvc_country_flag('ca') ?>  Study in Canada (Loan-Based)
+    7.2 <?= pcvc_country_flag('ca') ?>  Study in Canada (Loan-Based)
   </label>
   <div id="p74" class="package-details">
     ➤ Registration & Application Fee: CAD 450 (Refundable if admission is not secured within 4 months)<br>
@@ -1275,7 +1231,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p75')">
-    7.5 <?= pcvc_country_flag('ca') ?>  Study in Canada (Without Loan)
+    7.3 <?= pcvc_country_flag('ca') ?>  Study in Canada (Without Loan)
   </label>
   <div id="p75" class="package-details">
     ➤ Registration & Application Fee: CAD 450 (Refundable if admission is not secured within 4 months)<br>
@@ -1294,7 +1250,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p76')">
-    7.6 <?= pcvc_country_flag('ca') ?>  Canada – High School Graduate (Loan-Based)
+    7.4 <?= pcvc_country_flag('ca') ?>  Canada – High School Graduate (Loan-Based)
   </label>
   <div id="p76" class="package-details">
     ➤ Registration & Application Fee: CAD 450<br>
@@ -1318,7 +1274,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p77loa')">
-    7.7 <?= pcvc_country_flag('ca') ?>  Study in Canada having LOA (Without Lawyer Consultation)
+    7.5 <?= pcvc_country_flag('ca') ?>  Study in Canada having LOA (Without Lawyer Consultation)
   </label>
   <div id="p77loa" class="package-details">
     ➤ MIS Registration Fee: CAD 225<br>
@@ -1332,7 +1288,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p77loalawyer')">
-    7.8 <?= pcvc_country_flag('ca') ?>  Study in Canada having LOA (Lawyer Consultation)
+    7.6 <?= pcvc_country_flag('ca') ?>  Study in Canada having LOA (Lawyer Consultation)
   </label>
   <div id="p77loalawyer" class="package-details">
     ➤ MIS Registration Fee: CAD 225<br>
@@ -1346,125 +1302,8 @@ button {
 
 <div class="package-item">
   <label class="package-label">
-    <input type="radio" name="package" onclick="showPkg('p77')">
-    7.9 <?= pcvc_country_flag('kr') ?>  Study in South Korea (Self-Sponsored)
-  </label>
-  <div id="p77" class="package-details">
-    ➤ Registration and Application Follow-up fees: USD 500 (Must be paid before starting the admission process; refundable if admission letter is not secured)<br>
-    ➤ Self-Sponsored Service Fees – Bachelor: USD 2,000 (Includes free Korean language training for 3 months & Pre-Departure Orientation)<br>
-    ➤ Self-Sponsored Service Fees – Master’s: USD 2,400 (Includes free Korean language training for 3 months & Pre-Departure Orientation)<br>
-    ➤ Self-Sponsored Service Fees – PhD: USD 2,800 (Includes free Korean language training for 3 months & Pre-Departure Orientation)<br>
-    ✔ Once the Final Acceptance Letter is approved, one-half (1/2) of the applicable service fees must be paid before the visa application<br>
-    ✔ Free Korean language training (3 months) and Pre-Departure Orientation are provided if needed
-  </div>
-</div>
-
-<div class="package-item">
-  <label class="package-label">
-    <input type="radio" name="package" onclick="showPkg('p78')">
-    7.10 <?= pcvc_country_flag('kr') ?>  South Korea Visitor Visa
-  </label>
-  <div id="p78" class="package-details">
-    ➤ Registration & Application Fee: USD 500<br>
-    ➤ Service Fee (Paid After Receiving the Invitation Letter and Guarantee Letter): USD 1,500<br>
-    ➤ Participation fees vary depending on the event organizer.
-  </div>
-</div>
-
-<div class="package-item">
-  <label class="package-label">
-    <input type="radio" name="package" onclick="showPkg('p79')">
-    7.11 Credit Transfer (Bachelor, Masters, PhD)
-  </label>
-  <div id="p79" class="package-details">
-    ➤ Bachelor: USD 920<br>
-    ➤ Masters: USD 1,220<br>
-    ➤ PhD: USD 1,620
-  </div>
-</div>
-
-<div class="package-item">
-  <label class="package-label">
-    <input type="radio" name="package" onclick="showPkg('p710')">
-    7.12 <?= pcvc_country_flag('ca') ?>  Canada Visit Visa
-  </label>
-  <div id="p710" class="package-details">
-    ➤ Documents & Invitation Letter: USD 1,000<br>
-    ➤ Visa Application Fees: CAD 100<br>
-    ➤ Biometrics Fees: CAD 85<br>
-    ➤ Service Fees (After Visa Approval): CAD 2,000
-  </div>
-</div>
-
-<div class="package-item">
-  <label class="package-label">
-    <input type="radio" name="package" onclick="showPkg('p710b')">
-    7.13 <?= pcvc_country_flag('ca') ?>  Canada Visit Visa – With Invitation Letter
-  </label>
-  <div id="p710b" class="package-details">
-    ➤ Invitation Letter: Already Provided by Applicant<br>
-    ➤ Document Preparation and Visa Application Screening: CAD 815<br>
-    ➤ Visa Application Fee: CAD 100<br>
-    ➤ Biometrics Fee: CAD 85<br>
-    ➤ Service Fee (After Visa Approval): CAD 2,000<br>
-    <strong>Total Cost: CAD 3,000</strong>
-  </div>
-</div>
-
-<div class="package-item">
-  <label class="package-label">
-    <input type="radio" name="package" onclick="showPkg('p710promo')">
-    7.14 <?= pcvc_country_flag('ca') ?>  Visit Canada with Invitation on Promotion
-  </label>
-  <div id="p710promo" class="package-details">
-    ➤ Invitation Fees: CAD 360<br>
-    ➤ Documents Preparation Fees: CAD 240<br>
-    ➤ Lawyer Consultation Fees: CAD 400<br>
-    ➤ Service Fees After Visa Approval: CAD 1,000<br>
-    <strong>Total Package: CAD 2,000</strong>
-  </div>
-</div>
-
-<div class="package-item">
-  <label class="package-label">
-    <input type="radio" name="package" onclick="showPkg('p711')">
-    7.15 <?= pcvc_country_flag('us') ?>  USA Visit Visa
-  </label>
-  <div id="p711" class="package-details">
-    ➤ Documents & Invitation Letter: USD 1,000<br>
-    ➤ Visa Application Fees: USD 185<br>
-    ➤ Service Fees (After Visa Approval): USD 1,500
-  </div>
-</div>
-
-<div class="package-item">
-  <label class="package-label">
-    <input type="radio" name="package" onclick="showPkg('p712')">
-    7.16 <?= pcvc_country_flag('eu') ?>  Europe Visit Visa
-  </label>
-  <div id="p712" class="package-details">
-    ➤ Documents & Invitation Letter: €600<br>
-    ➤ Visa Application Fees: €85 – €500 (depending on country)<br>
-    ➤ Service Fees (After Visa Approval): €1,000
-  </div>
-</div>
-
-<div class="package-item">
-  <label class="package-label">
-    <input type="radio" name="package" onclick="showPkg('p713')">
-    7.17 Asia Visit Visa
-  </label>
-  <div id="p713" class="package-details">
-    ➤ Documents & Invitation Letter: USD 800<br>
-    ➤ Visa Application Fees: USD 85 – USD 500<br>
-    ➤ Service Fees (After Visa Approval): USD 1,500
-  </div>
-</div>
-
-<div class="package-item">
-  <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p714')">
-    7.18 SHORT COURSES-CANADA
+    7.7 SHORT COURSES-CANADA
   </label>
   <div id="p714" class="package-details">
     ➤ Registration & Application Fee: CAD 450 (Refundable if admission is not secured within 2 weeks)<br>
@@ -1486,25 +1325,20 @@ button {
 
 <div class="package-item">
   <label class="package-label">
-    <input type="radio" name="package" onclick="showPkg('p715')">
-    7.19 STUDY PhD IN CANADA-USA-EUROPE & ASIA
+    <input type="radio" name="package" onclick="showPkg('p719')">
+    7.8 <?= pcvc_country_flag('ca') ?>  Study High School in Canada (Without Loan)
   </label>
-  <div id="p715" class="package-details">
-    ➤ Registration & Application Fee for Canada: CAD 500 (Refundable if admission is not secured within 9 months)<br>
-    ➤ Registration & Application Fee for USA, Europe & Asia: USD 350 (Refundable if admission is not secured within 9 months)<br>
-    ➤ Paper Publication Fee (Non-Refundable): USD 280 (If applicable)<br>
-    ➤ Assistance for PhD Research Proposal Writing (Non-Refundable): USD 300 (If applicable)<br>
-    ➤ Visa Application Fee for Family Member (Non-Refundable): Canada CAD 400 (If applicable)<br>
-    ➤ Visa Application Fee for Family Member (Non-Refundable): USA, Europe & Asia USD 250 (If applicable)<br>
-    ➤ Tuition Fees Deposit after getting offer letter for Canada: CAD 1,000 to CAD 5,000 (Paid directly to school after getting admission)<br>
-    ➤ Tuition Fees Deposit after getting offer letter for USA, Europe & Asia: USD 500 to USD 5,000 (Paid directly to school after getting admission)<br>
-    ➤ After Visa Approval for Canada: CAD 5,000<br>
-    ➤ After Visa Approval for USA, Europe & Asia: USD 4,500<br>
+  <div id="p719" class="package-details">
+    ➤ Registration &amp; Application Fee: CAD 450 (Refundable if admission is not secured within 4 months).<br>
+    ➤ After Visa Approval: CAD 2,050<br>
+    <strong>🔥 Complete Visa Support Package: CAD 2,500</strong><br>
     <div class="package-notes">
       <strong>NOTE:</strong>
       <ol>
-        <li>Tuition deposit: CAD 500–5,000 payable directly by the Student.</li>
-        <li>Each dependent pays CAD 1,000 after visa approval.</li>
+        <li>Tuition Fees: Most schools require payment of the full academic year's tuition fees before the study permit application. This helps demonstrate financial preparedness and may strengthen the chances of visa approval.</li>
+        <li>Visa Refusal: Tuition fees are refundable in the event of visa refusal, subject to the school's refund policy and applicable administrative charges.</li>
+        <li>Accompanying Dependents: Each dependent pays CAD 2,000 in service fees after visa approval.</li>
+        <li>Custodianship and Accommodation: Fees are payable separately, where applicable.</li>
       </ol>
     </div>
   </div>
@@ -1512,8 +1346,72 @@ button {
 
 <div class="package-item">
   <label class="package-label">
+    <input type="radio" name="package" onclick="showPkg('p720')">
+    7.9 <?= pcvc_country_flag('ca') ?>  Study Primary School in Canada (Without Loan)
+  </label>
+  <div id="p720" class="package-details">
+    ➤ Registration &amp; Application Fee: CAD 450 (Refundable if admission is not secured within 4 months).<br>
+    ➤ After Visa Approval: CAD 2,050<br>
+    <strong>🔥 Complete Visa Support Package: CAD 2,500</strong><br>
+    <div class="package-notes">
+      <strong>NOTE:</strong>
+      <ol>
+        <li>Tuition Fees: Most schools require payment of the full academic year's tuition fees before submitting the study permit application to strengthen financial evidence and maximize the chances of visa approval.</li>
+        <li>Visa Refusal: Tuition fees are refundable if the visa is refused, subject to the school's refund policy and applicable administrative charges.</li>
+        <li>Accompanying Family Members: Each accompanying parent or eligible family member pays CAD 2,000 in service fees after visa approval.</li>
+        <li>Custodianship and Accommodation: Fees are payable separately, where applicable.</li>
+        <li>Admission Requirements: Admission depends on the child's age, previous academic records and the selected school's requirements.</li>
+      </ol>
+    </div>
+  </div>
+</div>
+
+<div class="package-item">
+  <label class="package-label">
+    <input type="radio" name="package" onclick="showPkg('p710')">
+    7.10 <?= pcvc_country_flag('ca') ?>  Canada Visit Visa
+  </label>
+  <div id="p710" class="package-details">
+    ➤ Documents & Invitation Letter: USD 1,000<br>
+    ➤ Visa Application Fees: CAD 100<br>
+    ➤ Biometrics Fees: CAD 85<br>
+    ➤ Service Fees (After Visa Approval): CAD 2,000
+  </div>
+</div>
+
+<div class="package-item">
+  <label class="package-label">
+    <input type="radio" name="package" onclick="showPkg('p710b')">
+    7.11 <?= pcvc_country_flag('ca') ?>  Canada Visit Visa – With Invitation Letter
+  </label>
+  <div id="p710b" class="package-details">
+    ➤ Invitation Letter: Already Provided by Applicant<br>
+    ➤ Document Preparation and Visa Application Screening: CAD 815<br>
+    ➤ Visa Application Fee: CAD 100<br>
+    ➤ Biometrics Fee: CAD 85<br>
+    ➤ Service Fee (After Visa Approval): CAD 2,000<br>
+    <strong>Total Cost: CAD 3,000</strong>
+  </div>
+</div>
+
+<div class="package-item">
+  <label class="package-label">
+    <input type="radio" name="package" onclick="showPkg('p710promo')">
+    7.12 <?= pcvc_country_flag('ca') ?>  Visit Canada with Invitation on Promotion
+  </label>
+  <div id="p710promo" class="package-details">
+    ➤ Invitation Fees: CAD 360<br>
+    ➤ Documents Preparation Fees: CAD 240<br>
+    ➤ Lawyer Consultation Fees: CAD 400<br>
+    ➤ Service Fees After Visa Approval: CAD 1,000<br>
+    <strong>Total Package: CAD 2,000</strong>
+  </div>
+</div>
+
+<div class="package-item">
+  <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p716')">
-    7.20 WES EVALUATION – INTERNATIONAL EQUIVALENCE
+    7.13 WES EVALUATION – INTERNATIONAL EQUIVALENCE
   </label>
   <div id="p716" class="package-details">
     <strong>1. Professional Service Fees: CAD 200</strong><br>
@@ -1533,7 +1431,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p717')">
-    7.21 GUARANTEED EVALUATION SUPPORT!
+    7.14 GUARANTEED EVALUATION SUPPORT!
   </label>
   <div id="p717" class="package-details">
     <strong>1. Professional Service Fees: CAD 200</strong><br>
@@ -1550,10 +1448,78 @@ button {
   </div>
 </div>
 
+<?php if ($selectedPackageCode === 'p71'): ?>
+<div class="package-item">
+  <label class="package-label">
+    <input type="radio" name="package" onclick="showPkg('p71')">
+    7.15 <?= pcvc_country_flag('us') ?>  Study in the USA (Loan-Based)
+  </label>
+  <div id="p71" class="package-details">
+    ✔ Admission Support<br>
+    ➤ Registration & Application Fee: USD 150 (Refundable if admission is not secured within 4 months)<br>
+    ➤ After Loan Approval: USD 1,200<br>
+    ➤ MOCK Interview Preparation Fees: USD 150<br>
+    ➤ After Visa Approval: USD 1,500<br>
+    <strong>Total Package: USD 3,000</strong><br>
+  </div>
+</div>
+<?php endif; ?>
+
+<div class="package-item">
+  <label class="package-label">
+    <input type="radio" name="package" onclick="showPkg('p72')">
+    7.16 <?= pcvc_country_flag('us') ?>  Study in the USA (Without Loan)
+  </label>
+  <div id="p72" class="package-details">
+    ✔ Admission Support<br>
+    ➤ Registration & Application Fee: USD 150 (Refundable if admission is not secured within 4 months)<br>
+    ➤ MOCK Interview Preparation Fees: USD 150<br>
+    ➤ After Visa Approval: USD 2,000<br>
+    <strong>Total Package: USD 2,300</strong><br>
+  </div>
+</div>
+
+<div class="package-item">
+  <label class="package-label">
+    <input type="radio" name="package" onclick="showPkg('p711')">
+    7.17 <?= pcvc_country_flag('us') ?>  USA Visit Visa
+  </label>
+  <div id="p711" class="package-details">
+    ➤ Documents & Invitation Letter: USD 1,000<br>
+    ➤ Visa Application Fees: USD 185<br>
+    ➤ Service Fees (After Visa Approval): USD 1,500
+  </div>
+</div>
+
+<div class="package-item">
+  <label class="package-label">
+    <input type="radio" name="package" onclick="showPkg('p73')">
+    7.18 <?= pcvc_country_flag('eu') ?>  Study in Europe (Without Loan)
+  </label>
+  <div id="p73" class="package-details">
+    ➤ Registration & Application Fee: EUR 250 (Refundable if admission is not secured within 4 months)<br>
+    ➤ Before Visa Application: EUR 250<br>
+    ➤ After Visa Approval: EUR 1,500<br>
+    <strong>Total Package: EUR 2,000</strong><br>
+  </div>
+</div>
+
+<div class="package-item">
+  <label class="package-label">
+    <input type="radio" name="package" onclick="showPkg('p712')">
+    7.19 <?= pcvc_country_flag('eu') ?>  Europe Visit Visa
+  </label>
+  <div id="p712" class="package-details">
+    ➤ Documents & Invitation Letter: €600<br>
+    ➤ Visa Application Fees: €85 – €500 (depending on country)<br>
+    ➤ Service Fees (After Visa Approval): €1,000
+  </div>
+</div>
+
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p718')">
-    7.22 🇲🇹 Study Professional Courses in Malta – European Schengen Country
+    7.20 🇲🇹 Study Professional Courses in Malta – European Schengen Country
   </label>
   <div id="p718" class="package-details">
     ➤ Registration &amp; Application Fee: EUR 250<br>
@@ -1580,42 +1546,76 @@ button {
 
 <div class="package-item">
   <label class="package-label">
-    <input type="radio" name="package" onclick="showPkg('p719')">
-    7.23 <?= pcvc_country_flag('ca') ?>  Study High School in Canada (Without Loan)
+    <input type="radio" name="package" onclick="showPkg('p77')">
+    7.21 <?= pcvc_country_flag('kr') ?>  Study in South Korea (Self-Sponsored)
   </label>
-  <div id="p719" class="package-details">
-    ➤ Registration &amp; Application Fee: CAD 450 (Refundable if admission is not secured within 4 months).<br>
-    ➤ After Visa Approval: CAD 2,050<br>
-    <strong>🔥 Complete Visa Support Package: CAD 2,500</strong><br>
-    <div class="package-notes">
-      <strong>NOTE:</strong>
-      <ol>
-        <li>Tuition Fees: Most schools require payment of the full academic year's tuition fees before the study permit application. This helps demonstrate financial preparedness and may strengthen the chances of visa approval.</li>
-        <li>Visa Refusal: Tuition fees are refundable in the event of visa refusal, subject to the school's refund policy and applicable administrative charges.</li>
-        <li>Accompanying Dependents: Each dependent pays CAD 2,000 in service fees after visa approval.</li>
-        <li>Custodianship and Accommodation: Fees are payable separately, where applicable.</li>
-      </ol>
-    </div>
+  <div id="p77" class="package-details">
+    ➤ Registration and Application Follow-up fees: USD 500 (Must be paid before starting the admission process; refundable if admission letter is not secured)<br>
+    ➤ Self-Sponsored Service Fees – Bachelor: USD 2,000 (Includes free Korean language training for 3 months & Pre-Departure Orientation)<br>
+    ➤ Self-Sponsored Service Fees – Master’s: USD 2,400 (Includes free Korean language training for 3 months & Pre-Departure Orientation)<br>
+    ➤ Self-Sponsored Service Fees – PhD: USD 2,800 (Includes free Korean language training for 3 months & Pre-Departure Orientation)<br>
+    ✔ Once the Final Acceptance Letter is approved, one-half (1/2) of the applicable service fees must be paid before the visa application<br>
+    ✔ Free Korean language training (3 months) and Pre-Departure Orientation are provided if needed
   </div>
 </div>
 
 <div class="package-item">
   <label class="package-label">
-    <input type="radio" name="package" onclick="showPkg('p720')">
-    7.24 <?= pcvc_country_flag('ca') ?>  Study Primary School in Canada (Without Loan)
+    <input type="radio" name="package" onclick="showPkg('p78')">
+    7.22 <?= pcvc_country_flag('kr') ?>  South Korea Visitor Visa
   </label>
-  <div id="p720" class="package-details">
-    ➤ Registration &amp; Application Fee: CAD 450 (Refundable if admission is not secured within 4 months).<br>
-    ➤ After Visa Approval: CAD 2,050<br>
-    <strong>🔥 Complete Visa Support Package: CAD 2,500</strong><br>
+  <div id="p78" class="package-details">
+    ➤ Registration & Application Fee: USD 500<br>
+    ➤ Service Fee (Paid After Receiving the Invitation Letter and Guarantee Letter): USD 1,500<br>
+    ➤ Participation fees vary depending on the event organizer.
+  </div>
+</div>
+
+<div class="package-item">
+  <label class="package-label">
+    <input type="radio" name="package" onclick="showPkg('p713')">
+    7.23 Asia Visit Visa
+  </label>
+  <div id="p713" class="package-details">
+    ➤ Documents & Invitation Letter: USD 800<br>
+    ➤ Visa Application Fees: USD 85 – USD 500<br>
+    ➤ Service Fees (After Visa Approval): USD 1,500
+  </div>
+</div>
+
+<div class="package-item">
+  <label class="package-label">
+    <input type="radio" name="package" onclick="showPkg('p79')">
+    7.24 Credit Transfer (Bachelor, Masters, PhD)
+  </label>
+  <div id="p79" class="package-details">
+    ➤ Bachelor: USD 920<br>
+    ➤ Masters: USD 1,220<br>
+    ➤ PhD: USD 1,620
+  </div>
+</div>
+
+<div class="package-item">
+  <label class="package-label">
+    <input type="radio" name="package" onclick="showPkg('p715')">
+    7.25 STUDY PhD IN CANADA-USA-EUROPE & ASIA
+  </label>
+  <div id="p715" class="package-details">
+    ➤ Registration & Application Fee for Canada: CAD 500 (Refundable if admission is not secured within 9 months)<br>
+    ➤ Registration & Application Fee for USA, Europe & Asia: USD 350 (Refundable if admission is not secured within 9 months)<br>
+    ➤ Paper Publication Fee (Non-Refundable): USD 280 (If applicable)<br>
+    ➤ Assistance for PhD Research Proposal Writing (Non-Refundable): USD 300 (If applicable)<br>
+    ➤ Visa Application Fee for Family Member (Non-Refundable): Canada CAD 400 (If applicable)<br>
+    ➤ Visa Application Fee for Family Member (Non-Refundable): USA, Europe & Asia USD 250 (If applicable)<br>
+    ➤ Tuition Fees Deposit after getting offer letter for Canada: CAD 1,000 to CAD 5,000 (Paid directly to school after getting admission)<br>
+    ➤ Tuition Fees Deposit after getting offer letter for USA, Europe & Asia: USD 500 to USD 5,000 (Paid directly to school after getting admission)<br>
+    ➤ After Visa Approval for Canada: CAD 5,000<br>
+    ➤ After Visa Approval for USA, Europe & Asia: USD 4,500<br>
     <div class="package-notes">
       <strong>NOTE:</strong>
       <ol>
-        <li>Tuition Fees: Most schools require payment of the full academic year's tuition fees before submitting the study permit application to strengthen financial evidence and maximize the chances of visa approval.</li>
-        <li>Visa Refusal: Tuition fees are refundable if the visa is refused, subject to the school's refund policy and applicable administrative charges.</li>
-        <li>Accompanying Family Members: Each accompanying parent or eligible family member pays CAD 2,000 in service fees after visa approval.</li>
-        <li>Custodianship and Accommodation: Fees are payable separately, where applicable.</li>
-        <li>Admission Requirements: Admission depends on the child's age, previous academic records and the selected school's requirements.</li>
+        <li>Tuition deposit: CAD 500–5,000 payable directly by the Student.</li>
+        <li>Each dependent pays CAD 1,000 after visa approval.</li>
       </ol>
     </div>
   </div>

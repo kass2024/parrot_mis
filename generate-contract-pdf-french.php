@@ -95,7 +95,7 @@ function getFrenchPackageDetails(string $code): array
            7.2 USA – Loan Based
         ========================== */
         'p71' => [
-            'title' => '7.2 Études aux États-Unis (avec prêt)',
+            'title' => '7.15 Études aux États-Unis (avec prêt)',
             'lines' => [
                 'Frais d’inscription et de dossier : 150 USD (remboursables si l’admission n’est pas obtenue dans les 4 mois)',
                 'Après l’approbation du prêt : 1 200 USD',
@@ -109,7 +109,7 @@ function getFrenchPackageDetails(string $code): array
            7.2 USA – Without Loan
         ========================== */
         'p72' => [
-            'title' => '7.2 Études aux États-Unis (sans prêt)',
+            'title' => '7.16 Études aux États-Unis (sans prêt)',
             'lines' => [
                 'Frais d’inscription et de dossier : 150 USD (remboursables si l’admission n’est pas obtenue dans les 4 mois)',
                 'Frais de préparation à l’entrevue simulée : 150 USD',
@@ -122,7 +122,7 @@ function getFrenchPackageDetails(string $code): array
            7.3 Europe – Without Loan
         ========================== */
         'p73' => [
-            'title' => '7.3 Études en Europe (sans prêt)',
+            'title' => '7.18 Études en Europe (sans prêt)',
             'lines' => [
                 'Frais d’inscription et de dossier : EUR 250 (remboursables si l’admission n’est pas obtenue dans les 4 mois)',
                 'Avant la demande de visa : EUR 250',
@@ -135,7 +135,7 @@ function getFrenchPackageDetails(string $code): array
            7.4 Canada – Loan Based
         ========================== */
         'p74' => [
-            'title' => '7.4 Études au Canada (avec prêt)',
+            'title' => '7.2 Études au Canada (avec prêt)',
             'lines' => [
                 'Frais d’inscription et de dossier : 450 CAD (remboursables si l’admission n’est pas obtenue dans les 4 mois)',
                 'Après l’approbation du visa : 3 050 CAD',
@@ -149,7 +149,7 @@ function getFrenchPackageDetails(string $code): array
            7.5 Canada – Without Loan
         ========================== */
         'p75' => [
-            'title' => '7.5 Études au Canada (sans prêt)',
+            'title' => '7.3 Études au Canada (sans prêt)',
             'lines' => [
                 'Frais d’inscription et de dossier : 450 CAD (remboursables si l’admission n’est pas obtenue dans les 4 mois)',
                 'Après l’approbation du visa : 2 050 CAD',
@@ -163,7 +163,7 @@ function getFrenchPackageDetails(string $code): array
            7.6 Canada – High School (Loan)
         ========================== */
         'p76' => [
-            'title' => '7.6 Canada – Diplômé du secondaire (avec prêt)',
+            'title' => '7.4 Canada – Diplômé du secondaire (avec prêt)',
             'lines' => [
                 'Frais d’inscription et de dossier : CAD 450',
                 'Frais de permis d’études (ambassade) : 150 CAD',
@@ -182,7 +182,7 @@ function getFrenchPackageDetails(string $code): array
            7.7 Canada – LOA Without Lawyer
         ========================== */
         'p77loa' => [
-            'title' => '7.7 Études au Canada avec lettre d’admission (sans consultation d’avocat)',
+            'title' => '7.5 Études au Canada avec lettre d’admission (sans consultation d’avocat)',
             'lines' => [
                 'Frais d’inscription au système : 225 CAD',
                 'Frais de préparation des documents : 375 CAD',
@@ -196,7 +196,7 @@ function getFrenchPackageDetails(string $code): array
            7.8 Canada – LOA With Lawyer
         ========================== */
         'p77loalawyer' => [
-            'title' => '7.8 Études au Canada avec lettre d’admission (avec consultation d’avocat)',
+            'title' => '7.6 Études au Canada avec lettre d’admission (avec consultation d’avocat)',
             'lines' => [
                 'Frais d’inscription au système : 225 CAD',
                 'Frais de préparation des documents : 375 CAD',
@@ -211,7 +211,7 @@ function getFrenchPackageDetails(string $code): array
            7.9 South Korea – Study
         ========================== */
         'p77' => [
-            'title' => '7.9 Études en Corée du Sud (autofinancées)',
+            'title' => '7.21 Études en Corée du Sud (autofinancées)',
             'lines' => [
                 'Frais d’inscription et de suivi du dossier : 500 USD (à payer avant le début de l’admission ; remboursables si la lettre d’admission n’est pas obtenue)',
                 'Frais de service autofinancés – baccalauréat : 2 000 USD (formation gratuite de coréen pendant 3 mois et orientation avant le départ)',
@@ -227,7 +227,7 @@ function getFrenchPackageDetails(string $code): array
            7.10 South Korea – Visit
         ========================== */
         'p78' => [
-            'title' => '7.10 🇰🇷 Visa de visiteur pour la Corée du Sud',
+            'title' => '7.22 🇰🇷 Visa de visiteur pour la Corée du Sud',
             'lines' => [
                 'Frais d’inscription et de dossier : USD 500',
                 'Frais de service (payés après réception de la lettre d’invitation et de la lettre de garantie) : 1 500 USD',
@@ -240,7 +240,7 @@ function getFrenchPackageDetails(string $code): array
            7.11 Credit Transfer
         ========================== */
         'p79' => [
-            'title' => '7.11 Transfert de crédits (baccalauréat, maîtrise, doctorat)',
+            'title' => '7.24 Transfert de crédits (baccalauréat, maîtrise, doctorat)',
             'lines' => [
                 'Programme de baccalauréat : 920 USD',
                 'Programme de maîtrise : 1 220 USD',
@@ -253,7 +253,7 @@ function getFrenchPackageDetails(string $code): array
            7.12 Visa de visiteur pour le Canada
         ========================== */
         'p710' => [
-            'title' => '7.12 Visa de visiteur pour le Canada',
+            'title' => '7.10 Visa de visiteur pour le Canada',
             'lines' => [
                 'Documents et lettre d’invitation : 1 000 USD',
                 'Frais de demande de visa : 100 CAD',
@@ -267,7 +267,7 @@ function getFrenchPackageDetails(string $code): array
            7.13 Visa de visiteur pour le Canada – avec lettre d’invitation
         ========================== */
         'p710b' => [
-            'title' => '7.13 Visa de visiteur pour le Canada – avec lettre d’invitation',
+            'title' => '7.11 Visa de visiteur pour le Canada – avec lettre d’invitation',
             'lines' => [
                 'Lettre d’invitation : déjà fournie par le demandeur',
                 'Préparation des documents et vérification de la demande de visa : 815 CAD',
@@ -283,7 +283,7 @@ function getFrenchPackageDetails(string $code): array
            7.14 Visiter le Canada avec invitation, tarif promotionnel
         ========================== */
         'p710promo' => [
-            'title' => '7.14 Visiter le Canada avec invitation, tarif promotionnel',
+            'title' => '7.12 Visiter le Canada avec invitation, tarif promotionnel',
             'lines' => [
                 'Frais de lettre d’invitation : 360 CAD',
                 'Frais de préparation des documents : 240 CAD',
@@ -297,7 +297,7 @@ function getFrenchPackageDetails(string $code): array
            7.15 Visa de visiteur pour les États-Unis
         ========================== */
         'p711' => [
-            'title' => '7.15 Visa de visiteur pour les États-Unis',
+            'title' => '7.17 Visa de visiteur pour les États-Unis',
             'lines' => [
                 'Documents et lettre d’invitation : 1 000 USD',
                 'Frais de demande de visa : 185 USD',
@@ -310,7 +310,7 @@ function getFrenchPackageDetails(string $code): array
            7.16 Visa de visiteur pour l’Europe
         ========================== */
         'p712' => [
-            'title' => '7.16 Visa de visiteur pour l’Europe',
+            'title' => '7.19 Visa de visiteur pour l’Europe',
             'lines' => [
                 'Documents et lettre d’invitation : 600 €',
                 'Frais de demande de visa : 85 à 500 € (selon le pays)',
@@ -323,7 +323,7 @@ function getFrenchPackageDetails(string $code): array
            7.17 Visa de visiteur pour l’Asie
         ========================== */
         'p713' => [
-            'title' => '7.17 Visa de visiteur pour l’Asie',
+            'title' => '7.23 Visa de visiteur pour l’Asie',
             'lines' => [
                 'Documents et lettre d’invitation : 800 USD',
                 'Frais de demande de visa : 85 à 500 USD',
@@ -336,7 +336,7 @@ function getFrenchPackageDetails(string $code): array
            7.18 Short Courses - Canada
         ========================== */
         'p714' => [
-            'title' => '7.18 COURS DE COURTE DURÉE – CANADA',
+            'title' => '7.7 COURS DE COURTE DURÉE – CANADA',
             'lines' => [
                 'Frais d’inscription et de dossier : 450 CAD (remboursables si l’admission n’est pas obtenue dans les 2 semaines)',
                 'Frais d’inscription et de dossier pour un membre de la famille : 200 CAD (s’il y a lieu)',
@@ -354,7 +354,7 @@ function getFrenchPackageDetails(string $code): array
            7.19 Study PhD in Multiple Destinations
         ========================== */
         'p715' => [
-            'title' => '7.19 DOCTORAT AU CANADA, AUX ÉTATS-UNIS, EN EUROPE ET EN ASIE',
+            'title' => '7.25 DOCTORAT AU CANADA, AUX ÉTATS-UNIS, EN EUROPE ET EN ASIE',
             'lines' => [
                 'Frais d’inscription et de dossier pour le Canada : 500 CAD (remboursables si l’admission n’est pas obtenue dans les 9 mois)',
                 'Frais d’inscription et de dossier pour les États-Unis, l’Europe et l’Asie : 350 USD (remboursables si l’admission n’est pas obtenue dans les 9 mois)',
@@ -376,7 +376,7 @@ function getFrenchPackageDetails(string $code): array
            7.20 WES Evaluation – International Equivalence
         ========================== */
         'p716' => [
-            'title' => '7.20 ÉVALUATION WES – ÉQUIVALENCE INTERNATIONALE',
+            'title' => '7.13 ÉVALUATION WES – ÉQUIVALENCE INTERNATIONALE',
             'lines' => [
                 '1. Honoraires professionnels : 200 CAD — Ces honoraires comprennent la consultation, l’orientation, l’aide à la préparation des documents et un suivi personnalisé pendant toute l’évaluation WES.',
                 '2. Frais de dossier et de traitement : 300 CAD — Ce montant couvre les dépenses liées au dossier, les échanges avec les établissements, le traitement des documents et le suivi pendant l’évaluation.',
@@ -391,7 +391,7 @@ function getFrenchPackageDetails(string $code): array
            7.21 Guaranteed Evaluation Support
         ========================== */
         'p717' => [
-            'title' => '7.21 ACCOMPAGNEMENT GARANTI POUR L’ÉVALUATION',
+            'title' => '7.14 ACCOMPAGNEMENT GARANTI POUR L’ÉVALUATION',
             'lines' => [
                 '1. Honoraires professionnels : 200 CAD — Ces honoraires comprennent la consultation, l’orientation, l’aide à la préparation des documents et un suivi personnalisé pendant toute l’évaluation.',
                 '2. Frais de dossier et de traitement : 300 CAD — Ce montant couvre les dépenses liées au dossier, les échanges avec les établissements, le traitement des documents et le suivi pendant l’évaluation.',
@@ -404,7 +404,7 @@ function getFrenchPackageDetails(string $code): array
         ],
 
         'p718' => [
-            'title' => '7.22 Cours professionnels à Malte – pays européen de l’espace Schengen',
+            'title' => '7.20 Cours professionnels à Malte – pays européen de l’espace Schengen',
             'lines' => [
                 'Frais d’inscription et de dossier : 250 EUR',
                 'Après l’approbation du visa : 1 750 EUR',
@@ -427,7 +427,7 @@ function getFrenchPackageDetails(string $code): array
            7.23 Canada – High School Without Loan
         ========================== */
         'p719' => [
-            'title' => '7.23 Études au secondaire au Canada (sans prêt)',
+            'title' => '7.8 Études au secondaire au Canada (sans prêt)',
             'lines' => [
                 'Frais d’inscription et de dossier : 450 CAD (remboursables si l’admission n’est pas obtenue dans un délai de 4 mois).',
                 'Après l’approbation du visa : 2 050 CAD',
@@ -445,7 +445,7 @@ function getFrenchPackageDetails(string $code): array
            7.24 Canada – Primary School Without Loan
         ========================== */
         'p720' => [
-            'title' => '7.24 Études au primaire au Canada (sans prêt)',
+            'title' => '7.9 Études au primaire au Canada (sans prêt)',
             'lines' => [
                 'Frais d’inscription et de dossier : 450 CAD (remboursables si l’admission n’est pas obtenue dans un délai de 4 mois).',
                 'Après l’approbation du visa : 2 050 CAD',
