@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/helpers/country_flag.php';
 require_once __DIR__ . '/helpers/student_contract_notice.php';
+require_once __DIR__ . '/helpers/canada_visa_consultant_notice.php';
 /**
  * 0. Safety check: DB connection
  */
@@ -901,6 +902,49 @@ button {
     display: none;
   }
 }
+
+/* Letterhead */
+.contract-letterhead,
+.contract-letter-footer {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 0 16px 0;
+}
+.contract-letter-footer {
+  margin: 28px 0 8px 0;
+}
+
+/* Canada visa licensed consultant notice */
+.canada-visa-notice {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 2px solid #c9a227;
+  background: linear-gradient(180deg, #fff9e6 0%, #fff3cd 100%);
+  border-radius: 10px;
+  color: #3d2e00;
+}
+.canada-visa-notice-fee {
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed #c9a227;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.canada-visa-notice-title {
+  font-weight: 700;
+  font-size: 14px;
+  color: #7a5a00;
+  margin-bottom: 6px;
+  letter-spacing: 0.02em;
+}
+.canada-visa-notice-body {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: justify;
+}
+
 </style>
 
 </head>
@@ -928,6 +972,9 @@ button {
      CONTRACT HEADER + ARTICLE 1
 ============================ -->
 <div class="contract-page">
+
+  <img class="contract-letterhead" src="<?= htmlspecialchars(pcvc_student_contract_letterhead_src('letterhead')) ?>" alt="Parrot Canada Visa Consultant Company">
+
 
   <!-- MAIN TITLE -->
   <h1 style="
@@ -1217,7 +1264,8 @@ button {
   <div id="p74" class="package-details">
     ➤ Registration & Application Fee: CAD 450 (Refundable if admission is not secured within 4 months)<br>
     ➤ After Visa Approval: CAD 3,050<br>
-    <strong>Total Package: CAD 3,500</strong><br>
+    ➤ Licensed Immigration Consultant or Lawyer Fees: CAD 500<br>
+    <strong>Total Package: CAD 4,000</strong><br>
     <div class="package-notes">
       <strong>NOTE:</strong>
       <ol>
@@ -1225,6 +1273,8 @@ button {
         <li>Each dependent pays CAD 1,000 after visa approval.</li>
       </ol>
     </div>
+    <?= pcvc_canada_visa_consultant_notice_html('en') ?>
+
   </div>
 </div>
 
@@ -1236,7 +1286,8 @@ button {
   <div id="p75" class="package-details">
     ➤ Registration & Application Fee: CAD 450 (Refundable if admission is not secured within 4 months)<br>
     ➤ After Visa Approval: CAD 2,050<br>
-    <strong>🔥 Your Complete Visa Support Package: CAD 2,500</strong><br>
+    ➤ Licensed Immigration Consultant or Lawyer Fees: CAD 500<br>
+    <strong>🔥 Your Complete Visa Support Package: CAD 3,000</strong><br>
     <div class="package-notes">
       <strong>NOTE:</strong>
       <ol>
@@ -1244,6 +1295,8 @@ button {
         <li>Each dependent pays CAD 1,000 after visa approval.</li>
       </ol>
     </div>
+    <?= pcvc_canada_visa_consultant_notice_html('en') ?>
+
   </div>
 </div>
 
@@ -1260,7 +1313,8 @@ button {
     ➤ Border Pass Fees: CAD 250<br>
     ➤ Loan Processing Fees: CAD 1,000<br>
     ➤ Service Fees After Visa Approval: CAD 1,933<br>
-    <strong>Total Package: CAD 4,000</strong><br>
+    ➤ Licensed Immigration Consultant or Lawyer Fees: CAD 500<br>
+    <strong>Total Package: CAD 4,500</strong><br>
     <div class="package-notes">
       <strong>NOTE:</strong>
       <ol>
@@ -1268,6 +1322,8 @@ button {
         <li>Each dependent pays CAD 1,000 after visa approval.</li>
       </ol>
     </div>
+    <?= pcvc_canada_visa_consultant_notice_html('en') ?>
+
   </div>
 </div>
 
@@ -1283,6 +1339,8 @@ button {
     ➤ After Visa Approval: CAD 1,000<br>
     <strong>Total Package: CAD 2,000</strong>
   </div>
+    ➤ Licensed Immigration Consultant or Lawyer Fees: CAD 500<br>
+    <?= pcvc_canada_visa_consultant_notice_html('en') ?>
 </div>
 
 <div class="package-item">
@@ -1298,6 +1356,8 @@ button {
     ➤ After Visa Approval: CAD 1,000<br>
     <strong>Total Package: CAD 2,500</strong>
   </div>
+    ➤ Licensed Immigration Consultant or Lawyer Fees: CAD 500<br>
+    <?= pcvc_canada_visa_consultant_notice_html('en') ?>
 </div>
 
 <div class="package-item">
@@ -1312,7 +1372,8 @@ button {
     ➤ Before starting Visa Application: CAD 100 for visit visa application (Paid to embassy)<br>
     ➤ Biometrics: CAD 85 (Paid to embassy)<br>
     ➤ After Visa Approval: CAD 2,500<br>
-    <strong>Total Package: CAD 3,670</strong><br>
+    ➤ Licensed Immigration Consultant or Lawyer Fees: CAD 500<br>
+    <strong>Total Package: CAD 4,170</strong><br>
     <div class="package-notes">
       <strong>NOTE:</strong>
       <ol>
@@ -1320,6 +1381,8 @@ button {
         <li>Each dependent pays CAD 1,000 after visa approval.</li>
       </ol>
     </div>
+    <?= pcvc_canada_visa_consultant_notice_html('en') ?>
+
   </div>
 </div>
 
@@ -1331,7 +1394,8 @@ button {
   <div id="p719" class="package-details">
     ➤ Registration &amp; Application Fee: CAD 450 (Refundable if admission is not secured within 4 months).<br>
     ➤ After Visa Approval: CAD 2,050<br>
-    <strong>🔥 Complete Visa Support Package: CAD 2,500</strong><br>
+    ➤ Licensed Immigration Consultant or Lawyer Fees: CAD 500<br>
+    <strong>🔥 Complete Visa Support Package: CAD 3,000</strong><br>
     <div class="package-notes">
       <strong>NOTE:</strong>
       <ol>
@@ -1341,6 +1405,8 @@ button {
         <li>Custodianship and Accommodation: Fees are payable separately, where applicable.</li>
       </ol>
     </div>
+    <?= pcvc_canada_visa_consultant_notice_html('en') ?>
+
   </div>
 </div>
 
@@ -1352,7 +1418,8 @@ button {
   <div id="p720" class="package-details">
     ➤ Registration &amp; Application Fee: CAD 450 (Refundable if admission is not secured within 4 months).<br>
     ➤ After Visa Approval: CAD 2,050<br>
-    <strong>🔥 Complete Visa Support Package: CAD 2,500</strong><br>
+    ➤ Licensed Immigration Consultant or Lawyer Fees: CAD 500<br>
+    <strong>🔥 Complete Visa Support Package: CAD 3,000</strong><br>
     <div class="package-notes">
       <strong>NOTE:</strong>
       <ol>
@@ -1363,6 +1430,8 @@ button {
         <li>Admission Requirements: Admission depends on the child's age, previous academic records and the selected school's requirements.</li>
       </ol>
     </div>
+    <?= pcvc_canada_visa_consultant_notice_html('en') ?>
+
   </div>
 </div>
 
@@ -1377,6 +1446,9 @@ button {
     ➤ Biometrics Fees: CAD 85<br>
     ➤ Service Fees (After Visa Approval): CAD 2,000
   </div>
+    ➤ Licensed Immigration Consultant or Lawyer Fees: CAD 500<br>
+    <strong>Licensed Consultant Fee (added): CAD 500</strong><br>
+    <?= pcvc_canada_visa_consultant_notice_html('en') ?>
 </div>
 
 <div class="package-item">
@@ -1390,8 +1462,10 @@ button {
     ➤ Visa Application Fee: CAD 100<br>
     ➤ Biometrics Fee: CAD 85<br>
     ➤ Service Fee (After Visa Approval): CAD 2,000<br>
-    <strong>Total Cost: CAD 3,000</strong>
+    ➤ Licensed Immigration Consultant or Lawyer Fees: CAD 500<br>
+    <strong>Total Cost: CAD 3,500</strong>
   </div>
+    <?= pcvc_canada_visa_consultant_notice_html('en') ?>
 </div>
 
 <div class="package-item">
@@ -1406,6 +1480,8 @@ button {
     ➤ Service Fees After Visa Approval: CAD 1,000<br>
     <strong>Total Package: CAD 2,000</strong>
   </div>
+    ➤ Licensed Immigration Consultant or Lawyer Fees: CAD 500<br>
+    <?= pcvc_canada_visa_consultant_notice_html('en') ?>
 </div>
 
 <div class="package-item">
@@ -1905,6 +1981,8 @@ transition:border-color 0.2s ease;
 </div> <!-- End signature grid -->
 
 </div>
+    <img class="contract-letter-footer" src="<?= htmlspecialchars(pcvc_student_contract_letterhead_src('footer')) ?>" alt="Providing Best Study and Travel Abroad Services">
+
   <!-- FOOTER REF -->
   <div style="
     text-align:center;

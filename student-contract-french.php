@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/helpers/country_flag.php';
 require_once __DIR__ . '/helpers/student_contract_notice.php';
+require_once __DIR__ . '/helpers/canada_visa_consultant_notice.php';
 /**
  * 0. Safety check: DB connection
  */
@@ -901,6 +902,49 @@ button {
     display: none;
   }
 }
+
+/* Letterhead */
+.contract-letterhead,
+.contract-letter-footer {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 0 16px 0;
+}
+.contract-letter-footer {
+  margin: 28px 0 8px 0;
+}
+
+/* Canada visa licensed consultant notice */
+.canada-visa-notice {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 2px solid #c9a227;
+  background: linear-gradient(180deg, #fff9e6 0%, #fff3cd 100%);
+  border-radius: 10px;
+  color: #3d2e00;
+}
+.canada-visa-notice-fee {
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed #c9a227;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.canada-visa-notice-title {
+  font-weight: 700;
+  font-size: 14px;
+  color: #7a5a00;
+  margin-bottom: 6px;
+  letter-spacing: 0.02em;
+}
+.canada-visa-notice-body {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: justify;
+}
+
 </style>
 
 </head>
@@ -928,6 +972,9 @@ button {
      CONTRACT HEADER + ARTICLE 1
 ============================ -->
 <div class="contract-page">
+
+  <img class="contract-letterhead" src="<?= htmlspecialchars(pcvc_student_contract_letterhead_src('letterhead')) ?>" alt="Parrot Canada Visa Consultant Company">
+
 
   <!-- MAIN TITLE -->
   <h1 style="
@@ -1217,7 +1264,8 @@ button {
   <div id="p74" class="package-details">
     ➤ Frais d’inscription et de dossier : 450 CAD (remboursables si l’admission n’est pas obtenue dans les 4 mois)<br>
     ➤ Après l’approbation du visa : 3 050 CAD<br>
-    <strong>Total de la formule : 3 500 CAD</strong><br>
+    ➤ Frais de consultant en immigration agréé ou d’avocat : CAD 500<br>
+    <strong>Total de la formule : 4 000 CAD</strong><br>
     <div class="package-notes">
       <strong>NOTE:</strong>
       <ol>
@@ -1225,6 +1273,8 @@ button {
         <li>Chaque personne à charge paie 1 000 CAD après l’approbation du visa.</li>
       </ol>
     </div>
+    <?= pcvc_canada_visa_consultant_notice_html('fr') ?>
+
   </div>
 </div>
 
@@ -1236,7 +1286,8 @@ button {
   <div id="p75" class="package-details">
     ➤ Frais d’inscription et de dossier : 450 CAD (remboursables si l’admission n’est pas obtenue dans les 4 mois)<br>
     ➤ Après l’approbation du visa : 2 050 CAD<br>
-    <strong>Formule complète d’accompagnement visa : 2 500 CAD</strong><br>
+    ➤ Frais de consultant en immigration agréé ou d’avocat : CAD 500<br>
+    <strong>Formule complète d’accompagnement visa : 3 000 CAD</strong><br>
     <div class="package-notes">
       <strong>NOTE:</strong>
       <ol>
@@ -1244,6 +1295,8 @@ button {
         <li>Chaque personne à charge paie 1 000 CAD après l’approbation du visa.</li>
       </ol>
     </div>
+    <?= pcvc_canada_visa_consultant_notice_html('fr') ?>
+
   </div>
 </div>
 
@@ -1260,7 +1313,8 @@ button {
     ➤ Frais de laissez-passer frontalier : 250 CAD<br>
     ➤ Frais de traitement du prêt : 1 000 CAD<br>
     ➤ Frais de service après l’approbation du visa : 1 933 CAD<br>
-    <strong>Total de la formule : 4 000 CAD</strong><br>
+    ➤ Frais de consultant en immigration agréé ou d’avocat : CAD 500<br>
+    <strong>Total de la formule : 4 500 CAD</strong><br>
     <div class="package-notes">
       <strong>NOTE:</strong>
       <ol>
@@ -1268,6 +1322,8 @@ button {
         <li>Chaque personne à charge paie 1 000 CAD après l’approbation du visa.</li>
       </ol>
     </div>
+    <?= pcvc_canada_visa_consultant_notice_html('fr') ?>
+
   </div>
 </div>
 
@@ -1281,8 +1337,10 @@ button {
     ➤ Frais de préparation des documents : 375 CAD<br>
     ➤ Frais initiaux : 400 CAD<br>
     ➤ Après l’approbation du visa : 1 000 CAD<br>
-    <strong>Total de la formule : 2 000 CAD</strong>
+    ➤ Frais de consultant en immigration agréé ou d’avocat : CAD 500<br>
+    <strong>Total de la formule : 2 500 CAD</strong>
   </div>
+    <?= pcvc_canada_visa_consultant_notice_html('fr') ?>
 </div>
 
 <div class="package-item">
@@ -1296,8 +1354,10 @@ button {
     ➤ Frais de consultation d’avocat : 500 CAD<br>
     ➤ Frais initiaux : 400 CAD<br>
     ➤ Après l’approbation du visa : 1 000 CAD<br>
-    <strong>Total de la formule : 2 500 CAD</strong>
+    ➤ Frais de consultant en immigration agréé ou d’avocat : CAD 500<br>
+    <strong>Total de la formule : 3 000 CAD</strong>
   </div>
+    <?= pcvc_canada_visa_consultant_notice_html('fr') ?>
 </div>
 
 <div class="package-item">
@@ -1312,7 +1372,8 @@ button {
     ➤ Avant la demande de visa : 100 CAD pour la demande de visa de visiteur (payés à l’ambassade)<br>
     ➤ Biométrie : 85 CAD (payée à l’ambassade)<br>
     ➤ Après l’approbation du visa : 2 500 CAD<br>
-    <strong>Total de la formule : 3 670 CAD</strong><br>
+    ➤ Frais de consultant en immigration agréé ou d’avocat : CAD 500<br>
+    <strong>Total de la formule : 4 170 CAD</strong><br>
     <div class="package-notes">
       <strong>NOTE:</strong>
       <ol>
@@ -1320,6 +1381,8 @@ button {
         <li>Chaque personne à charge paie 1 000 CAD après l’approbation du visa.</li>
       </ol>
     </div>
+    <?= pcvc_canada_visa_consultant_notice_html('fr') ?>
+
   </div>
 </div>
 
@@ -1331,7 +1394,8 @@ button {
   <div id="p719" class="package-details">
     ➤ Frais d’inscription et de dossier : 450 CAD (remboursables si l’admission n’est pas obtenue dans un délai de 4 mois).<br>
     ➤ Après l’approbation du visa : 2 050 CAD<br>
-    <strong>🔥 Formule complète d’accompagnement visa : 2 500 CAD</strong><br>
+    ➤ Frais de consultant en immigration agréé ou d’avocat : CAD 500<br>
+    <strong>🔥 Formule complète d’accompagnement visa : 3 000 CAD</strong><br>
     <div class="package-notes">
       <strong>NOTE :</strong>
       <ol>
@@ -1341,6 +1405,8 @@ button {
         <li>Tutelle et hébergement : les frais sont payables séparément, le cas échéant.</li>
       </ol>
     </div>
+    <?= pcvc_canada_visa_consultant_notice_html('fr') ?>
+
   </div>
 </div>
 
@@ -1352,7 +1418,8 @@ button {
   <div id="p720" class="package-details">
     ➤ Frais d’inscription et de dossier : 450 CAD (remboursables si l’admission n’est pas obtenue dans un délai de 4 mois).<br>
     ➤ Après l’approbation du visa : 2 050 CAD<br>
-    <strong>🔥 Formule complète d’accompagnement visa : 2 500 CAD</strong><br>
+    ➤ Frais de consultant en immigration agréé ou d’avocat : CAD 500<br>
+    <strong>🔥 Formule complète d’accompagnement visa : 3 000 CAD</strong><br>
     <div class="package-notes">
       <strong>NOTE :</strong>
       <ol>
@@ -1363,6 +1430,8 @@ button {
         <li>Conditions d’admission : l’admission dépend de l’âge de l’enfant, de ses résultats scolaires antérieurs et des exigences de l’école choisie.</li>
       </ol>
     </div>
+    <?= pcvc_canada_visa_consultant_notice_html('fr') ?>
+
   </div>
 </div>
 
@@ -1377,6 +1446,9 @@ button {
     ➤ Frais de biométrie : 85 CAD<br>
     ➤ Frais de service (après l’approbation du visa) : 2 000 CAD
   </div>
+    ➤ Frais de consultant en immigration agréé ou d’avocat : CAD 500<br>
+    <strong>Frais de consultant agréé (ajoutés) : 500 CAD</strong><br>
+    <?= pcvc_canada_visa_consultant_notice_html('fr') ?>
 </div>
 
 <div class="package-item">
@@ -1390,8 +1462,10 @@ button {
     ➤ Frais de demande de visa : 100 CAD<br>
     ➤ Frais de biométrie : 85 CAD<br>
     ➤ Frais de service (après l’approbation du visa) : 2 000 CAD<br>
-    <strong>Coût total : 3 000 CAD</strong>
+    ➤ Frais de consultant en immigration agréé ou d’avocat : CAD 500<br>
+    <strong>Coût total : 3 500 CAD</strong>
   </div>
+    <?= pcvc_canada_visa_consultant_notice_html('fr') ?>
 </div>
 
 <div class="package-item">
@@ -1404,8 +1478,10 @@ button {
     ➤ Frais de préparation des documents : 240 CAD<br>
     ➤ Frais de consultation d’avocat : 400 CAD<br>
     ➤ Service Fees Après l’approbation du visa : 1 000 CAD<br>
-    <strong>Total de la formule : 2 000 CAD</strong>
+    ➤ Frais de consultant en immigration agréé ou d’avocat : CAD 500<br>
+    <strong>Total de la formule : 2 500 CAD</strong>
   </div>
+    <?= pcvc_canada_visa_consultant_notice_html('fr') ?>
 </div>
 
 <div class="package-item">
@@ -1904,6 +1980,8 @@ transition:border-color 0.2s ease;
 </div> <!-- End signature grid -->
 
 </div>
+    <img class="contract-letter-footer" src="<?= htmlspecialchars(pcvc_student_contract_letterhead_src('footer')) ?>" alt="Providing Best Study and Travel Abroad Services">
+
   <!-- FOOTER REF -->
   <div style="
     text-align:center;

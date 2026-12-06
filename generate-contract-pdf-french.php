@@ -8,6 +8,7 @@ require_once __DIR__ . '/vendor/autoload.php';
 require_once __DIR__ . '/helpers/contract_price_highlight.php';
 require_once __DIR__ . '/helpers/contract_signature_image.php';
 require_once __DIR__ . '/helpers/country_flag.php';
+require_once __DIR__ . '/helpers/canada_visa_consultant_notice.php';
 /* =====================================================
    SAFE ESCAPE
 ===================================================== */
@@ -55,6 +56,14 @@ function contractPdfRenderPackageLines(array $lines): string
         $line = (string) $line;
         if (preg_match('/^\s*NOTE:\s*(.+)$/u', $line, $match)) {
             $notes[] = trim($match[1]);
+            continue;
+        }
+
+        if (preg_match('/^\s*IMPORTANT NOTICE:\s*(.+)$/u', $line, $match)) {
+            $flushNotes();
+            $noticeBody = trim($match[1]);
+            $html .= '<li class="canada-notice-block"><strong>IMPORTANT NOTICE</strong>'
+                . '<div>' . contractPdfRenderFeeLine($noticeBody) . '</div></li>';
             continue;
         }
 
@@ -139,10 +148,12 @@ function getFrenchPackageDetails(string $code): array
             'lines' => [
                 'Frais d’inscription et de dossier : 450 CAD (remboursables si l’admission n’est pas obtenue dans les 4 mois)',
                 'Après l’approbation du visa : 3 050 CAD',
+                'Frais de consultant en immigration agréé ou d’avocat : CAD 500',
+                'IMPORTANT NOTICE: Avis important – En vigueur à compter de janvier 2025 — Dans le cadre de nos efforts continus visant à améliorer notre taux d’approbation des visas, les demandes de visa seront examinées et soumises professionnellement par des consultants en immigration canadiens agréés ou des avocats sous leurs titres de représentants autorisés.',
                 'NOTE: Acompte de scolarité : 500 à 5 000 CAD, payable directement par l’étudiant.',
                 'NOTE: Chaque personne à charge paie 1 000 CAD après l’approbation du visa.',
             ],
-            'total' => '3 500 CAD',
+            'total' => '4 000 CAD',
         ],
 
         /* =========================
@@ -153,10 +164,12 @@ function getFrenchPackageDetails(string $code): array
             'lines' => [
                 'Frais d’inscription et de dossier : 450 CAD (remboursables si l’admission n’est pas obtenue dans les 4 mois)',
                 'Après l’approbation du visa : 2 050 CAD',
+                'Frais de consultant en immigration agréé ou d’avocat : CAD 500',
+                'IMPORTANT NOTICE: Avis important – En vigueur à compter de janvier 2025 — Dans le cadre de nos efforts continus visant à améliorer notre taux d’approbation des visas, les demandes de visa seront examinées et soumises professionnellement par des consultants en immigration canadiens agréés ou des avocats sous leurs titres de représentants autorisés.',
                 'NOTE: Acompte de scolarité : 500 à 5 000 CAD, payable directement par l’étudiant.',
                 'NOTE: Chaque personne à charge paie 1 000 CAD après l’approbation du visa.',
             ],
-            'total' => '2 500 CAD',
+            'total' => '3 000 CAD',
         ],
 
         /* =========================
@@ -172,10 +185,12 @@ function getFrenchPackageDetails(string $code): array
                 'Frais de laissez-passer frontalier (avocat) : 250 CAD',
                 'Frais de traitement du prêt : 1 000 CAD',
                 'Frais de service après l’approbation du visa : 1 933 CAD',
+                'Frais de consultant en immigration agréé ou d’avocat : CAD 500',
+                'IMPORTANT NOTICE: Avis important – En vigueur à compter de janvier 2025 — Dans le cadre de nos efforts continus visant à améliorer notre taux d’approbation des visas, les demandes de visa seront examinées et soumises professionnellement par des consultants en immigration canadiens agréés ou des avocats sous leurs titres de représentants autorisés.',
                 'NOTE: Acompte de scolarité : 500 à 5 000 CAD, payable directement par l’étudiant.',
                 'NOTE: Chaque personne à charge paie 1 000 CAD après l’approbation du visa.',
             ],
-            'total' => '4 000 CAD',
+            'total' => '4 500 CAD',
         ],
 
         /* =========================
@@ -188,9 +203,14 @@ function getFrenchPackageDetails(string $code): array
                 'Frais de préparation des documents : 375 CAD',
                 'Frais initiaux : 400 CAD',
                 'Après l’approbation du visa : 1 000 CAD',
+                'Frais de consultant en immigration agréé ou d’avocat : CAD 500',
+                'IMPORTANT NOTICE: Avis important – En vigueur à compter de janvier 2025 — Dans le cadre de nos efforts continus visant à améliorer notre taux d’approbation des visas, les demandes de visa seront examinées et soumises professionnellement par des consultants en immigration canadiens agréés ou des avocats sous leurs titres de représentants autorisés.',
             ],
-            'total' => '2 000 CAD',
-        ],
+            'total' => '2 500 CAD',
+            
+                'Frais de consultant en immigration agréé ou d’avocat : CAD 500',
+                'IMPORTANT NOTICE: Avis important – En vigueur à compter de janvier 2025 — Dans le cadre de nos efforts continus visant à améliorer notre taux d’approbation des visas, les demandes de visa seront examinées et soumises professionnellement par des consultants en immigration canadiens agréés ou des avocats sous leurs titres de représentants autorisés.',
+            ],
 
         /* =========================
            7.8 Canada – LOA With Lawyer
@@ -203,9 +223,14 @@ function getFrenchPackageDetails(string $code): array
                 'Frais de consultation d’avocat : 500 CAD',
                 'Frais initiaux : 400 CAD',
                 'Après l’approbation du visa : 1 000 CAD',
+                'Frais de consultant en immigration agréé ou d’avocat : CAD 500',
+                'IMPORTANT NOTICE: Avis important – En vigueur à compter de janvier 2025 — Dans le cadre de nos efforts continus visant à améliorer notre taux d’approbation des visas, les demandes de visa seront examinées et soumises professionnellement par des consultants en immigration canadiens agréés ou des avocats sous leurs titres de représentants autorisés.',
             ],
-            'total' => '2 500 CAD',
-        ],
+            'total' => '3 000 CAD',
+            
+                'Frais de consultant en immigration agréé ou d’avocat : CAD 500',
+                'IMPORTANT NOTICE: Avis important – En vigueur à compter de janvier 2025 — Dans le cadre de nos efforts continus visant à améliorer notre taux d’approbation des visas, les demandes de visa seront examinées et soumises professionnellement par des consultants en immigration canadiens agréés ou des avocats sous leurs titres de représentants autorisés.',
+            ],
 
         /* =========================
            7.9 South Korea – Study
@@ -259,9 +284,14 @@ function getFrenchPackageDetails(string $code): array
                 'Frais de demande de visa : 100 CAD',
                 'Frais de biométrie : 85 CAD',
                 'Frais de service (après l’approbation du visa) : 2 000 CAD',
+                'Frais de consultant en immigration agréé ou d’avocat : CAD 500',
+                'IMPORTANT NOTICE: Avis important – En vigueur à compter de janvier 2025 — Dans le cadre de nos efforts continus visant à améliorer notre taux d’approbation des visas, les demandes de visa seront examinées et soumises professionnellement par des consultants en immigration canadiens agréés ou des avocats sous leurs titres de représentants autorisés.',
             ],
             'total' => null,
-        ],
+            
+                'Frais de consultant en immigration agréé ou d’avocat : CAD 500',
+                'IMPORTANT NOTICE: Avis important – En vigueur à compter de janvier 2025 — Dans le cadre de nos efforts continus visant à améliorer notre taux d’approbation des visas, les demandes de visa seront examinées et soumises professionnellement par des consultants en immigration canadiens agréés ou des avocats sous leurs titres de représentants autorisés.',
+            ],
 
         /* =========================
            7.13 Visa de visiteur pour le Canada – avec lettre d’invitation
@@ -274,10 +304,15 @@ function getFrenchPackageDetails(string $code): array
                 'Frais de demande de visa : 100 CAD',
                 'Frais de biométrie : 85 CAD',
                 'Frais de service (après l’approbation du visa) : 2 000 CAD',
+                'Frais de consultant en immigration agréé ou d’avocat : CAD 500',
+                'IMPORTANT NOTICE: Avis important – En vigueur à compter de janvier 2025 — Dans le cadre de nos efforts continus visant à améliorer notre taux d’approbation des visas, les demandes de visa seront examinées et soumises professionnellement par des consultants en immigration canadiens agréés ou des avocats sous leurs titres de représentants autorisés.',
             ],
-            'total' => '3 000 CAD',
+            'total' => '3 500 CAD',
             'total_label' => 'Coût total',
-        ],
+            
+                'Frais de consultant en immigration agréé ou d’avocat : CAD 500',
+                'IMPORTANT NOTICE: Avis important – En vigueur à compter de janvier 2025 — Dans le cadre de nos efforts continus visant à améliorer notre taux d’approbation des visas, les demandes de visa seront examinées et soumises professionnellement par des consultants en immigration canadiens agréés ou des avocats sous leurs titres de représentants autorisés.',
+            ],
 
         /* =========================
            7.14 Visiter le Canada avec invitation, tarif promotionnel
@@ -289,9 +324,14 @@ function getFrenchPackageDetails(string $code): array
                 'Frais de préparation des documents : 240 CAD',
                 'Frais de consultation d’avocat : 400 CAD',
                 'Service Fees Après l’approbation du visa : 1 000 CAD',
+                'Frais de consultant en immigration agréé ou d’avocat : CAD 500',
+                'IMPORTANT NOTICE: Avis important – En vigueur à compter de janvier 2025 — Dans le cadre de nos efforts continus visant à améliorer notre taux d’approbation des visas, les demandes de visa seront examinées et soumises professionnellement par des consultants en immigration canadiens agréés ou des avocats sous leurs titres de représentants autorisés.',
             ],
-            'total' => '2 000 CAD',
-        ],
+            'total' => '2 500 CAD',
+            
+                'Frais de consultant en immigration agréé ou d’avocat : CAD 500',
+                'IMPORTANT NOTICE: Avis important – En vigueur à compter de janvier 2025 — Dans le cadre de nos efforts continus visant à améliorer notre taux d’approbation des visas, les demandes de visa seront examinées et soumises professionnellement par des consultants en immigration canadiens agréés ou des avocats sous leurs titres de représentants autorisés.',
+            ],
 
         /* =========================
            7.15 Visa de visiteur pour les États-Unis
@@ -344,10 +384,12 @@ function getFrenchPackageDetails(string $code): array
                 'Avant la demande de visa : 100 CAD pour la demande de visa de visiteur (payés à l’ambassade)',
                 'Biométrie : 85 CAD (payée à l’ambassade)',
                 'Après l’approbation du visa : 2 500 CAD',
+                'Frais de consultant en immigration agréé ou d’avocat : CAD 500',
+                'IMPORTANT NOTICE: Avis important – En vigueur à compter de janvier 2025 — Dans le cadre de nos efforts continus visant à améliorer notre taux d’approbation des visas, les demandes de visa seront examinées et soumises professionnellement par des consultants en immigration canadiens agréés ou des avocats sous leurs titres de représentants autorisés.',
                 'NOTE: Acompte de scolarité : 500 à 5 000 CAD, payable directement par l’étudiant.',
                 'NOTE: Chaque personne à charge paie 1 000 CAD après l’approbation du visa.',
             ],
-            'total' => '3 670 CAD',
+            'total' => '4 170 CAD',
         ],
 
         /* =========================
@@ -436,10 +478,15 @@ function getFrenchPackageDetails(string $code): array
                 'NOTE : Refus de visa : les frais de scolarité sont remboursables en cas de refus de visa, sous réserve de la politique de remboursement de l’école et des frais administratifs applicables.',
                 'NOTE : Personnes à charge accompagnantes : chaque personne à charge paie 2 000 CAD de frais de service après l’approbation du visa.',
                 'NOTE : Tutelle et hébergement : les frais sont payables séparément, le cas échéant.',
+                'Frais de consultant en immigration agréé ou d’avocat : CAD 500',
+                'IMPORTANT NOTICE: Avis important – En vigueur à compter de janvier 2025 — Dans le cadre de nos efforts continus visant à améliorer notre taux d’approbation des visas, les demandes de visa seront examinées et soumises professionnellement par des consultants en immigration canadiens agréés ou des avocats sous leurs titres de représentants autorisés.',
             ],
-            'total' => '2 500 CAD',
+            'total' => '3 000 CAD',
             'total_label' => 'Formule complète d’accompagnement visa',
-        ],
+            
+                'Frais de consultant en immigration agréé ou d’avocat : CAD 500',
+                'IMPORTANT NOTICE: Avis important – En vigueur à compter de janvier 2025 — Dans le cadre de nos efforts continus visant à améliorer notre taux d’approbation des visas, les demandes de visa seront examinées et soumises professionnellement par des consultants en immigration canadiens agréés ou des avocats sous leurs titres de représentants autorisés.',
+            ],
 
         /* =========================
            7.24 Canada – Primary School Without Loan
@@ -455,10 +502,15 @@ function getFrenchPackageDetails(string $code): array
                 'NOTE : Membres de la famille accompagnants : chaque parent accompagnant ou membre de la famille admissible paie 2 000 CAD de frais de service après l’approbation du visa.',
                 'NOTE : Tutelle et hébergement : les frais sont payables séparément, le cas échéant.',
                 'NOTE : Conditions d’admission : l’admission dépend de l’âge de l’enfant, de ses résultats scolaires antérieurs et des exigences de l’école choisie.',
+                'Frais de consultant en immigration agréé ou d’avocat : CAD 500',
+                'IMPORTANT NOTICE: Avis important – En vigueur à compter de janvier 2025 — Dans le cadre de nos efforts continus visant à améliorer notre taux d’approbation des visas, les demandes de visa seront examinées et soumises professionnellement par des consultants en immigration canadiens agréés ou des avocats sous leurs titres de représentants autorisés.',
             ],
-            'total' => '2 500 CAD',
+            'total' => '3 000 CAD',
             'total_label' => 'Formule complète d’accompagnement visa',
-        ],
+            
+                'Frais de consultant en immigration agréé ou d’avocat : CAD 500',
+                'IMPORTANT NOTICE: Avis important – En vigueur à compter de janvier 2025 — Dans le cadre de nos efforts continus visant à améliorer notre taux d’approbation des visas, les demandes de visa seront examinées et soumises professionnellement par des consultants en immigration canadiens agréés ou des avocats sous leurs titres de représentants autorisés.',
+            ],
     ];
 
     return $packages[$code] ?? [];
@@ -551,6 +603,8 @@ $stmt = $conn->prepare("
 
     $managerSignature =
         'data:image/png;base64,' . base64_encode(file_get_contents($managerSigPath));
+    $letterheadImg = pcvc_student_contract_letterhead_data_uri('letterhead');
+    $letterFooterImg = pcvc_student_contract_letterhead_data_uri('footer');
     $companyStamp =
         'data:image/png;base64,' . base64_encode(file_get_contents($companyStampPath));
 
@@ -577,7 +631,7 @@ $stmt = $conn->prepare("
 ========================= */
 @page {
     size: A4;
-    margin: 2.54cm 2.54cm 2.54cm 2.54cm; /* Word default margins */
+    margin: 1.4cm 2.0cm 1.8cm 2.0cm;
 }
 
 /* =========================
@@ -810,10 +864,39 @@ a {
     font-weight: bold;
 }
 
+.contract-letterhead,
+.contract-letter-footer {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin: 0 0 12pt 0;
+}
+.contract-letter-footer {
+    margin: 18pt 0 6pt 0;
+}
+.package-fees-list .canada-notice-block {
+    list-style: none;
+    margin: 10pt 0 0 -22pt;
+    padding: 8pt 10pt;
+    border: 1.5pt solid #c9a227;
+    background: #fff8e1;
+    page-break-inside: avoid;
+}
+.canada-notice-block > strong {
+    color: #7a5a00;
+    display: block;
+    margin-bottom: 4pt;
+}
+
+
 </style>
 
 </head>
 <body>
+
+<?php if (!empty($letterheadImg)): ?>
+<img class="contract-letterhead" src="<?= $letterheadImg ?>" alt="Parrot Canada Visa Consultant Company">
+<?php endif; ?>
 
 <!-- =========================
      MAIN TITLE
@@ -1119,6 +1202,9 @@ Date : <?= esc($data['signed_date']) ?>
 </tr>
 
 </table>
+<?php if (!empty($letterFooterImg)): ?>
+<img class="contract-letter-footer" src="<?= $letterFooterImg ?>" alt="Providing Best Study and Travel Abroad Services">
+<?php endif; ?>
 <div class="footer">
 Référence de la convention : <?= esc($data['contract_token']) ?>
 </div>

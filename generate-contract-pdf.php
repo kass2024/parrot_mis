@@ -8,6 +8,7 @@ require_once __DIR__ . '/vendor/autoload.php';
 require_once __DIR__ . '/helpers/contract_price_highlight.php';
 require_once __DIR__ . '/helpers/contract_signature_image.php';
 require_once __DIR__ . '/helpers/country_flag.php';
+require_once __DIR__ . '/helpers/canada_visa_consultant_notice.php';
 /* =====================================================
    SAFE ESCAPE
 ===================================================== */
@@ -55,6 +56,14 @@ function contractPdfRenderPackageLines(array $lines): string
         $line = (string) $line;
         if (preg_match('/^\s*NOTE:\s*(.+)$/u', $line, $match)) {
             $notes[] = trim($match[1]);
+            continue;
+        }
+
+        if (preg_match('/^\s*IMPORTANT NOTICE:\s*(.+)$/u', $line, $match)) {
+            $flushNotes();
+            $noticeBody = trim($match[1]);
+            $html .= '<li class="canada-notice-block"><strong>IMPORTANT NOTICE</strong>'
+                . '<div>' . contractPdfRenderFeeLine($noticeBody) . '</div></li>';
             continue;
         }
 
@@ -139,10 +148,12 @@ function getPackageDetails(string $code): array
             'lines' => [
                 'Registration & Application Fee: CAD 450 (Refundable if admission is not secured within 4 months)',
                 'After Visa Approval: CAD 3,050',
+                'Licensed Immigration Consultant or Lawyer Fees: CAD 500',
+                'IMPORTANT NOTICE: Important Notice – Effective January 2025 — As part of our ongoing efforts to improve our visa approval rate, visa applications will be professionally reviewed and submitted by licensed Canadian immigration consultants or lawyers under their authorized representative credentials.',
                 'NOTE: Tuition deposit: CAD 500–5,000 payable directly by the Student.',
                 'NOTE: EACH DEPENDENT PAYS CAD 1,000 AFTER VISA APPROVAL.',
             ],
-            'total' => 'CAD 3,500',
+            'total' => 'CAD 4,000',
         ],
 
         /* =========================
@@ -153,10 +164,12 @@ function getPackageDetails(string $code): array
             'lines' => [
                 'Registration & Application Fee: CAD 450 (Refundable if admission is not secured within 4 months)',
                 'After Visa Approval: CAD 2,050',
+                'Licensed Immigration Consultant or Lawyer Fees: CAD 500',
+                'IMPORTANT NOTICE: Important Notice – Effective January 2025 — As part of our ongoing efforts to improve our visa approval rate, visa applications will be professionally reviewed and submitted by licensed Canadian immigration consultants or lawyers under their authorized representative credentials.',
                 'NOTE: Tuition deposit: CAD 500–5,000 payable directly by the Student.',
                 'NOTE: EACH DEPENDENT PAYS CAD 1,000 AFTER VISA APPROVAL.',
             ],
-            'total' => 'CAD 2,500',
+            'total' => 'CAD 3,000',
         ],
 
         /* =========================
@@ -172,10 +185,12 @@ function getPackageDetails(string $code): array
                 'Border Pass Fees (Lawyer): CAD 250',
                 'Loan Processing Fees: CAD 1,000',
                 'Service Fees After Visa Approval: CAD 1,933',
+                'Licensed Immigration Consultant or Lawyer Fees: CAD 500',
+                'IMPORTANT NOTICE: Important Notice – Effective January 2025 — As part of our ongoing efforts to improve our visa approval rate, visa applications will be professionally reviewed and submitted by licensed Canadian immigration consultants or lawyers under their authorized representative credentials.',
                 'NOTE: Tuition deposit: CAD 500–5,000 payable directly by the Student.',
                 'NOTE: EACH DEPENDENT PAYS CAD 1,000 AFTER VISA APPROVAL.',
             ],
-            'total' => 'CAD 4,000',
+            'total' => 'CAD 4,500',
         ],
 
         /* =========================
@@ -188,9 +203,14 @@ function getPackageDetails(string $code): array
                 'Documents Preparation Fees: CAD 375',
                 'Upfront Fees: CAD 400',
                 'After Visa Approval: CAD 1,000',
+                'Licensed Immigration Consultant or Lawyer Fees: CAD 500',
+                'IMPORTANT NOTICE: Important Notice – Effective January 2025 — As part of our ongoing efforts to improve our visa approval rate, visa applications will be professionally reviewed and submitted by licensed Canadian immigration consultants or lawyers under their authorized representative credentials.',
             ],
-            'total' => 'CAD 2,000',
-        ],
+            'total' => 'CAD 2,500',
+            
+                'Licensed Immigration Consultant or Lawyer Fees: CAD 500',
+                'IMPORTANT NOTICE: Important Notice – Effective January 2025 — As part of our ongoing efforts to improve our visa approval rate, visa applications will be professionally reviewed and submitted by licensed Canadian immigration consultants or lawyers under their authorized representative credentials.',
+            ],
 
         /* =========================
            7.8 Canada – LOA With Lawyer
@@ -203,9 +223,14 @@ function getPackageDetails(string $code): array
                 'Lawyer Consultation Fees: CAD 500',
                 'Upfront Fees: CAD 400',
                 'After Visa Approval: CAD 1,000',
+                'Licensed Immigration Consultant or Lawyer Fees: CAD 500',
+                'IMPORTANT NOTICE: Important Notice – Effective January 2025 — As part of our ongoing efforts to improve our visa approval rate, visa applications will be professionally reviewed and submitted by licensed Canadian immigration consultants or lawyers under their authorized representative credentials.',
             ],
-            'total' => 'CAD 2,500',
-        ],
+            'total' => 'CAD 3,000',
+            
+                'Licensed Immigration Consultant or Lawyer Fees: CAD 500',
+                'IMPORTANT NOTICE: Important Notice – Effective January 2025 — As part of our ongoing efforts to improve our visa approval rate, visa applications will be professionally reviewed and submitted by licensed Canadian immigration consultants or lawyers under their authorized representative credentials.',
+            ],
 
         /* =========================
            7.9 South Korea – Study
@@ -259,9 +284,14 @@ function getPackageDetails(string $code): array
                 'Visa Application Fees: CAD 100',
                 'Biometrics Fees: CAD 85',
                 'Service Fees (After Visa Approval): CAD 2,000',
+                'Licensed Immigration Consultant or Lawyer Fees: CAD 500',
+                'IMPORTANT NOTICE: Important Notice – Effective January 2025 — As part of our ongoing efforts to improve our visa approval rate, visa applications will be professionally reviewed and submitted by licensed Canadian immigration consultants or lawyers under their authorized representative credentials.',
             ],
             'total' => null,
-        ],
+            
+                'Licensed Immigration Consultant or Lawyer Fees: CAD 500',
+                'IMPORTANT NOTICE: Important Notice – Effective January 2025 — As part of our ongoing efforts to improve our visa approval rate, visa applications will be professionally reviewed and submitted by licensed Canadian immigration consultants or lawyers under their authorized representative credentials.',
+            ],
 
         /* =========================
            7.13 Canada Visit Visa – With Invitation Letter
@@ -274,10 +304,15 @@ function getPackageDetails(string $code): array
                 'Visa Application Fee: CAD 100',
                 'Biometrics Fee: CAD 85',
                 'Service Fee (After Visa Approval): CAD 2,000',
+                'Licensed Immigration Consultant or Lawyer Fees: CAD 500',
+                'IMPORTANT NOTICE: Important Notice – Effective January 2025 — As part of our ongoing efforts to improve our visa approval rate, visa applications will be professionally reviewed and submitted by licensed Canadian immigration consultants or lawyers under their authorized representative credentials.',
             ],
-            'total' => 'CAD 3,000',
+            'total' => 'CAD 3,500',
             'total_label' => 'Total Cost',
-        ],
+            
+                'Licensed Immigration Consultant or Lawyer Fees: CAD 500',
+                'IMPORTANT NOTICE: Important Notice – Effective January 2025 — As part of our ongoing efforts to improve our visa approval rate, visa applications will be professionally reviewed and submitted by licensed Canadian immigration consultants or lawyers under their authorized representative credentials.',
+            ],
 
         /* =========================
            7.14 Visit Canada with Invitation on Promotion
@@ -289,9 +324,14 @@ function getPackageDetails(string $code): array
                 'Documents Preparation Fees: CAD 240',
                 'Lawyer Consultation Fees: CAD 400',
                 'Service Fees After Visa Approval: CAD 1,000',
+                'Licensed Immigration Consultant or Lawyer Fees: CAD 500',
+                'IMPORTANT NOTICE: Important Notice – Effective January 2025 — As part of our ongoing efforts to improve our visa approval rate, visa applications will be professionally reviewed and submitted by licensed Canadian immigration consultants or lawyers under their authorized representative credentials.',
             ],
-            'total' => 'CAD 2,000',
-        ],
+            'total' => 'CAD 2,500',
+            
+                'Licensed Immigration Consultant or Lawyer Fees: CAD 500',
+                'IMPORTANT NOTICE: Important Notice – Effective January 2025 — As part of our ongoing efforts to improve our visa approval rate, visa applications will be professionally reviewed and submitted by licensed Canadian immigration consultants or lawyers under their authorized representative credentials.',
+            ],
 
         /* =========================
            7.15 USA Visit Visa
@@ -344,10 +384,12 @@ function getPackageDetails(string $code): array
                 'Before starting Visa Application: CAD 100 for visit visa application (Paid to embassy)',
                 'Biometrics: CAD 85 (Paid to embassy)',
                 'After Visa Approval: CAD 2,500',
+                'Licensed Immigration Consultant or Lawyer Fees: CAD 500',
+                'IMPORTANT NOTICE: Important Notice – Effective January 2025 — As part of our ongoing efforts to improve our visa approval rate, visa applications will be professionally reviewed and submitted by licensed Canadian immigration consultants or lawyers under their authorized representative credentials.',
                 'NOTE: Tuition deposit: CAD 500–5,000 payable directly by the Student.',
                 'NOTE: EACH DEPENDENT PAYS CAD 1,000 AFTER VISA APPROVAL.',
             ],
-            'total' => 'CAD 3,670',
+            'total' => 'CAD 4,170',
         ],
 
         /* =========================
@@ -434,13 +476,14 @@ function getPackageDetails(string $code): array
             'lines' => [
                 'Registration & Application Fee: CAD 450 (Refundable if admission is not secured within 4 months).',
                 'After Visa Approval: CAD 2,050',
-                'Complete Visa Support Package: CAD 2,500',
+                'Licensed Immigration Consultant or Lawyer Fees: CAD 500',
+                'IMPORTANT NOTICE: Important Notice – Effective January 2025 — As part of our ongoing efforts to improve our visa approval rate, visa applications will be professionally reviewed and submitted by licensed Canadian immigration consultants or lawyers under their authorized representative credentials.',
                 'NOTE: Tuition Fees: Most schools require payment of the full academic year\'s tuition fees before the study permit application. This helps demonstrate financial preparedness and may strengthen the chances of visa approval.',
                 'NOTE: Visa Refusal: Tuition fees are refundable in the event of visa refusal, subject to the school\'s refund policy and applicable administrative charges.',
                 'NOTE: Accompanying Dependents: Each dependent pays CAD 2,000 in service fees after visa approval.',
                 'NOTE: Custodianship and Accommodation: Fees are payable separately, where applicable.',
             ],
-            'total' => 'CAD 2,500',
+            'total' => 'CAD 3,000',
             'total_label' => 'Complete Visa Support Package',
         ],
 
@@ -452,14 +495,15 @@ function getPackageDetails(string $code): array
             'lines' => [
                 'Registration & Application Fee: CAD 450 (Refundable if admission is not secured within 4 months).',
                 'After Visa Approval: CAD 2,050',
-                'Complete Visa Support Package: CAD 2,500',
+                'Licensed Immigration Consultant or Lawyer Fees: CAD 500',
+                'IMPORTANT NOTICE: Important Notice – Effective January 2025 — As part of our ongoing efforts to improve our visa approval rate, visa applications will be professionally reviewed and submitted by licensed Canadian immigration consultants or lawyers under their authorized representative credentials.',
                 'NOTE: Tuition Fees: Most schools require payment of the full academic year\'s tuition fees before submitting the study permit application to strengthen financial evidence and maximize the chances of visa approval.',
                 'NOTE: Visa Refusal: Tuition fees are refundable if the visa is refused, subject to the school\'s refund policy and applicable administrative charges.',
                 'NOTE: Accompanying Family Members: Each accompanying parent or eligible family member pays CAD 2,000 in service fees after visa approval.',
                 'NOTE: Custodianship and Accommodation: Fees are payable separately, where applicable.',
                 'NOTE: Admission Requirements: Admission depends on the child\'s age, previous academic records and the selected school\'s requirements.',
             ],
-            'total' => 'CAD 2,500',
+            'total' => 'CAD 3,000',
             'total_label' => 'Complete Visa Support Package',
         ],
     ];
@@ -554,6 +598,8 @@ $stmt = $conn->prepare("
 
     $managerSignature =
         'data:image/png;base64,' . base64_encode(file_get_contents($managerSigPath));
+    $letterheadImg = pcvc_student_contract_letterhead_data_uri('letterhead');
+    $letterFooterImg = pcvc_student_contract_letterhead_data_uri('footer');
     $companyStamp =
         'data:image/png;base64,' . base64_encode(file_get_contents($companyStampPath));
 
@@ -580,7 +626,7 @@ $stmt = $conn->prepare("
 ========================= */
 @page {
     size: A4;
-    margin: 2.54cm 2.54cm 2.54cm 2.54cm; /* Word default margins */
+    margin: 1.4cm 2.0cm 1.8cm 2.0cm;
 }
 
 /* =========================
@@ -813,10 +859,39 @@ a {
     font-weight: bold;
 }
 
+.contract-letterhead,
+.contract-letter-footer {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin: 0 0 12pt 0;
+}
+.contract-letter-footer {
+    margin: 18pt 0 6pt 0;
+}
+.package-fees-list .canada-notice-block {
+    list-style: none;
+    margin: 10pt 0 0 -22pt;
+    padding: 8pt 10pt;
+    border: 1.5pt solid #c9a227;
+    background: #fff8e1;
+    page-break-inside: avoid;
+}
+.canada-notice-block > strong {
+    color: #7a5a00;
+    display: block;
+    margin-bottom: 4pt;
+}
+
+
 </style>
 
 </head>
 <body>
+
+<?php if (!empty($letterheadImg)): ?>
+<img class="contract-letterhead" src="<?= $letterheadImg ?>" alt="Parrot Canada Visa Consultant Company">
+<?php endif; ?>
 
 <!-- =========================
      MAIN TITLE
@@ -1122,6 +1197,9 @@ Date: <?= esc($data['signed_date']) ?>
 </tr>
 
 </table>
+<?php if (!empty($letterFooterImg)): ?>
+<img class="contract-letter-footer" src="<?= $letterFooterImg ?>" alt="Providing Best Study and Travel Abroad Services">
+<?php endif; ?>
 <div class="footer">
 Contract Reference: <?= esc($data['contract_token']) ?>
 </div>
