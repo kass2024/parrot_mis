@@ -362,6 +362,63 @@ tr:last-child td {
     to { transform: rotate(360deg); }
 }
 
+/* Live search */
+.contracts-search {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    margin: 0 0 16px;
+}
+.contracts-search-input-wrap {
+    position: relative;
+    flex: 1 1 260px;
+    min-width: 200px;
+    max-width: 420px;
+}
+.contracts-search-input-wrap input {
+    width: 100%;
+    padding: 11px 40px 11px 14px;
+    border: 1px solid #d7dee8;
+    border-radius: 10px;
+    font-size: 14px;
+    background: #fff;
+    transition: border-color .15s, box-shadow .15s;
+}
+.contracts-search-input-wrap input:focus {
+    outline: none;
+    border-color: #2d5a27;
+    box-shadow: 0 0 0 3px rgba(45, 90, 39, 0.12);
+}
+.contracts-search-clear {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    border: none;
+    background: #eef2f6;
+    color: #5a6a7e;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    cursor: pointer;
+    display: none;
+    font-size: 16px;
+    line-height: 1;
+}
+.contracts-search-meta {
+    font-size: 13px;
+    color: #6c757d;
+}
+tr.contract-search-hidden {
+    display: none !important;
+}
+#contracts-no-matches td {
+    text-align: center;
+    padding: 28px 12px;
+    color: #6c757d;
+}
+
 /* Responsive */
 @media (max-width: 768px) {
     body { padding: 15px; }
@@ -396,8 +453,23 @@ tr:last-child td {
 </div>
 <?php endif; ?>
 
+<?php $contractTotal = (int) $result->num_rows; ?>
+<div class="contracts-search" id="contractsSearchBar"<?= $contractTotal === 0 ? ' hidden' : '' ?>>
+    <div class="contracts-search-input-wrap">
+        <input type="search"
+               id="contractsSearchInput"
+               placeholder="Search by student name or email…"
+               autocomplete="off"
+               aria-label="Search signed contracts">
+        <button type="button" class="contracts-search-clear" id="contractsSearchClear" title="Clear search" aria-label="Clear search">×</button>
+    </div>
+    <div class="contracts-search-meta" id="contractsSearchMeta">
+        <?= $contractTotal ?> contract<?= $contractTotal === 1 ? '' : 's' ?>
+    </div>
+</div>
+
 <div class="table-responsive">
-<table>
+<table id="signedContractsTable">
 <thead>
 <tr>
     <th>#</th>
@@ -411,7 +483,7 @@ tr:last-child td {
 </thead>
 <tbody>
 
-<?php if ($result->num_rows === 0): ?>
+<?php if ($contractTotal === 0): ?>
 <tr>
     <td colspan="7" class="empty-state">
         <div>📭 No signed contracts found</div>
@@ -419,6 +491,10 @@ tr:last-child td {
     </td>
 </tr>
 <?php endif; ?>
+
+<tr id="contracts-no-matches" hidden>
+    <td colspan="7">No contracts match your search.</td>
+</tr>
 
 <?php $i = 1; while ($row = $result->fetch_assoc()): ?>
 <?php 
@@ -432,13 +508,15 @@ tr:last-child td {
         $email = trim((string) ($row['student_email'] ?? ''));
     }
     $isFrench = strtolower(trim((string) ($row['contract_language'] ?? 'en'))) === 'fr';
+    $languageLabel = $isFrench ? 'French' : 'English';
     $hasBeenSent = !empty($row['sent_at']);
+    $searchBlob = strtolower(trim($fullName . ' ' . $email . ' ' . $languageLabel));
 ?>
-<tr>
-    <td><?= $i++ ?></td>
+<tr data-contract-row data-search="<?= htmlspecialchars($searchBlob, ENT_QUOTES, 'UTF-8') ?>">
+    <td class="contract-row-num"><?= $i++ ?></td>
     <td><?= htmlspecialchars($fullName) ?></td>
     <td><?= htmlspecialchars($email !== '' ? $email : '—') ?></td>
-    <td><?= $isFrench ? 'French' : 'English' ?></td>
+    <td><?= $languageLabel ?></td>
     <td><span class="status signed">SIGNED</span></td>
     <td><?= htmlspecialchars(date('Y-m-d H:i', strtotime($row['signed_at'] ?? 'now'))) ?></td>
     <td class="actions">
@@ -614,6 +692,45 @@ document.addEventListener('DOMContentLoaded', function() {
                 successAlert.remove();
             }
         }, 5000);
+    }
+
+    const input = document.getElementById('contractsSearchInput');
+    const clearBtn = document.getElementById('contractsSearchClear');
+    const meta = document.getElementById('contractsSearchMeta');
+    const noMatches = document.getElementById('contracts-no-matches');
+    const rows = Array.from(document.querySelectorAll('[data-contract-row]'));
+    const total = rows.length;
+    if (!input || total === 0) return;
+
+    function filterContracts() {
+        const q = (input.value || '').trim().toLowerCase();
+        let visible = 0;
+        rows.forEach(function (row) {
+            const blob = row.getAttribute('data-search') || '';
+            const match = q === '' || blob.indexOf(q) !== -1;
+            row.classList.toggle('contract-search-hidden', !match);
+            if (match) {
+                visible++;
+                const numCell = row.querySelector('.contract-row-num');
+                if (numCell) numCell.textContent = String(visible);
+            }
+        });
+        if (clearBtn) clearBtn.style.display = q ? 'inline-block' : 'none';
+        if (meta) {
+            meta.textContent = q
+                ? ('Showing ' + visible + ' of ' + total)
+                : (total + ' contract' + (total === 1 ? '' : 's'));
+        }
+        if (noMatches) noMatches.hidden = !(q && visible === 0);
+    }
+
+    input.addEventListener('input', filterContracts);
+    if (clearBtn) {
+        clearBtn.addEventListener('click', function () {
+            input.value = '';
+            input.focus();
+            filterContracts();
+        });
     }
 });
 </script>
