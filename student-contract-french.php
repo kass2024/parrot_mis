@@ -1637,8 +1637,21 @@ button {
 
 <div class="package-item">
   <label class="package-label">
+    <input type="radio" name="package" onclick="showPkg('p721')">
+    7.22 <?= pcvc_country_flag('kr') ?>  Études de langue coréenne en Corée du Sud (autofinancées)
+  </label>
+  <div id="p721" class="package-details">
+    Durée du programme : 6 mois ou 1 an.<br>
+    ➤ Frais d’inscription et de suivi du dossier : 500 USD (à payer avant le début de l’admission ; remboursables si une lettre d’admission n’est pas obtenue).<br>
+    ➤ Frais de service : 2 000 USD (payables uniquement après l’approbation du visa).<br>
+    <strong>Total de la formule : 2 500 USD</strong>
+  </div>
+</div>
+
+<div class="package-item">
+  <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p78')">
-    7.22 <?= pcvc_country_flag('kr') ?>  Visa de visiteur pour la Corée du Sud
+    7.23 <?= pcvc_country_flag('kr') ?>  Visa de visiteur pour la Corée du Sud
   </label>
   <div id="p78" class="package-details">
     ➤ Frais d’inscription et de dossier : USD 500<br>
@@ -1650,7 +1663,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p713')">
-    7.23 Visa de visiteur pour l’Asie
+    7.24 Visa de visiteur pour l’Asie
   </label>
   <div id="p713" class="package-details">
     ➤ Documents et lettre d’invitation : 800 USD<br>
@@ -1662,7 +1675,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p79')">
-    7.24 Transfert de crédits (baccalauréat, maîtrise, doctorat)
+    7.25 Transfert de crédits (baccalauréat, maîtrise, doctorat)
   </label>
   <div id="p79" class="package-details">
     ➤ Baccalauréat : 920 USD<br>
@@ -1674,7 +1687,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p715')">
-    7.25 DOCTORAT AU CANADA, AUX ÉTATS-UNIS, EN EUROPE ET EN ASIE
+    7.26 DOCTORAT AU CANADA, AUX ÉTATS-UNIS, EN EUROPE ET EN ASIE
   </label>
   <div id="p715" class="package-details">
     ➤ Frais d’inscription et de dossier pour le Canada : 500 CAD (remboursables si l’admission n’est pas obtenue dans les 9 mois)<br>

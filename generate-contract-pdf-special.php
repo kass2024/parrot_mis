@@ -181,10 +181,23 @@ function getPackageDetails(string $code): array
         ],
 
         /* =========================
-           7.8 South Korea – Visit Visa
+           7.22 South Korea – Korean Language
+        ========================== */
+        'p721' => [
+            'title' => '7.22 Study Korean Language in South Korea (Self-Sponsored)',
+            'lines' => [
+                'Program duration: 6 months or 1 year.',
+                'Registration and Application Follow-up Fees: USD 500 (Must be paid before starting the admission process; refundable if an admission letter is not secured).',
+                'Service Fees: USD 2,000 (Payable only after visa approval).',
+            ],
+            'total' => 'USD 2,500',
+        ],
+
+        /* =========================
+           7.23 South Korea – Visit Visa
         ========================== */
         'p78' => [
-            'title' => '7.22 South Korea Visitor Visa',
+            'title' => '7.23 South Korea Visitor Visa',
             'lines' => [
                 'Registration & Application Fee: USD 500',
                 'Service Fee (Paid After Receiving the Invitation Letter and Guarantee Letter): USD 1,500',
@@ -194,10 +207,10 @@ function getPackageDetails(string $code): array
         ],
 
         /* =========================
-           7.9 Credit Transfer
+           7.25 Credit Transfer
         ========================== */
         'p79' => [
-            'title' => '7.24 Credit Transfer (Bachelor, Masters & PhD)',
+            'title' => '7.25 Credit Transfer (Bachelor, Masters & PhD)',
             'lines' => [
                 'Bachelor Program: USD 920',
                 'Masters Program: USD 1,220',

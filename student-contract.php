@@ -1637,8 +1637,21 @@ button {
 
 <div class="package-item">
   <label class="package-label">
+    <input type="radio" name="package" onclick="showPkg('p721')">
+    7.22 <?= pcvc_country_flag('kr') ?>  Study Korean Language in South Korea (Self-Sponsored)
+  </label>
+  <div id="p721" class="package-details">
+    Program duration: 6 months or 1 year.<br>
+    ➤ Registration and Application Follow-up Fees: USD 500 (Must be paid before starting the admission process; refundable if an admission letter is not secured).<br>
+    ➤ Service Fees: USD 2,000 (Payable only after visa approval).<br>
+    <strong>Total Package: USD 2,500</strong>
+  </div>
+</div>
+
+<div class="package-item">
+  <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p78')">
-    7.22 <?= pcvc_country_flag('kr') ?>  South Korea Visitor Visa
+    7.23 <?= pcvc_country_flag('kr') ?>  South Korea Visitor Visa
   </label>
   <div id="p78" class="package-details">
     ➤ Registration & Application Fee: USD 500<br>
@@ -1650,7 +1663,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p713')">
-    7.23 Asia Visit Visa
+    7.24 Asia Visit Visa
   </label>
   <div id="p713" class="package-details">
     ➤ Documents & Invitation Letter: USD 800<br>
@@ -1662,7 +1675,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p79')">
-    7.24 Credit Transfer (Bachelor, Masters, PhD)
+    7.25 Credit Transfer (Bachelor, Masters, PhD)
   </label>
   <div id="p79" class="package-details">
     ➤ Bachelor: USD 920<br>
@@ -1674,7 +1687,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p715')">
-    7.25 STUDY PhD IN CANADA-USA-EUROPE & ASIA
+    7.26 STUDY PhD IN CANADA-USA-EUROPE & ASIA
   </label>
   <div id="p715" class="package-details">
     ➤ Registration & Application Fee for Canada: CAD 500 (Refundable if admission is not secured within 9 months)<br>
