@@ -61,8 +61,8 @@ $countries = [
     ],
     [
         'key' => 'sponsored_netherlands',
-        'country' => 'Sponsored Netherlands',
-        'title' => 'Sponsored Netherlands – Work Contract',
+        'country' => 'Sponsored Poland',
+        'title' => 'Sponsored Poland – Work Contract',
         'badge' => 'Europe',
         'desc' => 'Sponsored Recruitment Service Agreement (EUR 3,500 in 3 installments: 1,000 + 1,500 + 1,000).',
         'actions' => [
