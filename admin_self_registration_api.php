@@ -105,6 +105,28 @@ if ($action === 'set_status') {
     }
 }
 
+if ($action === 'add_additional') {
+    $id = (int) ($_POST['id'] ?? 0);
+    $reg = pcvc_self_reg_find_by_id($conn, $id);
+    if (!$reg) {
+        sr_admin_json(['ok' => false, 'error' => 'Application not found.'], 404);
+    }
+    if (!pcvc_self_reg_can_access_row($reg, $dataAdminId > 0 ? $dataAdminId : $adminId, $isSuper)) {
+        sr_admin_json(['ok' => false, 'error' => 'Not authorized for this application.'], 403);
+    }
+    try {
+        $created = pcvc_self_reg_issue_additional_for_existing($conn, $id, $dataAdminId > 0 ? $dataAdminId : $adminId);
+        sr_admin_json([
+            'ok' => true,
+            'id' => $created['id'],
+            'token' => $created['token'],
+            'url' => $created['url'],
+        ]);
+    } catch (Throwable $e) {
+        sr_admin_json(['ok' => false, 'error' => $e->getMessage()], 500);
+    }
+}
+
 if ($action === 'kpis') {
     sr_admin_json([
         'ok' => true,

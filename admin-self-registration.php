@@ -78,7 +78,35 @@ if ($viewId > 0) {
     }
 }
 $viewDocs = $viewRow ? pcvc_self_reg_documents_map($conn, (int) $viewRow['id']) : [];
+$viewEmailApps = ($viewRow && trim((string)($viewRow['email'] ?? '')) !== '')
+    ? pcvc_self_reg_list_by_email($conn, (string)$viewRow['email'])
+    : [];
 $docSlots = pcvc_self_reg_document_slots();
+
+// Group submitted applications by email so the same email never duplicates in the main table
+$dedupApps = [];
+$emailAppCounts = [];
+foreach ($apps as $r) {
+    $emKey = strtolower(trim((string)($r['email'] ?? '')));
+    if ($emKey === '') {
+        $emKey = '__id_' . (int)$r['id'];
+    }
+    $emailAppCounts[$emKey] = ($emailAppCounts[$emKey] ?? 0) + 1;
+    if (!isset($dedupApps[$emKey])) {
+        $dedupApps[$emKey] = $r;
+    }
+}
+$apps = array_values($dedupApps);
+$docsByRegId = pcvc_self_reg_docs_by_reg_ids($conn, array_map(static fn(array $r): int => (int)$r['id'], $apps));
+$shortDocLabels = [
+    'payment_proof' => 'Payment Proof',
+    'passport' => 'Passport',
+    'diplomas' => 'Diplomas',
+    'transcripts' => 'Transcripts',
+    'cv' => 'CV',
+    'birth_certificate' => 'Birth Cert',
+    'language_certificate' => 'Language Cert',
+];
 
 function sr_admin_h(?string $v): string
 {
@@ -148,6 +176,19 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--ink);backg
 .btn-amber{background:#f59e0b;color:#111}
 .btn-ghost{background:#f1f5f9;color:#0f172a}
 .btn-sm{padding:7px 10px;font-size:.8rem;border-radius:9px}
+.doc-missing-banner{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:12px;padding:10px 14px;font-size:.86rem;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.doc-complete-banner{background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;border-radius:12px;padding:10px 14px;font-size:.86rem;font-weight:600;margin-bottom:12px}
+.doc-card.is-missing{background:#fff7ed;border:1.5px dashed #f97316}
+.doc-card.is-missing .doc-icon{background:#ffedd5;color:#c2410c}
+.badge-missing{display:inline-block;background:#fee2e2;color:#b91c1c;font-size:.72rem;font-weight:800;padding:2px 8px;border-radius:999px;margin-top:4px}
+.badge-complete{display:inline-block;background:#dcfce7;color:#15803d;font-size:.72rem;font-weight:800;padding:2px 8px;border-radius:999px}
+.badge-apps{display:inline-block;background:#e0f2fe;color:#0369a1;font-size:.72rem;font-weight:800;padding:2px 8px;border-radius:999px;margin-left:6px}
+.missing-pill{display:inline-block;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;font-size:.7rem;font-weight:700;padding:2px 6px;border-radius:6px;margin:2px 3px 0 0}
+.email-apps-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 14px;padding:10px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px}
+.email-app-chip{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;font-size:.8rem;font-weight:700;text-decoration:none;background:#fff;color:#0f172a;border:1px solid #cbd5e1}
+.email-app-chip.active{background:#14532d;color:#fff;border-color:#14532d}
+.table-toolbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+.sr-search{padding:9px 13px;border:1px solid #cbd5e1;border-radius:10px;font-size:.88rem;min-width:250px;background:#fff}
 .filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
 .filters a{text-decoration:none;padding:7px 11px;border-radius:999px;background:#f1f5f9;color:#334155;font-size:.82rem;font-weight:700}
 .filters a.active{background:#14532d;color:#fff}
@@ -331,10 +372,25 @@ textarea{min-height:70px;resize:vertical}
         </div>
       </div>
       <div class="actions">
+        <button type="button" class="btn btn-green btn-sm" id="btnAddAnotherApp" data-id="<?= (int)$viewRow['id'] ?>">+ Add another application</button>
         <a class="btn btn-sky btn-sm" href="<?= sr_admin_h(pcvc_self_reg_public_url((string)$viewRow['token'])) ?>" target="_blank" rel="noopener">Open student form</a>
         <a class="btn btn-ghost btn-sm" href="admin-self-registration.php<?= $filter !== 'all' ? ('?filter=' . rawurlencode($filter)) : '' ?>">Back to list</a>
       </div>
     </div>
+    <?php if (count($viewEmailApps) > 1): ?>
+    <div class="email-apps-bar">
+      <strong style="font-size:.82rem;color:#334155">Applications for <?= sr_admin_h($viewEmail) ?> (<?= count($viewEmailApps) ?>):</strong>
+      <?php foreach ($viewEmailApps as $ea):
+        $eaActive = ((int)$ea['id'] === (int)$viewRow['id']);
+        $eaLabel = '#' . (int)$ea['id'] . ' · ' . (trim((string)($ea['destination_country'] ?? '')) ?: '—');
+        if (!empty($ea['preferred_intake'])) {
+          $eaLabel .= ' (' . trim((string)$ea['preferred_intake']) . ')';
+        }
+      ?>
+      <a class="email-app-chip <?= $eaActive ? 'active' : '' ?>" href="?view=<?= (int)$ea['id'] ?>&filter=<?= rawurlencode($filter) ?>"><?= sr_admin_h($eaLabel) ?></a>
+      <?php endforeach; ?>
+    </div>
+    <?php endif; ?>
     <div class="detail-grid">
       <div class="detail-main">
         <p class="section-title">Applicant details</p>
@@ -345,19 +401,34 @@ textarea{min-height:70px;resize:vertical}
         </div>
 
         <p class="section-title">Documents</p>
-        <?php if (!$orderedDocs): ?>
-          <div class="doc-empty">No documents uploaded yet.</div>
+        <?php
+          $missingSlotLabels = [];
+          foreach ($docSlots as $sKey => $sInfo) {
+            if (!isset($viewDocs[$sKey])) {
+              $missingSlotLabels[] = $shortDocLabels[$sKey] ?? (string)($sInfo['label'] ?? $sKey);
+            }
+          }
+        ?>
+        <?php if ($missingSlotLabels): ?>
+          <div class="doc-missing-banner">
+            <span>Missing <?= count($missingSlotLabels) ?> of <?= count($docSlots) ?> documents:</span>
+            <span><?= sr_admin_h(implode(', ', $missingSlotLabels)) ?></span>
+          </div>
         <?php else: ?>
+          <div class="doc-complete-banner">All <?= count($docSlots) ?> documents uploaded.</div>
+        <?php endif; ?>
         <div class="docs-grid">
-          <?php foreach ($orderedDocs as $docKey => $doc):
-            $origName = (string)($doc['original_name'] ?? 'file');
-            $mime = (string)($doc['mime'] ?? '');
-            $kind = sr_admin_doc_kind($origName, $mime);
-            $label = (string)(($docSlots[$docKey]['label'] ?? '') ?: ucwords(str_replace('_', ' ', $docKey)));
-            $size = (int)($doc['size_bytes'] ?? 0);
-            $viewUrl = 'admin_self_registration_doc.php?id=' . (int)$viewRow['id'] . '&doc=' . rawurlencode($docKey) . '&inline=1';
-            $dlUrl = 'admin_self_registration_doc.php?id=' . (int)$viewRow['id'] . '&doc=' . rawurlencode($docKey);
-            $canPreview = in_array($kind, ['pdf', 'image'], true);
+          <?php foreach ($docSlots as $docKey => $slotInfo):
+            $doc = $viewDocs[$docKey] ?? null;
+            $label = (string)(($slotInfo['label'] ?? '') ?: ucwords(str_replace('_', ' ', $docKey)));
+            if ($doc):
+              $origName = (string)($doc['original_name'] ?? 'file');
+              $mime = (string)($doc['mime'] ?? '');
+              $kind = sr_admin_doc_kind($origName, $mime);
+              $size = (int)($doc['size_bytes'] ?? 0);
+              $viewUrl = 'admin_self_registration_doc.php?id=' . (int)$viewRow['id'] . '&doc=' . rawurlencode($docKey) . '&inline=1';
+              $dlUrl = 'admin_self_registration_doc.php?id=' . (int)$viewRow['id'] . '&doc=' . rawurlencode($docKey);
+              $canPreview = in_array($kind, ['pdf', 'image'], true);
           ?>
           <div class="doc-card">
             <div class="top">
@@ -377,9 +448,18 @@ textarea{min-height:70px;resize:vertical}
               <a class="btn btn-ghost btn-sm" href="<?= sr_admin_h($dlUrl) ?>">Download</a>
             </div>
           </div>
-          <?php endforeach; ?>
+          <?php else: ?>
+          <div class="doc-card is-missing">
+            <div class="top">
+              <div class="doc-icon">!</div>
+              <div>
+                <div class="label"><?= sr_admin_h($label) ?></div>
+                <span class="badge-missing">Missing document</span>
+              </div>
+            </div>
+          </div>
+          <?php endif; endforeach; ?>
         </div>
-        <?php endif; ?>
 
         <?php if (!empty($viewRow['followup_notes'])): ?>
         <p class="section-title" style="margin-top:18px">Notes</p>
@@ -418,7 +498,10 @@ textarea{min-height:70px;resize:vertical}
   <?php endif; ?>
 
   <div class="card">
-    <h2><?= $isSuper ? 'Submitted applications' : 'My referrals & assigned applications' ?></h2>
+    <div class="table-toolbar">
+      <h2 style="margin:0"><?= $isSuper ? 'Submitted applications' : 'My referrals & assigned applications' ?></h2>
+      <input type="search" id="srTableSearch" class="sr-search" placeholder="Search student, email, destination, assignee…">
+    </div>
     <div class="filters">
       <?php
         $filterLinks = $isSuper
@@ -448,7 +531,7 @@ textarea{min-height:70px;resize:vertical}
         <thead>
           <tr>
             <th>Student</th>
-            <th>Form</th>
+            <th>Documents</th>
             <th>Follow-up</th>
             <th>Destination / Intake</th>
             <th>Referring</th>
@@ -457,24 +540,51 @@ textarea{min-height:70px;resize:vertical}
             <th>Actions</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody id="srTableBody">
         <?php if (!$apps): ?>
           <tr><td colspan="8" class="muted"><?= $isSuper ? 'No applications yet.' : 'No applications from your link or transferred to you yet.' ?></td></tr>
         <?php else: foreach ($apps as $row):
+          $rid = (int)$row['id'];
           $name = trim((string)($row['full_name'] ?? ''));
           $email = trim((string)($row['email'] ?? ''));
+          $emKey = strtolower($email) !== '' ? strtolower($email) : ('__id_' . $rid);
+          $appCount = (int)($emailAppCounts[$emKey] ?? 1);
           $label = $name !== '' ? $name : ($email !== '' ? $email : 'Not filled yet');
           $fu = (string)($row['followup_status'] ?? 'new');
           $assignee = trim((string)($row['assignee_name'] ?? ''));
           $referring = trim((string)($row['referring_agent'] ?? ''));
+          $rowDocs = $docsByRegId[$rid] ?? [];
+          $missingLabels = [];
+          foreach ($docSlots as $dk => $_di) {
+            if (empty($rowDocs[$dk])) {
+              $missingLabels[] = $shortDocLabels[$dk] ?? $dk;
+            }
+          }
+          $uploadedCount = count($docSlots) - count($missingLabels);
+          $searchText = strtolower(trim($label . ' ' . $email . ' ' . (string)($row['destination_country'] ?? '') . ' ' . (string)($row['preferred_intake'] ?? '') . ' ' . $referring . ' ' . $assignee . ' ' . implode(' ', $missingLabels)));
         ?>
-          <tr>
+          <tr data-search="<?= sr_admin_h($searchText) ?>">
             <td>
               <strong><?= sr_admin_h($label) ?></strong>
+              <?php if ($appCount > 1): ?><span class="badge-apps"><?= $appCount ?> apps</span><?php endif; ?>
               <?php if ($email !== '' && $name !== ''): ?><div class="muted"><?= sr_admin_h($email) ?></div><?php endif; ?>
               <div class="muted"><?= sr_admin_h((string)($row['source'] ?? 'link')) ?></div>
             </td>
-            <td><span class="badge <?= ($row['status'] ?? '') === 'submitted' ? 'submitted' : 'draft' ?>"><?= sr_admin_h((string)$row['status']) ?></span></td>
+            <td>
+              <?php if (!$missingLabels): ?>
+                <span class="badge-complete">Complete (<?= $uploadedCount ?>/<?= count($docSlots) ?>)</span>
+              <?php else: ?>
+                <div style="font-size:.76rem;font-weight:700;color:#b91c1c;margin-bottom:2px"><?= $uploadedCount ?>/<?= count($docSlots) ?> uploaded · <?= count($missingLabels) ?> missing</div>
+                <div>
+                  <?php foreach (array_slice($missingLabels, 0, 3) as $ml): ?>
+                    <span class="missing-pill"><?= sr_admin_h($ml) ?></span>
+                  <?php endforeach; ?>
+                  <?php if (count($missingLabels) > 3): ?>
+                    <span class="missing-pill">+<?= count($missingLabels) - 3 ?> more</span>
+                  <?php endif; ?>
+                </div>
+              <?php endif; ?>
+            </td>
             <td><span class="badge fu"><?= sr_admin_h($statuses[$fu] ?? $fu) ?></span></td>
             <td>
               <?= sr_admin_h(trim((string)($row['destination_country'] ?? '')) ?: '—') ?>
@@ -547,6 +657,45 @@ textarea{min-height:70px;resize:vertical}
 
 <script>
 (function () {
+  var searchEl = document.getElementById('srTableSearch');
+  if (searchEl) {
+    searchEl.addEventListener('input', function () {
+      var q = (searchEl.value || '').trim().toLowerCase();
+      document.querySelectorAll('#srTableBody tr[data-search]').forEach(function (tr) {
+        var hay = tr.getAttribute('data-search') || '';
+        tr.style.display = (!q || hay.indexOf(q) !== -1) ? '' : 'none';
+      });
+    });
+  }
+  var addBtn = document.getElementById('btnAddAnotherApp');
+  if (addBtn) {
+    addBtn.addEventListener('click', function () {
+      var id = addBtn.getAttribute('data-id');
+      if (!id) return;
+      addBtn.disabled = true;
+      var origText = addBtn.textContent;
+      addBtn.textContent = 'Creating…';
+      var fd = new FormData();
+      fd.append('action', 'add_additional');
+      fd.append('id', id);
+      fetch('admin_self_registration_api.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          addBtn.disabled = false;
+          addBtn.textContent = origText;
+          if (!data || !data.ok || !data.url) {
+            alert((data && data.error) ? data.error : 'Could not create additional application.');
+            return;
+          }
+          window.open(data.url, '_blank', 'noopener');
+        })
+        .catch(function () {
+          addBtn.disabled = false;
+          addBtn.textContent = origText;
+          alert('Network error while creating additional application.');
+        });
+    });
+  }
   const assignableUsers = <?= json_encode(array_values(array_map(static function (array $u): array {
       return [
           'id' => (int) ($u['id'] ?? 0),

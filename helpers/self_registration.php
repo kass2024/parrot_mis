@@ -102,6 +102,7 @@ function pcvc_self_reg_ensure_schema(mysqli $conn): void
         'followup_notes' => "ALTER TABLE `self_registrations` ADD COLUMN `followup_notes` TEXT NULL AFTER `assigned_at`",
         'referred_by_admin_id' => "ALTER TABLE `self_registrations` ADD COLUMN `referred_by_admin_id` INT NULL AFTER `followup_notes`",
         'student_application_id' => "ALTER TABLE `self_registrations` ADD COLUMN `student_application_id` INT NULL AFTER `referred_by_admin_id`, ADD KEY `idx_self_reg_student_app_id` (`student_application_id`)",
+        'parent_registration_id' => "ALTER TABLE `self_registrations` ADD COLUMN `parent_registration_id` INT UNSIGNED NULL AFTER `student_application_id`, ADD KEY `idx_self_reg_parent_id` (`parent_registration_id`)",
     ];
     foreach ($cols as $name => $sql) {
         $chk = $conn->query("SHOW COLUMNS FROM `self_registrations` LIKE '{$name}'");
@@ -1328,4 +1329,176 @@ function pcvc_self_reg_sanitize_value(string $type, $raw): string
         return ($val === '1' || $val === 'true' || $val === 'on' || $val === 'yes') ? '1' : '0';
     }
     return mb_substr($val, 0, 255);
+}
+
+/**
+ * Find an existing submitted self-registration by email (case-insensitive).
+ */
+function pcvc_self_reg_find_submitted_by_email(mysqli $conn, string $email, int $excludeId = 0): ?array
+{
+    $norm = strtolower(trim($email));
+    if ($norm === '') {
+        return null;
+    }
+    $sql = "SELECT id, full_name, email, destination_country, preferred_intake, created_at
+            FROM self_registrations
+            WHERE status = 'submitted' AND LOWER(TRIM(email)) = ?"
+        . ($excludeId > 0 ? ' AND id <> ?' : '')
+        . ' ORDER BY id DESC LIMIT 1';
+    $stmt = $conn->prepare($sql);
+    if (!$stmt) {
+        return null;
+    }
+    if ($excludeId > 0) {
+        $stmt->bind_param('si', $norm, $excludeId);
+    } else {
+        $stmt->bind_param('s', $norm);
+    }
+    $stmt->execute();
+    $row = $stmt->get_result()->fetch_assoc() ?: null;
+    $stmt->close();
+    return $row;
+}
+
+/**
+ * List all submitted self-registrations sharing the same email.
+ *
+ * @return array<int,array<string,mixed>>
+ */
+function pcvc_self_reg_list_by_email(mysqli $conn, string $email): array
+{
+    $norm = strtolower(trim($email));
+    if ($norm === '') {
+        return [];
+    }
+    $stmt = $conn->prepare(
+        "SELECT id, token, full_name, email, destination_country, preferred_intake, followup_status, source, created_at
+         FROM self_registrations
+         WHERE status = 'submitted' AND LOWER(TRIM(email)) = ?
+         ORDER BY id DESC"
+    );
+    if (!$stmt) {
+        return [];
+    }
+    $stmt->bind_param('s', $norm);
+    $stmt->execute();
+    $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmt->close();
+    return $rows;
+}
+
+/**
+ * Fetch uploaded doc_keys grouped by registration_id in one query.
+ *
+ * @param array<int,int> $regIds
+ * @return array<int,array<string,bool>>
+ */
+function pcvc_self_reg_docs_by_reg_ids(mysqli $conn, array $regIds): array
+{
+    $ids = array_values(array_unique(array_filter(array_map('intval', $regIds), static fn(int $id): bool => $id > 0)));
+    if ($ids === []) {
+        return [];
+    }
+    $in = implode(',', $ids);
+    $res = @$conn->query("SELECT registration_id, doc_key FROM self_registration_documents WHERE registration_id IN ({$in})");
+    if (!$res) {
+        return [];
+    }
+    $map = [];
+    while ($row = $res->fetch_assoc()) {
+        $rid = (int) ($row['registration_id'] ?? 0);
+        $dk = (string) ($row['doc_key'] ?? '');
+        if ($rid > 0 && $dk !== '') {
+            $map[$rid][$dk] = true;
+        }
+    }
+    $res->free();
+    return $map;
+}
+
+/**
+ * Create a new pre-filled draft self-registration linked to an existing student's email,
+ * allowing staff to add another application under that existing email without triggering
+ * the public duplicate-email block.
+ *
+ * @return array{id:int,token:string,url:string}
+ */
+function pcvc_self_reg_issue_additional_for_existing(mysqli $conn, int $existingId, int $adminId): array
+{
+    pcvc_self_reg_ensure_schema($conn);
+    $existing = pcvc_self_reg_find_by_id($conn, $existingId);
+    if (!$existing) {
+        throw new InvalidArgumentException('Existing application not found.');
+    }
+    $token = bin2hex(random_bytes(32));
+    $source = 'additional';
+    $fullName = (string) ($existing['full_name'] ?? '');
+    $dob = !empty($existing['date_of_birth']) ? (string) $existing['date_of_birth'] : null;
+    $nationality = (string) ($existing['nationality'] ?? '');
+    $residence = (string) ($existing['country_of_residence'] ?? '');
+    $whatsapp = (string) ($existing['whatsapp'] ?? '');
+    $email = (string) ($existing['email'] ?? '');
+    $highestEd = (string) ($existing['highest_education'] ?? '');
+    $prevField = (string) ($existing['previous_field'] ?? '');
+    $gradYear = (string) ($existing['graduation_year'] ?? '');
+    $finalGrade = (string) ($existing['final_grade'] ?? '');
+    $prefLang = (string) ($existing['preferred_language'] ?? '');
+    $sponsor = (string) ($existing['sponsor'] ?? '');
+    $refAgent = (string) ($existing['referring_agent'] ?? '');
+    $refAdminId = !empty($existing['referred_by_admin_id']) ? (int) $existing['referred_by_admin_id'] : ($adminId > 0 ? $adminId : null);
+    $assignedId = !empty($existing['assigned_to_admin_id']) ? (int) $existing['assigned_to_admin_id'] : ($adminId > 0 ? $adminId : null);
+
+    $stmt = $conn->prepare(
+        "INSERT INTO self_registrations (
+            token, status, source, parent_registration_id,
+            full_name, date_of_birth, nationality, country_of_residence,
+            whatsapp, email, highest_education, previous_field,
+            graduation_year, final_grade, preferred_language, sponsor,
+            referring_agent, referred_by_admin_id, assigned_to_admin_id, created_by_admin_id
+        ) VALUES (
+            ?, 'draft', ?, ?,
+            ?, ?, ?, ?,
+            ?, ?, ?, ?,
+            ?, ?, ?, ?,
+            ?, ?, ?, ?
+        )"
+    );
+    if (!$stmt) {
+        throw new RuntimeException('Could not prepare additional application: ' . $conn->error);
+    }
+    $stmt->bind_param(
+        'ssisssssssssssssiii',
+        $token,
+        $source,
+        $existingId,
+        $fullName,
+        $dob,
+        $nationality,
+        $residence,
+        $whatsapp,
+        $email,
+        $highestEd,
+        $prevField,
+        $gradYear,
+        $finalGrade,
+        $prefLang,
+        $sponsor,
+        $refAgent,
+        $refAdminId,
+        $assignedId,
+        $adminId
+    );
+    if (!$stmt->execute()) {
+        $err = $stmt->error;
+        $stmt->close();
+        throw new RuntimeException('Could not create additional application: ' . $err);
+    }
+    $newId = (int) $conn->insert_id;
+    $stmt->close();
+
+    return [
+        'id' => $newId,
+        'token' => $token,
+        'url' => pcvc_self_reg_public_url($token),
+    ];
 }

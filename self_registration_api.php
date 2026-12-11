@@ -75,6 +75,20 @@ if ($action === 'save_fields') {
         pcvc_self_reg_json(['ok' => true, 'saved' => false, 'message' => 'Nothing to save.']);
     }
 
+    // Validate email uniqueness on public/new drafts as soon as email is entered
+    if (isset($_POST['email']) && empty($reg['parent_registration_id'])) {
+        $chkEmail = trim((string) $_POST['email']);
+        if ($chkEmail !== '' && filter_var($chkEmail, FILTER_VALIDATE_EMAIL)) {
+            $dup = pcvc_self_reg_find_submitted_by_email($conn, $chkEmail, $regId);
+            if ($dup) {
+                pcvc_self_reg_json([
+                    'ok' => false,
+                    'error' => 'An application with this email (' . $chkEmail . ') already exists. Please contact your advisor or ask staff to add another application under your existing profile.',
+                ], 409);
+            }
+        }
+    }
+
     // Validate controlled selects when present
     if (isset($_POST['preferred_level'])) {
         $lvl = pcvc_self_reg_sanitize_value('string', $_POST['preferred_level']);
@@ -250,6 +264,16 @@ if ($action === 'submit') {
     $email = trim((string) $reg['email']);
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
         pcvc_self_reg_json(['ok' => false, 'error' => 'Please enter a valid email address.'], 422);
+    }
+    // Never allow duplicate email on public/new self-registration (only staff-authorized additional applications)
+    if (empty($reg['parent_registration_id'])) {
+        $dup = pcvc_self_reg_find_submitted_by_email($conn, $email, $regId);
+        if ($dup) {
+            pcvc_self_reg_json([
+                'ok' => false,
+                'error' => 'An application with this email (' . $email . ') already exists. Please contact your advisor or ask staff to open your existing profile and add another application.',
+            ], 409);
+        }
     }
 
     $stmt = $conn->prepare(
