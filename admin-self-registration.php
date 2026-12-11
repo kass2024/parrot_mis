@@ -474,6 +474,53 @@ textarea{min-height:70px;resize:vertical}
             Notify student (<?= count($missingSlotLabels) ?>)
           </button>
         </div>
+
+        <div class="modal-backdrop" id="srNotifyModal" aria-hidden="true">
+          <div class="modal" role="dialog" aria-labelledby="srNotifyModalTitle" style="max-width:540px;width:94%">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+              <h3 id="srNotifyModalTitle" style="margin:0">Notify student — missing documents</h3>
+              <button type="button" class="btn btn-ghost btn-sm" id="srNotifyClose">&times;</button>
+            </div>
+            <p class="muted" style="margin:0 0 12px;font-size:.84rem">Send via WhatsApp (approved template) and/or email. Tick the documents that are still missing. You can edit the phone, email, and message before sending.</p>
+            <div style="display:flex;gap:16px;margin-bottom:12px">
+              <label style="display:flex;align-items:center;gap:6px;font-weight:600;font-size:.9rem"><input type="checkbox" id="srNotifyWa" checked> WhatsApp</label>
+              <label style="display:flex;align-items:center;gap:6px;font-weight:600;font-size:.9rem"><input type="checkbox" id="srNotifyEm" checked> Email</label>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">
+              <div>
+                <label class="muted" style="display:block;font-size:.78rem;margin-bottom:4px">Phone (WhatsApp)</label>
+                <input type="text" id="srNotifyPhone" value="<?= sr_admin_h(trim((string)($viewRow['whatsapp'] ?? ''))) ?>" style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px">
+              </div>
+              <div>
+                <label class="muted" style="display:block;font-size:.78rem;margin-bottom:4px">Email</label>
+                <input type="email" id="srNotifyEmail" value="<?= sr_admin_h($viewEmail) ?>" style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px">
+              </div>
+            </div>
+            <div style="border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;max-height:160px;overflow:auto;margin-bottom:12px">
+              <?php foreach ($docSlots as $dk => $si):
+                $hasDoc = isset($viewDocs[$dk]);
+                $dLab = (string)($si['label'] ?? $dk);
+              ?>
+              <label style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:.86rem">
+                <input type="checkbox" class="sr-notify-doc" value="<?= sr_admin_h($dk) ?>" data-label="<?= sr_admin_h($dLab) ?>" <?= $hasDoc ? '' : 'checked' ?>>
+                <span><strong><?= sr_admin_h($dLab) ?></strong> <span style="color:<?= $hasDoc ? '#64748b' : '#b45309' ?>;font-size:.78rem"><?= $hasDoc ? '(already on file)' : '(missing)' ?></span></span>
+              </label>
+              <?php endforeach; ?>
+            </div>
+            <div style="margin-bottom:10px">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+                <label class="muted" style="font-size:.78rem">Message</label>
+                <button type="button" id="srNotifyResetMsg" style="background:none;border:0;color:#15803d;font-size:.78rem;font-weight:700;cursor:pointer">Reset to default</button>
+              </div>
+              <textarea id="srNotifyMessage" rows="5" style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-family:inherit;font-size:.86rem"></textarea>
+            </div>
+            <div id="srNotifyModalStatus" style="font-size:.82rem;font-weight:600;margin-bottom:10px"></div>
+            <div class="actions" style="justify-content:flex-end">
+              <button type="button" class="btn btn-ghost" id="srNotifyCancel">Cancel</button>
+              <button type="button" class="btn btn-green" id="srNotifySend" data-id="<?= (int)$viewRow['id'] ?>" data-name="<?= sr_admin_h($viewName) ?>">Send notification</button>
+            </div>
+          </div>
+        </div>
         <?php endif; ?>
 
         <?php if (!empty($viewRow['followup_notes'])): ?>
@@ -673,43 +720,103 @@ textarea{min-height:70px;resize:vertical}
 <script>
 (function () {
   var notifyBtn = document.getElementById('btnSrNotifyMissing');
-  if (notifyBtn) {
-    notifyBtn.addEventListener('click', function () {
-      var id = notifyBtn.getAttribute('data-id');
-      var stEl = document.getElementById('srNotifyStatus');
-      if (!id) return;
-      notifyBtn.disabled = true;
-      var orig = notifyBtn.textContent;
-      notifyBtn.textContent = 'Sending…';
-      if (stEl) { stEl.style.color = '#64748b'; stEl.textContent = 'Sending WhatsApp + Email reminder…'; }
-      var fd = new FormData();
-      fd.append('action', 'notify_missing_docs');
-      fd.append('id', id);
-      fd.append('send_whatsapp', '1');
-      fd.append('send_email', '1');
-      fetch('admin_self_registration_api.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-        .then(function (r) { return r.json(); })
-        .then(function (data) {
-          notifyBtn.disabled = false;
-          notifyBtn.textContent = orig;
-          if (!data || !data.ok) {
-            if (stEl) { stEl.style.color = '#b91c1c'; stEl.textContent = (data && data.error) ? data.error : 'Failed to send reminder.'; }
-            return;
-          }
-          var parts = [];
-          if (data.whatsapp && data.whatsapp.sent) parts.push('WhatsApp sent');
-          else parts.push('WhatsApp: ' + ((data.whatsapp && data.whatsapp.error) ? data.whatsapp.error : 'failed'));
-          if (data.email && data.email.sent) parts.push('Email sent');
-          else parts.push('Email: ' + ((data.email && data.email.error) ? data.email.error : 'failed'));
-          var ok = (data.whatsapp && data.whatsapp.sent) || (data.email && data.email.sent);
-          if (stEl) { stEl.style.color = ok ? '#15803d' : '#b91c1c'; stEl.textContent = parts.join(' · '); }
-        })
-        .catch(function () {
-          notifyBtn.disabled = false;
-          notifyBtn.textContent = orig;
-          if (stEl) { stEl.style.color = '#b91c1c'; stEl.textContent = 'Network error sending reminder.'; }
-        });
+  var notifyModal = document.getElementById('srNotifyModal');
+  if (notifyBtn && notifyModal) {
+    var notifySend = document.getElementById('srNotifySend');
+    var notifyMsg = document.getElementById('srNotifyMessage');
+    var notifyModalSt = document.getElementById('srNotifyModalStatus');
+    var stEl = document.getElementById('srNotifyStatus');
+
+    function buildSrDefaultMsg() {
+      var nm = (notifySend && notifySend.getAttribute('data-name')) || 'Student';
+      var labs = [];
+      document.querySelectorAll('.sr-notify-doc:checked').forEach(function (cb) {
+        labs.push('• ' + (cb.getAttribute('data-label') || cb.value));
+      });
+      return 'Dear ' + nm + ',\n\nThank you for choosing Parrot Canada Visa Consultant.\nWe are reviewing your application and still need the following document(s) to move forward:\n\n' + (labs.length ? labs.join('\n') : '• Missing documents') + '\n\nPlease upload them as soon as possible.\n— Parrot Canada Visa Consultant';
+    }
+    function openSrNotifyModal() {
+      if (notifyMsg) notifyMsg.value = buildSrDefaultMsg();
+      if (notifyModalSt) notifyModalSt.textContent = '';
+      notifyModal.classList.add('open');
+      notifyModal.setAttribute('aria-hidden', 'false');
+    }
+    function closeSrNotifyModal() {
+      notifyModal.classList.remove('open');
+      notifyModal.setAttribute('aria-hidden', 'true');
+    }
+
+    notifyBtn.addEventListener('click', openSrNotifyModal);
+    var c1 = document.getElementById('srNotifyClose');
+    var c2 = document.getElementById('srNotifyCancel');
+    var rBtn = document.getElementById('srNotifyResetMsg');
+    if (c1) c1.addEventListener('click', closeSrNotifyModal);
+    if (c2) c2.addEventListener('click', closeSrNotifyModal);
+    if (rBtn) rBtn.addEventListener('click', function () { if (notifyMsg) notifyMsg.value = buildSrDefaultMsg(); });
+    document.querySelectorAll('.sr-notify-doc').forEach(function (cb) {
+      cb.addEventListener('change', function () { if (notifyMsg) notifyMsg.value = buildSrDefaultMsg(); });
     });
+
+    if (notifySend) {
+      notifySend.addEventListener('click', function () {
+        var id = notifySend.getAttribute('data-id');
+        var sendWa = document.getElementById('srNotifyWa') && document.getElementById('srNotifyWa').checked;
+        var sendEm = document.getElementById('srNotifyEm') && document.getElementById('srNotifyEm').checked;
+        if (!sendWa && !sendEm) {
+          if (notifyModalSt) { notifyModalSt.style.color = '#b91c1c'; notifyModalSt.textContent = 'Select WhatsApp and/or Email.'; }
+          return;
+        }
+        var checkedDocs = [];
+        document.querySelectorAll('.sr-notify-doc:checked').forEach(function (cb) { checkedDocs.push(cb.value); });
+        if (!checkedDocs.length) {
+          if (notifyModalSt) { notifyModalSt.style.color = '#b91c1c'; notifyModalSt.textContent = 'Select at least one missing document.'; }
+          return;
+        }
+        notifySend.disabled = true;
+        var orig = notifySend.textContent;
+        notifySend.textContent = 'Sending…';
+        if (notifyModalSt) { notifyModalSt.style.color = '#64748b'; notifyModalSt.textContent = 'Sending reminder…'; }
+
+        var fd = new FormData();
+        fd.append('action', 'notify_missing_docs');
+        fd.append('id', id);
+        fd.append('send_whatsapp', sendWa ? '1' : '0');
+        fd.append('send_email', sendEm ? '1' : '0');
+        fd.append('phone', (document.getElementById('srNotifyPhone') || {}).value || '');
+        fd.append('email', (document.getElementById('srNotifyEmail') || {}).value || '');
+        fd.append('custom_message', notifyMsg ? notifyMsg.value : '');
+        checkedDocs.forEach(function (dk) { fd.append('doc_keys[]', dk); });
+
+        fetch('admin_self_registration_api.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+          .then(function (r) { return r.json(); })
+          .then(function (data) {
+            notifySend.disabled = false;
+            notifySend.textContent = orig;
+            if (!data || !data.ok) {
+              if (notifyModalSt) { notifyModalSt.style.color = '#b91c1c'; notifyModalSt.textContent = (data && data.error) ? data.error : 'Failed to send reminder.'; }
+              return;
+            }
+            var parts = [];
+            if (sendWa) {
+              if (data.whatsapp && data.whatsapp.sent) parts.push('WhatsApp sent');
+              else parts.push('WhatsApp: ' + ((data.whatsapp && data.whatsapp.error) ? data.whatsapp.error : 'failed'));
+            }
+            if (sendEm) {
+              if (data.email && data.email.sent) parts.push('Email sent');
+              else parts.push('Email: ' + ((data.email && data.email.error) ? data.email.error : 'failed'));
+            }
+            var ok = (sendWa && data.whatsapp && data.whatsapp.sent) || (sendEm && data.email && data.email.sent);
+            var msg = parts.join(' · ');
+            if (notifyModalSt) { notifyModalSt.style.color = ok ? '#15803d' : '#b91c1c'; notifyModalSt.textContent = msg; }
+            if (stEl) { stEl.style.color = ok ? '#15803d' : '#b91c1c'; stEl.textContent = msg; }
+          })
+          .catch(function () {
+            notifySend.disabled = false;
+            notifySend.textContent = orig;
+            if (notifyModalSt) { notifyModalSt.style.color = '#b91c1c'; notifyModalSt.textContent = 'Network error sending reminder.'; }
+          });
+      });
+    }
   }
   var searchEl = document.getElementById('srTableSearch');
   if (searchEl) {

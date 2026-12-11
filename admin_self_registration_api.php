@@ -144,30 +144,50 @@ if ($action === 'notify_missing_docs') {
     }
     $slots = pcvc_self_reg_document_slots();
     $docs = pcvc_self_reg_documents_map($conn, $id);
+    $postedKeys = $_POST['doc_keys'] ?? null;
     $missingLabels = [];
-    foreach ($slots as $sk => $si) {
-        if (!isset($docs[$sk])) {
-            $missingLabels[] = (string) ($si['label'] ?? $sk);
+    if (is_array($postedKeys) && $postedKeys !== []) {
+        foreach ($postedKeys as $dk) {
+            $dk = (string) $dk;
+            if (isset($slots[$dk])) {
+                $missingLabels[] = (string) ($slots[$dk]['label'] ?? $dk);
+            }
+        }
+    } else {
+        foreach ($slots as $sk => $si) {
+            if (!isset($docs[$sk])) {
+                $missingLabels[] = (string) ($si['label'] ?? $sk);
+            }
         }
     }
     if ($missingLabels === []) {
-        sr_admin_json(['ok' => false, 'error' => 'No missing documents for this student.'], 422);
+        sr_admin_json(['ok' => false, 'error' => 'Select at least one missing document.'], 422);
     }
     $name = trim((string) ($reg['full_name'] ?? '')) ?: 'Student';
-    $phone = trim((string) ($reg['whatsapp'] ?? ''));
-    $email = trim((string) ($reg['email'] ?? ''));
+    $phone = trim((string) ($_POST['phone'] ?? $reg['whatsapp'] ?? ''));
+    $email = trim((string) ($_POST['email'] ?? $reg['email'] ?? ''));
     $portalUrl = pcvc_app_student_portal_url();
     $docList = implode(', ', $missingLabels);
-    $note = trim((string) ($_POST['note'] ?? ''));
+    $customMessage = trim((string) ($_POST['custom_message'] ?? ''));
 
-    $waOut = ['sent' => false, 'method' => '', 'error' => '', 'not_on_whatsapp' => false, 'to' => ''];
+    $waOut = ['sent' => false, 'method' => '', 'error' => '', 'not_on_whatsapp' => false, 'to' => $phone];
     if ($sendWa) {
-        $sessionBody = pcvc_app_missing_docs_whatsapp_session_body($name, $docList, $portalUrl, $note);
+        $sessionBody = $customMessage !== ''
+            ? $customMessage
+            : pcvc_app_missing_docs_whatsapp_session_body($name, $docList, $portalUrl, '');
         $waOut = pcvc_app_send_missing_docs_whatsapp($phone, $name, $docList, $portalUrl, $sessionBody);
     }
     $emOut = ['sent' => false, 'error' => '', 'to' => $email];
     if ($sendEm) {
-        $emOut = pcvc_app_send_missing_docs_email($email, $name, $missingLabels, $portalUrl, $note, null);
+        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $emOut['error'] = 'Valid student email is required.';
+        } else {
+            $emSent = pcvc_app_send_missing_docs_email($email, $name, $missingLabels, $portalUrl, '', $customMessage);
+            $emOut['sent'] = $emSent;
+            if (!$emSent) {
+                $emOut['error'] = 'Email delivery failed.';
+            }
+        }
     }
     sr_admin_json([
         'ok' => true,
