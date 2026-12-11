@@ -44,6 +44,7 @@ $countries = [
             ['label' => 'Issue Link (English)', 'url' => 'admin-generate-qatar-contract.php', 'style' => 'primary'],
             ['label' => 'Issue Link (French)', 'url' => 'admin-generate-qatar-contract-french.php', 'style' => 'primary'],
             ['label' => 'View Signed Contracts', 'url' => 'admin-qatar-contracts.php', 'style' => 'secondary'],
+            ['label' => 'Record Invoice', 'url' => 'work-contract-record-invoice.php?country=qatar', 'style' => 'outline'],
         ],
     ],
     [
@@ -55,6 +56,7 @@ $countries = [
         'actions' => [
             ['label' => 'Issue Contract Link', 'url' => 'admin-generate-poland-contract.php', 'style' => 'primary'],
             ['label' => 'View Signed Contracts', 'url' => 'admin-poland-contracts.php', 'style' => 'secondary'],
+            ['label' => 'Record Invoice', 'url' => 'work-contract-record-invoice.php?country=poland', 'style' => 'outline'],
         ],
     ],
     [
@@ -66,6 +68,7 @@ $countries = [
         'actions' => [
             ['label' => 'Issue Contract Link', 'url' => 'admin-generate-sponsored-netherlands-contract.php', 'style' => 'primary'],
             ['label' => 'View Signed Contracts', 'url' => 'admin-sponsored-netherlands-contracts.php', 'style' => 'secondary'],
+            ['label' => 'Record Invoice', 'url' => 'work-contract-record-invoice.php?country=sponsored_netherlands', 'style' => 'outline'],
         ],
     ],
     [
@@ -77,6 +80,7 @@ $countries = [
         'actions' => [
             ['label' => 'Issue Contract Link', 'url' => 'admin-generate-netherlands-contract.php', 'style' => 'primary'],
             ['label' => 'View Signed Contracts', 'url' => 'admin-netherlands-contracts.php', 'style' => 'secondary'],
+            ['label' => 'Record Invoice', 'url' => 'work-contract-record-invoice.php?country=netherlands', 'style' => 'outline'],
         ],
     ],
 ];
