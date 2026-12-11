@@ -127,6 +127,56 @@ if ($action === 'add_additional') {
     }
 }
 
+if ($action === 'notify_missing_docs') {
+    require_once __DIR__ . '/helpers/application_documents_admin.php';
+    $id = (int) ($_POST['id'] ?? 0);
+    $reg = pcvc_self_reg_find_by_id($conn, $id);
+    if (!$reg) {
+        sr_admin_json(['ok' => false, 'error' => 'Application not found.'], 404);
+    }
+    if (!pcvc_self_reg_can_access_row($reg, $dataAdminId > 0 ? $dataAdminId : $adminId, $isSuper)) {
+        sr_admin_json(['ok' => false, 'error' => 'Not authorized for this application.'], 403);
+    }
+    $sendWa = !isset($_POST['send_whatsapp']) || $_POST['send_whatsapp'] === '1' || $_POST['send_whatsapp'] === 'true';
+    $sendEm = !isset($_POST['send_email']) || $_POST['send_email'] === '1' || $_POST['send_email'] === 'true';
+    if (!$sendWa && !$sendEm) {
+        sr_admin_json(['ok' => false, 'error' => 'Select WhatsApp and/or Email.'], 422);
+    }
+    $slots = pcvc_self_reg_document_slots();
+    $docs = pcvc_self_reg_documents_map($conn, $id);
+    $missingLabels = [];
+    foreach ($slots as $sk => $si) {
+        if (!isset($docs[$sk])) {
+            $missingLabels[] = (string) ($si['label'] ?? $sk);
+        }
+    }
+    if ($missingLabels === []) {
+        sr_admin_json(['ok' => false, 'error' => 'No missing documents for this student.'], 422);
+    }
+    $name = trim((string) ($reg['full_name'] ?? '')) ?: 'Student';
+    $phone = trim((string) ($reg['whatsapp'] ?? ''));
+    $email = trim((string) ($reg['email'] ?? ''));
+    $portalUrl = pcvc_app_student_portal_url();
+    $docList = implode(', ', $missingLabels);
+    $note = trim((string) ($_POST['note'] ?? ''));
+
+    $waOut = ['sent' => false, 'method' => '', 'error' => '', 'not_on_whatsapp' => false, 'to' => ''];
+    if ($sendWa) {
+        $sessionBody = pcvc_app_missing_docs_whatsapp_session_body($name, $docList, $portalUrl, $note);
+        $waOut = pcvc_app_send_missing_docs_whatsapp($phone, $name, $docList, $portalUrl, $sessionBody);
+    }
+    $emOut = ['sent' => false, 'error' => '', 'to' => $email];
+    if ($sendEm) {
+        $emOut = pcvc_app_send_missing_docs_email($email, $name, $missingLabels, $portalUrl, $note, null);
+    }
+    sr_admin_json([
+        'ok' => true,
+        'whatsapp' => $waOut,
+        'email' => $emOut,
+        'missing_count' => count($missingLabels),
+    ]);
+}
+
 if ($action === 'kpis') {
     sr_admin_json([
         'ok' => true,

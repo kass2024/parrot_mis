@@ -381,7 +381,7 @@ function pcvc_app_send_missing_docs_whatsapp(string $phoneRaw, string $name, str
     }
     $empty['to'] = $to;
 
-    $version = trim(xander_env_get('META_GRAPH_VERSION')) ?: 'v19.0';
+    $version = trim(xander_env_get('META_GRAPH_VERSION')) ?: 'v21.0';
     $url     = 'https://graph.facebook.com/' . rawurlencode($version) . '/' . rawurlencode($phoneId) . '/messages';
 
     $tplName = trim(xander_env_get('WHATSAPP_MISSING_DOCS_TEMPLATE_NAME'));

@@ -461,6 +461,21 @@ textarea{min-height:70px;resize:vertical}
           <?php endif; endforeach; ?>
         </div>
 
+        <?php if ($missingSlotLabels): ?>
+        <div style="margin-top:14px;background:#fffbeb;border:1px solid #fde68a;border-radius:14px;padding:14px 16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px">
+          <div>
+            <div style="font-weight:750;color:#92400e;font-size:.92rem">Need missing documents?</div>
+            <div style="font-size:.82rem;color:#b45309;margin-top:2px">
+              <?= count($missingSlotLabels) ?> missing: <?= sr_admin_h(implode(', ', array_slice($missingSlotLabels, 0, 3))) ?><?= count($missingSlotLabels) > 3 ? (' and ' . (count($missingSlotLabels) - 3) . ' more') : '' ?>. Send a WhatsApp + email reminder.
+            </div>
+            <div id="srNotifyStatus" style="font-size:.8rem;margin-top:6px;font-weight:600"></div>
+          </div>
+          <button type="button" class="btn btn-amber" id="btnSrNotifyMissing" data-id="<?= (int)$viewRow['id'] ?>">
+            Notify student (<?= count($missingSlotLabels) ?>)
+          </button>
+        </div>
+        <?php endif; ?>
+
         <?php if (!empty($viewRow['followup_notes'])): ?>
         <p class="section-title" style="margin-top:18px">Notes</p>
         <pre class="notes-box"><?= sr_admin_h((string)$viewRow['followup_notes']) ?></pre>
@@ -657,6 +672,45 @@ textarea{min-height:70px;resize:vertical}
 
 <script>
 (function () {
+  var notifyBtn = document.getElementById('btnSrNotifyMissing');
+  if (notifyBtn) {
+    notifyBtn.addEventListener('click', function () {
+      var id = notifyBtn.getAttribute('data-id');
+      var stEl = document.getElementById('srNotifyStatus');
+      if (!id) return;
+      notifyBtn.disabled = true;
+      var orig = notifyBtn.textContent;
+      notifyBtn.textContent = 'Sending…';
+      if (stEl) { stEl.style.color = '#64748b'; stEl.textContent = 'Sending WhatsApp + Email reminder…'; }
+      var fd = new FormData();
+      fd.append('action', 'notify_missing_docs');
+      fd.append('id', id);
+      fd.append('send_whatsapp', '1');
+      fd.append('send_email', '1');
+      fetch('admin_self_registration_api.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          notifyBtn.disabled = false;
+          notifyBtn.textContent = orig;
+          if (!data || !data.ok) {
+            if (stEl) { stEl.style.color = '#b91c1c'; stEl.textContent = (data && data.error) ? data.error : 'Failed to send reminder.'; }
+            return;
+          }
+          var parts = [];
+          if (data.whatsapp && data.whatsapp.sent) parts.push('WhatsApp sent');
+          else parts.push('WhatsApp: ' + ((data.whatsapp && data.whatsapp.error) ? data.whatsapp.error : 'failed'));
+          if (data.email && data.email.sent) parts.push('Email sent');
+          else parts.push('Email: ' + ((data.email && data.email.error) ? data.email.error : 'failed'));
+          var ok = (data.whatsapp && data.whatsapp.sent) || (data.email && data.email.sent);
+          if (stEl) { stEl.style.color = ok ? '#15803d' : '#b91c1c'; stEl.textContent = parts.join(' · '); }
+        })
+        .catch(function () {
+          notifyBtn.disabled = false;
+          notifyBtn.textContent = orig;
+          if (stEl) { stEl.style.color = '#b91c1c'; stEl.textContent = 'Network error sending reminder.'; }
+        });
+    });
+  }
   var searchEl = document.getElementById('srTableSearch');
   if (searchEl) {
     searchEl.addEventListener('input', function () {
