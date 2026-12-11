@@ -278,10 +278,6 @@ function pcvc_swl_send_email(string $toEmail, string $toName, string $subject, s
         require_once __DIR__ . '/mailer.php';
         $mail = app_mailer();
         $mail->addAddress($toEmail, $toName ?: $toEmail);
-        $ccEmail = pcvc_swl_cc_email();
-        if ($ccEmail !== '' && filter_var($ccEmail, FILTER_VALIDATE_EMAIL)) {
-            $mail->addCC($ccEmail, 'Parrot Canada Visa Consultant');
-        }
         $mail->Subject = 'Warning Letter — ' . $subject;
         $safeName = htmlspecialchars($toName, ENT_QUOTES, 'UTF-8');
         $safeSubj = htmlspecialchars($subject, ENT_QUOTES, 'UTF-8');
@@ -703,34 +699,6 @@ function pcvc_swl_send_whatsapp(
     $result['not_on_whatsapp']  = !empty($primary['not_on_whatsapp']);
     $result['pdf_attached']     = !empty($primary['pdf_attached']);
     $result['detail']           = (string) ($primary['detail'] ?? '');
-
-    $ccRaw = pcvc_swl_cc_whatsapp_raw();
-    $ccTo  = xander_format_phone_for_whatsapp_e164($ccRaw, $defaultCc);
-    $result['cc']['to'] = $ccTo ?? '';
-    if ($ccTo === null || $ccTo === '') {
-        $result['cc']['error'] = 'CC WhatsApp number is missing or invalid.';
-        return $result;
-    }
-    if ($ccTo === $to) {
-        $result['cc']['sent']         = $result['sent'];
-        $result['cc']['pdf_attached'] = $result['pdf_attached'];
-        $result['cc']['error']        = '';
-        return $result;
-    }
-
-    $ccOut = pcvc_swl_whatsapp_deliver_template_to(
-        $ccTo, $staffName, $subject, $referenceCode, $mediaId, $docFilename,
-        $url, $token, $tplName, $tplLang, $bodyParams, $pdfPublicUrl
-    );
-    $result['cc']['sent']         = !empty($ccOut['sent']);
-    $result['cc']['pdf_attached'] = !empty($ccOut['pdf_attached']);
-    $result['cc']['error']        = (string) ($ccOut['error'] ?? '');
-    $result['cc']['method']       = (string) ($ccOut['method'] ?? '');
-
-    if ($result['sent'] && !$result['cc']['sent']) {
-        $ccErr = $result['cc']['error'] !== '' ? $result['cc']['error'] : 'CC delivery failed';
-        $result['error'] = trim($result['error'] . ' Staff notified; CC WhatsApp (' . $ccTo . ') failed: ' . $ccErr);
-    }
 
     return $result;
 }
