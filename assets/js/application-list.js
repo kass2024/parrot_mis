@@ -262,7 +262,10 @@ function loadStudents() {
                 return;
             }
 
-            if (res.meta && res.meta.group_by_agent) {
+            // While searching, show matching STUDENTS directly (flat list).
+            // Each row already shows "Assigned: <staff>", so the staff group is not needed.
+            const isSearching = (params.get("q") || "").trim() !== "";
+            if (res.meta && res.meta.group_by_agent && !isSearching) {
                 renderAgentGroups(res.data);
             } else {
                 res.data.forEach(app => {
