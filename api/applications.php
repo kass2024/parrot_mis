@@ -1636,6 +1636,8 @@ if ($action === 'view' && !empty($_GET['id'])) {
      * MAIN APPLICATION (SAFE COUNTRY RESOLUTION)
      * ==================================================
      */
+    pcvc_app_ensure_document_columns($conn);
+
     $stmt = $conn->prepare("
         SELECT
             sa.*,
@@ -1704,15 +1706,20 @@ if ($action === 'view' && !empty($_GET['id'])) {
      */
     $docPayload = pcvc_app_documents_for_view($app);
     $documents  = [
-        "degree_transcripts"     => json_decode($app['degree_transcripts'] ?? "[]", true),
-        "high_school_degree"     => $app['high_school_degree'],
-        "passport"               => $app['valid_passport'],
-        "cv_resume"              => $app['cv_resume'],
-        "personal_statement"     => $app['personal_statement'],
-        "recommendation_letters" => $app['recommendation_letters'],
-        "english_certificate"    => $app['english_certificate'],
-        "birth_certificate"      => $app['birth_certificate'],
-        "payment_proof"          => $app['payment_proof']
+        "masters_certificate"         => $app['masters_certificate'] ?? null,
+        "masters_transcripts"         => json_decode($app['masters_transcripts'] ?? "[]", true),
+        "bachelors_degree"            => $app['bachelors_degree'] ?? null,
+        "degree_transcripts"          => json_decode($app['degree_transcripts'] ?? "[]", true),
+        "high_school_degree"          => $app['high_school_degree'],
+        "secondary_school_reports"    => json_decode($app['secondary_school_reports'] ?? "[]", true),
+        "advanced_level_certificates" => $app['advanced_level_certificates'] ?? null,
+        "cv_resume"                   => $app['cv_resume'],
+        "passport"                    => $app['valid_passport'],
+        "birth_certificate"           => $app['birth_certificate'],
+        "personal_statement"          => $app['personal_statement'],
+        "recommendation_letters"      => $app['recommendation_letters'],
+        "english_certificate"         => $app['english_certificate'],
+        "payment_proof"               => $app['payment_proof']
     ];
 
     /**

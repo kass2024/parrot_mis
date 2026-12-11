@@ -398,6 +398,7 @@ function pcvc_self_reg_sync_to_student_application(mysqli $conn, int $registrati
             $stLink->execute();
             $stLink->close();
         }
+        pcvc_self_reg_sync_extra_docs_to_application($conn, $existingAppId, $docPath);
         return $existingAppId;
     }
 
@@ -474,10 +475,64 @@ function pcvc_self_reg_sync_to_student_application(mysqli $conn, int $registrati
             $stLink->execute();
             $stLink->close();
         }
+        pcvc_self_reg_sync_extra_docs_to_application($conn, $newAppId, $docPath);
         return $newAppId;
     }
 
     return null;
+}
+
+/**
+ * Sync the additional 7 document slots (Master's, Bachelor's, Secondary Reports, A-Level, SOP, Recommendations)
+ * from self_registration_documents into student_applications without overwriting existing uploads.
+ */
+function pcvc_self_reg_sync_extra_docs_to_application(mysqli $conn, int $appId, callable $docPath): void
+{
+    require_once __DIR__ . '/application_documents_admin.php';
+    pcvc_app_ensure_document_columns($conn);
+
+    $singleMap = [
+        'masters_certificate'         => 'masters_certificate',
+        'bachelors_degree'            => 'bachelors_degree',
+        'advanced_level_certificates' => 'advanced_level_certificates',
+        'personal_statement'          => 'personal_statement',
+        'recommendation_letters'      => 'recommendation_letters',
+    ];
+    foreach ($singleMap as $srKey => $col) {
+        $p = $docPath($srKey);
+        if (is_string($p) && $p !== '') {
+            $st = $conn->prepare("UPDATE student_applications SET `{$col}` = COALESCE(NULLIF(`{$col}`, ''), ?) WHERE id = ? LIMIT 1");
+            if ($st) {
+                $st->bind_param('si', $p, $appId);
+                $st->execute();
+                $st->close();
+            }
+        }
+    }
+
+    $multiMap = [
+        'masters_transcripts'      => 'masters_transcripts',
+        'secondary_school_reports' => 'secondary_school_reports',
+    ];
+    foreach ($multiMap as $srKey => $col) {
+        $p = $docPath($srKey);
+        if (is_string($p) && $p !== '') {
+            $json = json_encode([$p], JSON_UNESCAPED_SLASHES);
+            $st = $conn->prepare(
+                "UPDATE student_applications
+                 SET `{$col}` = CASE
+                     WHEN `{$col}` IS NULL OR `{$col}` = '' OR `{$col}` = '[]' THEN ?
+                     ELSE `{$col}`
+                 END
+                 WHERE id = ? LIMIT 1"
+            );
+            if ($st) {
+                $st->bind_param('si', $json, $appId);
+                $st->execute();
+                $st->close();
+            }
+        }
+    }
 }
 
 /**
@@ -1121,39 +1176,74 @@ function pcvc_self_reg_sponsors(): array
 function pcvc_self_reg_document_slots(): array
 {
     return [
-        'payment_proof' => [
-            'label' => 'Payment proof (mandatory)',
-            'required' => true,
-            'accept' => '.pdf,.jpg,.jpeg,.png,.webp',
-        ],
-        'passport' => [
-            'label' => 'Passport',
+        'masters_certificate' => [
+            'label' => '1. Master’s Certificate',
             'required' => false,
             'accept' => '.pdf,.jpg,.jpeg,.png,.webp',
         ],
-        'diplomas' => [
-            'label' => 'Academic diplomas',
+        'masters_transcripts' => [
+            'label' => '2. Master’s Academic Transcripts',
+            'required' => false,
+            'accept' => '.pdf,.jpg,.jpeg,.png,.webp',
+        ],
+        'bachelors_degree' => [
+            'label' => '3. Bachelor’s Degree',
             'required' => false,
             'accept' => '.pdf,.jpg,.jpeg,.png,.webp',
         ],
         'transcripts' => [
-            'label' => 'Academic transcripts / School reports',
+            'label' => '4. Bachelor’s Degree Transcripts',
+            'required' => false,
+            'accept' => '.pdf,.jpg,.jpeg,.png,.webp',
+        ],
+        'diplomas' => [
+            'label' => '5. Secondary School Diploma (A2)',
+            'required' => false,
+            'accept' => '.pdf,.jpg,.jpeg,.png,.webp',
+        ],
+        'secondary_school_reports' => [
+            'label' => '6. Secondary School Reports',
+            'required' => false,
+            'accept' => '.pdf,.jpg,.jpeg,.png,.webp',
+        ],
+        'advanced_level_certificates' => [
+            'label' => '7. Advanced Level Certificates',
             'required' => false,
             'accept' => '.pdf,.jpg,.jpeg,.png,.webp',
         ],
         'cv' => [
-            'label' => 'Curriculum Vitae (CV)',
+            'label' => '8. Updated Curriculum Vitae (CV)',
             'required' => false,
             'accept' => '.pdf,.doc,.docx,.jpg,.jpeg,.png',
         ],
-        'birth_certificate' => [
-            'label' => 'Birth certificate',
+        'passport' => [
+            'label' => '9. Valid Passport',
             'required' => false,
             'accept' => '.pdf,.jpg,.jpeg,.png,.webp',
         ],
-        'language_certificate' => [
-            'label' => 'Language proficiency certificate (if available)',
+        'birth_certificate' => [
+            'label' => '10. Birth Certificate',
             'required' => false,
+            'accept' => '.pdf,.jpg,.jpeg,.png,.webp',
+        ],
+        'personal_statement' => [
+            'label' => '11. Statement of Purpose (SOP) / Personal Statement',
+            'required' => false,
+            'accept' => '.pdf,.doc,.docx,.jpg,.jpeg,.png',
+        ],
+        'recommendation_letters' => [
+            'label' => '12. Letters of Recommendation (if required)',
+            'required' => false,
+            'accept' => '.pdf,.doc,.docx,.jpg,.jpeg,.png',
+        ],
+        'language_certificate' => [
+            'label' => '13. English Language Proficiency Certificate (if required)',
+            'required' => false,
+            'accept' => '.pdf,.jpg,.jpeg,.png,.webp',
+        ],
+        'payment_proof' => [
+            'label' => '14. Proof of Application Fee Payment (if applicable)',
+            'required' => true,
             'accept' => '.pdf,.jpg,.jpeg,.png,.webp',
         ],
     ];

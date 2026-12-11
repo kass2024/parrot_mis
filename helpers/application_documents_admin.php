@@ -10,19 +10,51 @@ require_once __DIR__ . '/student_status_notify.php';
 require_once __DIR__ . '/marketing_brochure_send.php';
 require_once __DIR__ . '/secure_file.php';
 
+/** Ensure the 5 newer document columns exist on student_applications (safe to call repeatedly). */
+function pcvc_app_ensure_document_columns(mysqli $conn): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+
+    $cols = [
+        'masters_certificate'         => "ALTER TABLE `student_applications` ADD COLUMN `masters_certificate` VARCHAR(500) NULL DEFAULT NULL",
+        'masters_transcripts'         => "ALTER TABLE `student_applications` ADD COLUMN `masters_transcripts` TEXT NULL DEFAULT NULL",
+        'bachelors_degree'            => "ALTER TABLE `student_applications` ADD COLUMN `bachelors_degree` VARCHAR(500) NULL DEFAULT NULL",
+        'secondary_school_reports'    => "ALTER TABLE `student_applications` ADD COLUMN `secondary_school_reports` TEXT NULL DEFAULT NULL",
+        'advanced_level_certificates' => "ALTER TABLE `student_applications` ADD COLUMN `advanced_level_certificates` VARCHAR(500) NULL DEFAULT NULL",
+    ];
+    foreach ($cols as $col => $sql) {
+        $chk = @$conn->query("SHOW COLUMNS FROM `student_applications` LIKE '{$col}'");
+        if ($chk && $chk->num_rows === 0) {
+            @$conn->query($sql);
+        }
+        if ($chk instanceof mysqli_result) {
+            $chk->free();
+        }
+    }
+}
+
 /** @return array<string,array{label:string,column:string,multiple:bool}> */
 function pcvc_app_document_types(): array
 {
     return [
-        'degree_transcripts'     => ['label' => 'Degree Transcripts',     'column' => 'degree_transcripts',     'multiple' => true],
-        'high_school_degree'     => ['label' => 'High School Degree',     'column' => 'high_school_degree',     'multiple' => false],
-        'passport'               => ['label' => 'Passport',               'column' => 'valid_passport',         'multiple' => false],
-        'cv_resume'                => ['label' => 'CV / Resume',            'column' => 'cv_resume',              'multiple' => false],
-        'personal_statement'       => ['label' => 'Personal Statement',     'column' => 'personal_statement',     'multiple' => false],
-        'recommendation_letters'   => ['label' => 'Recommendation Letters', 'column' => 'recommendation_letters', 'multiple' => false],
-        'english_certificate'      => ['label' => 'English Certificate',    'column' => 'english_certificate',    'multiple' => false],
-        'birth_certificate'        => ['label' => 'Birth Certificate',      'column' => 'birth_certificate',      'multiple' => false],
-        'payment_proof'            => ['label' => 'Payment Proof',          'column' => 'payment_proof',          'multiple' => false],
+        'masters_certificate'         => ['label' => 'Master’s Certificate',                                    'column' => 'masters_certificate',         'multiple' => false],
+        'masters_transcripts'         => ['label' => 'Master’s Academic Transcripts',                           'column' => 'masters_transcripts',         'multiple' => true],
+        'bachelors_degree'            => ['label' => 'Bachelor’s Degree',                                       'column' => 'bachelors_degree',            'multiple' => false],
+        'degree_transcripts'          => ['label' => 'Bachelor’s Degree Transcripts',                           'column' => 'degree_transcripts',          'multiple' => true],
+        'high_school_degree'          => ['label' => 'Secondary School Diploma (A2)',                           'column' => 'high_school_degree',          'multiple' => false],
+        'secondary_school_reports'    => ['label' => 'Secondary School Reports',                                'column' => 'secondary_school_reports',    'multiple' => true],
+        'advanced_level_certificates' => ['label' => 'Advanced Level Certificates',                             'column' => 'advanced_level_certificates', 'multiple' => false],
+        'cv_resume'                   => ['label' => 'Updated Curriculum Vitae (CV)',                           'column' => 'cv_resume',                   'multiple' => false],
+        'passport'                    => ['label' => 'Valid Passport',                                          'column' => 'valid_passport',              'multiple' => false],
+        'birth_certificate'           => ['label' => 'Birth Certificate',                                       'column' => 'birth_certificate',           'multiple' => false],
+        'personal_statement'          => ['label' => 'Statement of Purpose (SOP) / Personal Statement',         'column' => 'personal_statement',          'multiple' => false],
+        'recommendation_letters'      => ['label' => 'Letters of Recommendation (if required)',                 'column' => 'recommendation_letters',      'multiple' => false],
+        'english_certificate'         => ['label' => 'English Language Proficiency Certificate (if required)',  'column' => 'english_certificate',         'multiple' => false],
+        'payment_proof'               => ['label' => 'Proof of Application Fee Payment (if applicable)',        'column' => 'payment_proof',               'multiple' => false],
     ];
 }
 
@@ -106,6 +138,7 @@ function pcvc_app_documents_for_view(array $appRow): array
  */
 function pcvc_app_replace_document(mysqli $conn, int $applicationId, string $docKey, array $file): array
 {
+    pcvc_app_ensure_document_columns($conn);
     $def = pcvc_app_document_type($docKey);
     if (!$def) {
         return ['ok' => false, 'error' => 'Unknown document type.'];

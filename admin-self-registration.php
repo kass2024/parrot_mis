@@ -99,13 +99,20 @@ foreach ($apps as $r) {
 $apps = array_values($dedupApps);
 $docsByRegId = pcvc_self_reg_docs_by_reg_ids($conn, array_map(static fn(array $r): int => (int)$r['id'], $apps));
 $shortDocLabels = [
-    'payment_proof' => 'Payment Proof',
-    'passport' => 'Passport',
-    'diplomas' => 'Diplomas',
-    'transcripts' => 'Transcripts',
+    'masters_certificate' => 'Master’s Cert',
+    'masters_transcripts' => 'Master’s Transcripts',
+    'bachelors_degree' => 'Bachelor’s Degree',
+    'transcripts' => 'Bachelor’s Transcripts',
+    'diplomas' => 'Secondary Diploma (A2)',
+    'secondary_school_reports' => 'Secondary Reports',
+    'advanced_level_certificates' => 'A-Level Certs',
     'cv' => 'CV',
+    'passport' => 'Passport',
     'birth_certificate' => 'Birth Cert',
-    'language_certificate' => 'Language Cert',
+    'personal_statement' => 'SOP / Statement',
+    'recommendation_letters' => 'Recommendations',
+    'language_certificate' => 'English Cert',
+    'payment_proof' => 'Payment Proof',
 ];
 
 function sr_admin_h(?string $v): string

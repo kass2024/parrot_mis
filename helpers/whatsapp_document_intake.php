@@ -232,13 +232,20 @@ function pcvc_wa_intake_missing_app_keys(array $appRow): array
 function pcvc_wa_intake_self_reg_slot_map(): array
 {
     return [
-        'payment_proof'       => 'payment_proof',
-        'passport'            => 'passport',
-        'high_school_degree'  => 'diplomas',
-        'degree_transcripts'  => 'transcripts',
-        'cv_resume'           => 'cv',
-        'birth_certificate'   => 'birth_certificate',
-        'english_certificate' => 'language_certificate',
+        'masters_certificate'         => 'masters_certificate',
+        'masters_transcripts'         => 'masters_transcripts',
+        'bachelors_degree'            => 'bachelors_degree',
+        'degree_transcripts'          => 'transcripts',
+        'high_school_degree'          => 'diplomas',
+        'secondary_school_reports'    => 'secondary_school_reports',
+        'advanced_level_certificates' => 'advanced_level_certificates',
+        'cv_resume'                   => 'cv',
+        'passport'                    => 'passport',
+        'birth_certificate'           => 'birth_certificate',
+        'personal_statement'          => 'personal_statement',
+        'recommendation_letters'      => 'recommendation_letters',
+        'english_certificate'         => 'language_certificate',
+        'payment_proof'               => 'payment_proof',
     ];
 }
 
@@ -282,17 +289,22 @@ function pcvc_wa_intake_classify_with_gemini(
     $missingText = $missingKeys ? implode(', ', $missingKeys) : 'none specified';
 
     $prompt = "You are a document classifier for Parrot Canada Visa Consultant (student admissions & visa MIS).\n"
-        . "Inspect the attached student file (and filename/caption context) and classify it into EXACTLY ONE of these keys:\n"
-        . "- passport: Passport biodata page or travel passport document\n"
-        . "- high_school_degree: High school diploma, secondary school certificate, A2/S6/KCSE/WAEC/Baccalaureate/degree certificate\n"
-        . "- degree_transcripts: Academic transcripts, school report cards, grade sheets, university transcripts, releve de notes\n"
-        . "- cv_resume: Curriculum Vitae (CV) or Resume\n"
-        . "- personal_statement: Personal Statement, Statement of Purpose (SOP), Motivation Letter, Study Plan\n"
-        . "- recommendation_letters: Recommendation Letter or Reference Letter\n"
-        . "- english_certificate: English or French language proficiency certificate (IELTS, TOEFL, Duolingo, TEF, TCF, Medium of Instruction letter)\n"
+        . "Inspect the attached student file (and filename/caption context) and classify it into EXACTLY ONE of these 14 keys:\n"
+        . "- masters_certificate: Master's Degree Certificate / Master's Diploma\n"
+        . "- masters_transcripts: Master's Academic Transcripts / Graduate Grade Sheets\n"
+        . "- bachelors_degree: Bachelor's Degree Certificate / Undergraduate Diploma (A0, BSc, BA, BEng, Licence)\n"
+        . "- degree_transcripts: Bachelor's Degree Transcripts / University Academic Transcripts / Relevé de notes universitaire\n"
+        . "- high_school_degree: Secondary School Diploma (A2) / High School Diploma / S6 / KCSE / WAEC / Baccalaureate\n"
+        . "- secondary_school_reports: Secondary School Reports / High School Report Cards (S4, S5, S6 Bulletins / School Reports)\n"
+        . "- advanced_level_certificates: Advanced Level Certificates (A-Level / UACE / GCE A-Level / NESA Advanced Level Certificate)\n"
+        . "- cv_resume: Updated Curriculum Vitae (CV) or Resume\n"
+        . "- passport: Valid Passport biodata page or travel passport document\n"
         . "- birth_certificate: Birth Certificate or Acte de naissance\n"
-        . "- payment_proof: Payment receipt, bank transfer slip, mobile money payment screenshot, invoice payment proof\n"
-        . "- unknown: Not one of the above documents (e.g. random photo, selfie, chat screenshot without payment/document)\n\n"
+        . "- personal_statement: Statement of Purpose (SOP), Personal Statement, Motivation Letter, Study Plan\n"
+        . "- recommendation_letters: Letters of Recommendation or Reference Letters\n"
+        . "- english_certificate: English Language Proficiency Certificate (IELTS, TOEFL, Duolingo, PTE, Medium of Instruction letter)\n"
+        . "- payment_proof: Proof of Application Fee Payment, bank transfer slip, mobile money receipt, invoice payment screenshot\n"
+        . "- unknown: Not one of the above documents (e.g. random photo, selfie, unrelated screenshot)\n\n"
         . "Context:\n"
         . "- Original filename: " . ($origFilename !== '' ? $origFilename : 'unknown') . "\n"
         . "- Student WhatsApp caption: " . ($caption !== '' ? $caption : '(none)') . "\n"
@@ -422,6 +434,7 @@ function pcvc_wa_intake_save_document(
     if (!$def) {
         return ['ok' => false, 'saved_path' => '', 'saved_self_reg_path' => '', 'remaining_missing' => [], 'error' => 'Unknown document type'];
     }
+    pcvc_app_ensure_document_columns($conn);
 
     $ext = strtolower(pathinfo($origFilename, PATHINFO_EXTENSION));
     if ($ext === '') {
