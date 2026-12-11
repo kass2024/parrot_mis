@@ -3075,119 +3075,17 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
           </a>
         </div>
         <?php endif; ?>
-  <?php if (in_array('dubai_work', $allowedSidebarItems)): ?>
-        <a href="#dubai_work" class="sidebar-link" onclick="toggleSidebarMenu('dubai_work')">
+  <?php
+  $hasAnyCountryWorkContract = !empty(array_intersect(
+      ['dubai_work', 'czech_work', 'qatar_work', 'poland_work', 'sponsored_netherlands_work', 'netherlands_work'],
+      $allowedSidebarItems
+  ));
+  if ($hasAnyCountryWorkContract):
+  ?>
+        <a href="#" class="sidebar-link" onclick="loadInFrame('admin-work-contracts-hub.php', 'Work Contract'); return false;">
           <i class="bi bi-briefcase"></i>
-          <span>Dubai – Work Contract</span>
-          <i class="bi bi-chevron-down arrow"></i>
+          <span>Work Contract</span>
         </a>
-        <div class="sidebar-submenu" id="submenu_dubai_work">
-          <a href="#" onclick="loadInFrame('admin-generate-dubai-contract.php', 'Issue Dubai work contract')">
-            <i class="bi bi-link"></i>
-            Issue Dubai work contract
-          </a>
-          <a href="#" onclick="loadInFrame('admin-dubai-contracts.php', 'View Dubai work contracts')">
-            <i class="bi bi-files"></i>
-            View Dubai work contracts
-          </a>
-          <a href="#" onclick="loadInFrame('dubai-record-invoice.php', 'Record Invoice')">
-            <i class="bi bi-receipt"></i>
-            Record Invoice
-          </a>
-        </div>
-        <?php endif; ?>
-  <?php if (in_array('czech_work', $allowedSidebarItems)): ?>
-        <a href="#czech_work" class="sidebar-link" onclick="toggleSidebarMenu('czech_work')">
-          <i class="bi bi-briefcase"></i>
-          <span>Czech Republic – Work Permit</span>
-          <i class="bi bi-chevron-down arrow"></i>
-        </a>
-        <div class="sidebar-submenu" id="submenu_czech_work">
-          <a href="#" onclick="loadInFrame('admin-generate-czech-contract.php', 'Issue Czech work permit agreement')">
-            <i class="bi bi-link"></i>
-            Issue Czech work permit agreement
-          </a>
-          <a href="#" onclick="loadInFrame('admin-czech-contracts.php', 'View Czech work permit agreements')">
-            <i class="bi bi-files"></i>
-            View Czech work permit agreements
-          </a>
-          <a href="#" onclick="loadInFrame('czech-record-invoice.php', 'Record Invoice')">
-            <i class="bi bi-receipt"></i>
-            Record Invoice
-          </a>
-        </div>
-        <?php endif; ?>
-  <?php if (in_array('qatar_work', $allowedSidebarItems)): ?>
-        <a href="#qatar_work" class="sidebar-link" onclick="toggleSidebarMenu('qatar_work')">
-          <i class="bi bi-briefcase"></i>
-          <span>Qatar – Work Contract</span>
-          <i class="bi bi-chevron-down arrow"></i>
-        </a>
-        <div class="sidebar-submenu" id="submenu_qatar_work">
-          <a href="#" onclick="loadInFrame('admin-generate-qatar-contract.php', 'Issue Qatar work contract (English)')">
-            <i class="bi bi-link"></i>
-            Issue Qatar work contract (English)
-          </a>
-          <a href="#" onclick="loadInFrame('admin-generate-qatar-contract-french.php', 'Issue Qatar work contract (French)')">
-            <i class="bi bi-link"></i>
-            Issue Qatar work contract (French)
-          </a>
-          <a href="#" onclick="loadInFrame('admin-qatar-contracts.php', 'View Qatar work contracts')">
-            <i class="bi bi-files"></i>
-            View Qatar work contracts
-          </a>
-        </div>
-        <?php endif; ?>
-  <?php if (in_array('poland_work', $allowedSidebarItems, true)): ?>
-        <a href="#poland_work" class="sidebar-link" onclick="toggleSidebarMenu('poland_work')">
-          <i class="bi bi-briefcase"></i>
-          <span>Poland – Work Contract</span>
-          <i class="bi bi-chevron-down arrow"></i>
-        </a>
-        <div class="sidebar-submenu" id="submenu_poland_work">
-          <a href="#" onclick="loadInFrame('admin-generate-poland-contract.php', 'Issue Poland work contract')">
-            <i class="bi bi-link"></i>
-            Issue Poland work contract
-          </a>
-          <a href="#" onclick="loadInFrame('admin-poland-contracts.php', 'View Poland work contracts')">
-            <i class="bi bi-files"></i>
-            View Poland work contracts
-          </a>
-        </div>
-        <?php endif; ?>
-  <?php if (in_array('sponsored_netherlands_work', $allowedSidebarItems, true)): ?>
-        <a href="#sponsored_netherlands_work" class="sidebar-link" onclick="toggleSidebarMenu('sponsored_netherlands_work')">
-          <i class="bi bi-briefcase"></i>
-          <span>Sponsored Netherlands – Work Contract</span>
-          <i class="bi bi-chevron-down arrow"></i>
-        </a>
-        <div class="sidebar-submenu" id="submenu_sponsored_netherlands_work">
-          <a href="#" onclick="loadInFrame('admin-generate-sponsored-netherlands-contract.php', 'Issue Sponsored Netherlands work contract')">
-            <i class="bi bi-link"></i>
-            Issue Sponsored Netherlands work contract
-          </a>
-          <a href="#" onclick="loadInFrame('admin-sponsored-netherlands-contracts.php', 'View Sponsored Netherlands work contracts')">
-            <i class="bi bi-files"></i>
-            View Sponsored Netherlands work contracts
-          </a>
-        </div>
-        <?php endif; ?>
-  <?php if (in_array('netherlands_work', $allowedSidebarItems, true)): ?>
-        <a href="#netherlands_work" class="sidebar-link" onclick="toggleSidebarMenu('netherlands_work')">
-          <i class="bi bi-briefcase"></i>
-          <span>Netherlands – Work Contract</span>
-          <i class="bi bi-chevron-down arrow"></i>
-        </a>
-        <div class="sidebar-submenu" id="submenu_netherlands_work">
-          <a href="#" onclick="loadInFrame('admin-generate-netherlands-contract.php', 'Issue Netherlands work contract')">
-            <i class="bi bi-link"></i>
-            Issue Netherlands work contract
-          </a>
-          <a href="#" onclick="loadInFrame('admin-netherlands-contracts.php', 'View Netherlands work contracts')">
-            <i class="bi bi-files"></i>
-            View Netherlands work contracts
-          </a>
-        </div>
         <?php endif; ?>
       </div>
       <?php endif; ?>
