@@ -9,6 +9,7 @@ require_once __DIR__ . '/../helpers/application_filters.php';
 require_once __DIR__ . '/../helpers/study_choice_admin_actions.php';
 require_once __DIR__ . '/../helpers/related_program_suggestions.php';
 require_once __DIR__ . '/../helpers/application_documents_admin.php';
+require_once __DIR__ . '/../helpers/self_registration.php';
 
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
 
@@ -790,6 +791,15 @@ if ($action === 'update_assignment' && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $upd->execute();
             $upd->close();
         }
+
+        // Keep linked self_registrations row in sync
+        $srAssign = $newAssigneeId > 0 ? $newAssigneeId : null;
+        $updSr = $conn->prepare('UPDATE self_registrations SET assigned_to_admin_id = ? WHERE student_application_id = ? LIMIT 1');
+        if ($updSr) {
+            $updSr->bind_param('ii', $srAssign, $applicationId);
+            $updSr->execute();
+            $updSr->close();
+        }
     }
 
     $jobsCreated = 0;
@@ -1247,6 +1257,13 @@ if ($action === 'delete' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $st->close();
 
+        $stUnlinkSr = $conn->prepare("UPDATE self_registrations SET student_application_id = NULL WHERE student_application_id = ?");
+        if ($stUnlinkSr) {
+            $stUnlinkSr->bind_param("i", $id);
+            $stUnlinkSr->execute();
+            $stUnlinkSr->close();
+        }
+
         if (!$conn->query("SET FOREIGN_KEY_CHECKS = 1")) {
             throw new Exception($conn->error);
         }
@@ -1272,6 +1289,9 @@ if ($action === 'delete' && $_SERVER['REQUEST_METHOD'] === 'POST') {
  * ======================================================
  */
 if ($action === 'list') {
+
+    // Ensure self_registrations <-> student_applications relation exists and all submitted self-registrations are synced.
+    pcvc_self_reg_sync_all_submitted($conn);
 
     $hasAssignedCol = false;
     $chkAssignCol = $conn->query("SHOW COLUMNS FROM student_applications LIKE 'assigned_to_admin_id'");
@@ -1437,6 +1457,7 @@ if (!empty($_GET['application_status']) && in_array((string)$_GET['application_s
             OR sa.english_certificate IS NOT NULL
             OR sa.birth_certificate IS NOT NULL
             OR sa.payment_proof IS NOT NULL
+            OR sa.self_registration_id IS NOT NULL
         )";
     }
 
@@ -1496,7 +1517,8 @@ $sql = "
     -- aggregated sidebar info (ONE row per application)
 GROUP_CONCAT(DISTINCT u.name ORDER BY u.name SEPARATOR ' · ') AS universities,
 GROUP_CONCAT(DISTINCT r.name ORDER BY r.name SEPARATOR ' · ') AS regions,
-GROUP_CONCAT(DISTINCT c.name ORDER BY c.name SEPARATOR ' · ') AS countries
+COALESCE(NULLIF(GROUP_CONCAT(DISTINCT c.name ORDER BY c.name SEPARATOR ' · '), ''), NULLIF(MAX(sa.destination), '')) AS countries,
+MAX(sa.self_registration_id) AS self_registration_id
 
 
     FROM student_applications sa

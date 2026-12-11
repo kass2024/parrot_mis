@@ -267,6 +267,8 @@ if ($action === 'submit') {
         pcvc_self_reg_json(['ok' => false, 'error' => 'Could not submit form.'], 500);
     }
 
+    pcvc_self_reg_sync_to_student_application($conn, $regId);
+
     pcvc_self_reg_json(['ok' => true, 'submitted' => true, 'message' => 'Application submitted successfully.']);
 }
 

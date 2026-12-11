@@ -101,6 +101,7 @@ function pcvc_self_reg_ensure_schema(mysqli $conn): void
         'assigned_at' => "ALTER TABLE `self_registrations` ADD COLUMN `assigned_at` DATETIME NULL AFTER `assigned_by_admin_id`",
         'followup_notes' => "ALTER TABLE `self_registrations` ADD COLUMN `followup_notes` TEXT NULL AFTER `assigned_at`",
         'referred_by_admin_id' => "ALTER TABLE `self_registrations` ADD COLUMN `referred_by_admin_id` INT NULL AFTER `followup_notes`",
+        'student_application_id' => "ALTER TABLE `self_registrations` ADD COLUMN `student_application_id` INT NULL AFTER `referred_by_admin_id`, ADD KEY `idx_self_reg_student_app_id` (`student_application_id`)",
     ];
     foreach ($cols as $name => $sql) {
         $chk = $conn->query("SHOW COLUMNS FROM `self_registrations` LIKE '{$name}'");
@@ -111,6 +112,399 @@ function pcvc_self_reg_ensure_schema(mysqli $conn): void
             $chk->free();
         }
     }
+
+    // Relate student_applications back to self_registrations
+    $chkSa = $conn->query("SHOW COLUMNS FROM `student_applications` LIKE 'self_registration_id'");
+    if ($chkSa && $chkSa->num_rows === 0) {
+        @$conn->query(
+            "ALTER TABLE `student_applications`
+             ADD COLUMN `self_registration_id` INT UNSIGNED NULL DEFAULT NULL,
+             ADD KEY `idx_sa_self_reg_id` (`self_registration_id`)"
+        );
+    }
+    if ($chkSa instanceof mysqli_result) {
+        $chkSa->free();
+    }
+}
+
+/**
+ * Split a full name into [first_name, middle_name, last_name].
+ *
+ * @return array{0:string,1:string,2:string}
+ */
+function pcvc_self_reg_split_name(string $fullName): array
+{
+    $clean = trim((string) preg_replace('/\s+/', ' ', $fullName));
+    if ($clean === '') {
+        return ['', '', ''];
+    }
+    $parts = explode(' ', $clean);
+    if (count($parts) === 1) {
+        return [mb_substr($parts[0], 0, 100), '', ''];
+    }
+    $first = array_shift($parts);
+    $last = array_pop($parts);
+    $middle = $parts !== [] ? implode(' ', $parts) : '';
+    return [
+        mb_substr($first, 0, 100),
+        mb_substr($middle, 0, 100),
+        mb_substr($last, 0, 100),
+    ];
+}
+
+/**
+ * Sync one submitted self_registrations row into student_applications so it appears
+ * in Student Application Report and stays related in both directions.
+ */
+function pcvc_self_reg_sync_to_student_application(mysqli $conn, int $registrationId): ?int
+{
+    pcvc_self_reg_ensure_schema($conn);
+    $reg = pcvc_self_reg_find_by_id($conn, $registrationId);
+    if (!$reg || ($reg['status'] ?? '') !== 'submitted') {
+        return null;
+    }
+
+    [$firstName, $middleName, $lastName] = pcvc_self_reg_split_name((string) ($reg['full_name'] ?? ''));
+    $email = mb_substr(trim((string) ($reg['email'] ?? '')), 0, 100);
+    $phone = mb_substr(trim((string) ($reg['whatsapp'] ?? '')), 0, 20);
+    $dob = trim((string) ($reg['date_of_birth'] ?? ''));
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dob)) {
+        $dob = null;
+    }
+    $nationality = mb_substr(trim((string) ($reg['nationality'] ?? '')), 0, 100);
+    $residence = mb_substr(trim((string) ($reg['country_of_residence'] ?? '')), 0, 100);
+    $destination = trim((string) ($reg['destination_country'] ?? ''));
+    $intendedLevel = trim((string) ($reg['preferred_level'] ?? ''));
+    $language = mb_substr(trim((string) ($reg['preferred_language'] ?? '')), 0, 20);
+    $sponsor = mb_substr(trim((string) ($reg['sponsor'] ?? '')), 0, 50);
+    $visaRefused = trim((string) ($reg['visa_refused'] ?? ''));
+    $visaRejection = ($visaRefused === 'Yes' || $visaRefused === 'No') ? $visaRefused : null;
+    $prevInst = mb_substr(trim((string) ($reg['preferred_institution'] ?? '')), 0, 255);
+    $prefProvince = mb_substr(trim((string) ($reg['preferred_province'] ?? '')), 0, 100);
+
+    // Resolve assigned staff/agent/company admin ID
+    $assignedId = (int) ($reg['assigned_to_admin_id'] ?? 0);
+    if ($assignedId <= 0) {
+        $assignedId = (int) ($reg['referred_by_admin_id'] ?? 0);
+    }
+    if ($assignedId <= 0) {
+        $assignedId = (int) ($reg['created_by_admin_id'] ?? 0);
+    }
+    $assignedIdOrNull = $assignedId > 0 ? $assignedId : null;
+
+    // Resolve agent_first_name / agent_last_name / agent_email from admins
+    $agentFirst = '';
+    $agentLast = '';
+    $agentEmail = '';
+    if ($assignedId > 0) {
+        $stAdm = $conn->prepare('SELECT full_name, first_name, last_name, username, email FROM admins WHERE id = ? LIMIT 1');
+        if ($stAdm) {
+            $stAdm->bind_param('i', $assignedId);
+            $stAdm->execute();
+            $adm = $stAdm->get_result()->fetch_assoc();
+            $stAdm->close();
+            if ($adm) {
+                $agentEmail = mb_substr(trim((string) ($adm['email'] ?? '')), 0, 100);
+                $af = trim((string) ($adm['first_name'] ?? ''));
+                $al = trim((string) ($adm['last_name'] ?? ''));
+                if ($af === '' && $al === '') {
+                    $fn = trim((string) ($adm['full_name'] ?? ''));
+                    if ($fn === '') {
+                        $fn = trim((string) ($adm['username'] ?? ''));
+                    }
+                    [$af, , $al] = pcvc_self_reg_split_name($fn);
+                }
+                $agentFirst = mb_substr($af, 0, 100);
+                $agentLast = mb_substr($al, 0, 100);
+            }
+        }
+    }
+    if ($agentFirst === '' && trim((string) ($reg['referring_agent'] ?? '')) !== '') {
+        [$agentFirst, , $agentLast] = pcvc_self_reg_split_name((string) $reg['referring_agent']);
+    }
+
+    // Build structured comments with self-registration details
+    $fields = [];
+    for ($i = 1; $i <= 5; $i++) {
+        $fv = trim((string) ($reg['field_choice_' . $i] ?? ''));
+        if ($fv !== '') {
+            $fields[] = $i . '. ' . $fv;
+        }
+    }
+    if (trim((string) ($reg['other_field_specify'] ?? '')) !== '') {
+        $fields[] = 'Other: ' . trim((string) $reg['other_field_specify']);
+    }
+    $commentLines = ['Source: Self Registration (#' . $registrationId . ')'];
+    if ($fields !== []) {
+        $commentLines[] = 'Field Choices: ' . implode('; ', $fields);
+    }
+    if (trim((string) ($reg['highest_education'] ?? '')) !== '') {
+        $commentLines[] = 'Highest Education: ' . trim((string) $reg['highest_education']);
+    }
+    if (trim((string) ($reg['previous_field'] ?? '')) !== '') {
+        $commentLines[] = 'Previous Field: ' . trim((string) $reg['previous_field']);
+    }
+    if (trim((string) ($reg['graduation_year'] ?? '')) !== '' || trim((string) ($reg['final_grade'] ?? '')) !== '') {
+        $commentLines[] = 'Graduation / Grade: ' . trim((string) ($reg['graduation_year'] ?? '')) . ' / ' . trim((string) ($reg['final_grade'] ?? ''));
+    }
+    if (trim((string) ($reg['preferred_intake'] ?? '')) !== '') {
+        $commentLines[] = 'Preferred Intake: ' . trim((string) $reg['preferred_intake']);
+    }
+    if ($prevInst !== '') {
+        $commentLines[] = 'Preferred Institution: ' . $prevInst;
+    }
+    if ($prefProvince !== '') {
+        $commentLines[] = 'Preferred Province: ' . $prefProvince;
+    }
+    if ($residence !== '') {
+        $commentLines[] = 'Country of Residence: ' . $residence;
+    }
+    if (trim((string) ($reg['ready_to_pay'] ?? '')) !== '') {
+        $commentLines[] = 'Ready to Pay: ' . trim((string) $reg['ready_to_pay']);
+    }
+    if (trim((string) ($reg['travel_with_family'] ?? '')) !== '') {
+        $commentLines[] = 'Travel with Family: ' . trim((string) $reg['travel_with_family']);
+    }
+    if (trim((string) ($reg['followup_notes'] ?? '')) !== '') {
+        $commentLines[] = 'Follow-up Notes: ' . trim((string) $reg['followup_notes']);
+    }
+    $commentsText = implode("\n", $commentLines);
+
+    // Map uploaded self-registration documents to student_applications document columns
+    $token = (string) ($reg['token'] ?? '');
+    $docs = pcvc_self_reg_documents_map($conn, $registrationId);
+    $docPath = static function (string $key) use ($docs, $token): ?string {
+        if ($token === '' || empty($docs[$key]['stored_name'])) {
+            return null;
+        }
+        return 'uploads/self_registration/' . $token . '/' . $docs[$key]['stored_name'];
+    };
+    $paymentProof = $docPath('payment_proof');
+    $passportDoc = $docPath('passport');
+    $diplomaDoc = $docPath('diplomas');
+    $transcriptPath = $docPath('transcripts');
+    $transcriptsJson = $transcriptPath !== null ? json_encode([$transcriptPath], JSON_UNESCAPED_SLASHES) : null;
+    $cvDoc = $docPath('cv');
+    $birthDoc = $docPath('birth_certificate');
+    $langDoc = $docPath('language_certificate');
+
+    // Locate existing linked student_applications row
+    $existingAppId = (int) ($reg['student_application_id'] ?? 0);
+    if ($existingAppId > 0) {
+        $chkEx = $conn->prepare('SELECT id FROM student_applications WHERE id = ? LIMIT 1');
+        if ($chkEx) {
+            $chkEx->bind_param('i', $existingAppId);
+            $chkEx->execute();
+            $foundEx = $chkEx->get_result()->fetch_assoc();
+            $chkEx->close();
+            if (!$foundEx) {
+                $existingAppId = 0;
+            }
+        }
+    }
+    if ($existingAppId <= 0) {
+        $chkBySr = $conn->prepare('SELECT id FROM student_applications WHERE self_registration_id = ? LIMIT 1');
+        if ($chkBySr) {
+            $chkBySr->bind_param('i', $registrationId);
+            $chkBySr->execute();
+            $rowBySr = $chkBySr->get_result()->fetch_assoc();
+            $chkBySr->close();
+            if ($rowBySr) {
+                $existingAppId = (int) $rowBySr['id'];
+            }
+        }
+    }
+
+    $submittedAt = trim((string) ($reg['submitted_at'] ?? ''));
+    if ($submittedAt === '') {
+        $submittedAt = trim((string) ($reg['created_at'] ?? ''));
+    }
+    $appDate = $submittedAt !== '' ? substr($submittedAt, 0, 10) : date('Y-m-d');
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $appDate)) {
+        $appDate = date('Y-m-d');
+    }
+
+    if ($existingAppId > 0) {
+        $stUpd = $conn->prepare(
+            "UPDATE student_applications
+             SET self_registration_id = ?,
+                 first_name = ?,
+                 middle_name = ?,
+                 last_name = ?,
+                 email = ?,
+                 phone_number = ?,
+                 dob = ?,
+                 nationality = ?,
+                 destination = ?,
+                 intended_study_level = ?,
+                 language_of_instruction = ?,
+                 paying_tuition_fees = ?,
+                 visa_rejection = ?,
+                 assigned_to_admin_id = ?,
+                 agent_first_name = ?,
+                 agent_last_name = ?,
+                 agent_email = ?,
+                 comments = ?,
+                 payment_proof = COALESCE(NULLIF(payment_proof, ''), ?),
+                 valid_passport = COALESCE(NULLIF(valid_passport, ''), ?),
+                 high_school_degree = COALESCE(NULLIF(high_school_degree, ''), ?),
+                 degree_transcripts = CASE
+                     WHEN degree_transcripts IS NULL OR degree_transcripts = '' OR degree_transcripts = '[]' THEN ?
+                     ELSE degree_transcripts
+                 END,
+                 cv_resume = COALESCE(NULLIF(cv_resume, ''), ?),
+                 birth_certificate = COALESCE(NULLIF(birth_certificate, ''), ?),
+                 english_certificate = COALESCE(NULLIF(english_certificate, ''), ?)
+             WHERE id = ?
+             LIMIT 1"
+        );
+        if ($stUpd) {
+            $stUpd->bind_param(
+                'issssssssssssisssssssssssi',
+                $registrationId,
+                $firstName,
+                $middleName,
+                $lastName,
+                $email,
+                $phone,
+                $dob,
+                $nationality,
+                $destination,
+                $intendedLevel,
+                $language,
+                $sponsor,
+                $visaRejection,
+                $assignedIdOrNull,
+                $agentFirst,
+                $agentLast,
+                $agentEmail,
+                $commentsText,
+                $paymentProof,
+                $passportDoc,
+                $diplomaDoc,
+                $transcriptsJson,
+                $cvDoc,
+                $birthDoc,
+                $langDoc,
+                $existingAppId
+            );
+            $stUpd->execute();
+            $stUpd->close();
+        }
+        $stLink = $conn->prepare('UPDATE self_registrations SET student_application_id = ? WHERE id = ? LIMIT 1');
+        if ($stLink) {
+            $stLink->bind_param('ii', $existingAppId, $registrationId);
+            $stLink->execute();
+            $stLink->close();
+        }
+        return $existingAppId;
+    }
+
+    $userId = 'SR-' . $registrationId;
+    $appCode = 'SR-' . str_pad((string) $registrationId, 5, '0', STR_PAD_LEFT);
+    $stIns = $conn->prepare(
+        "INSERT INTO student_applications (
+            self_registration_id, user_id, application_id,
+            first_name, middle_name, last_name, email, phone_number, dob,
+            nationality, country_of_birth, state_province,
+            application_date, destination, intended_study_level, language_of_instruction,
+            paying_tuition_fees, visa_rejection,
+            assigned_to_admin_id, agent_first_name, agent_last_name, agent_email,
+            comments, submitted,
+            payment_proof, valid_passport, high_school_degree, degree_transcripts,
+            cv_resume, birth_certificate, english_certificate, created_at
+        ) VALUES (
+            ?, ?, ?,
+            ?, ?, ?, ?, ?, ?,
+            ?, ?, ?,
+            ?, ?, ?, ?,
+            ?, ?,
+            ?, ?, ?, ?,
+            ?, 1,
+            ?, ?, ?, ?,
+            ?, ?, ?, COALESCE(NULLIF(?, ''), NOW())
+        )"
+    );
+    if (!$stIns) {
+        return null;
+    }
+    $stIns->bind_param(
+        'isssssssssssssssssissssssssssss',
+        $registrationId,
+        $userId,
+        $appCode,
+        $firstName,
+        $middleName,
+        $lastName,
+        $email,
+        $phone,
+        $dob,
+        $nationality,
+        $residence,
+        $prefProvince,
+        $appDate,
+        $destination,
+        $intendedLevel,
+        $language,
+        $sponsor,
+        $visaRejection,
+        $assignedIdOrNull,
+        $agentFirst,
+        $agentLast,
+        $agentEmail,
+        $commentsText,
+        $paymentProof,
+        $passportDoc,
+        $diplomaDoc,
+        $transcriptsJson,
+        $cvDoc,
+        $birthDoc,
+        $langDoc,
+        $submittedAt
+    );
+    $ok = $stIns->execute();
+    $newAppId = $ok ? (int) $conn->insert_id : 0;
+    $stIns->close();
+
+    if ($newAppId > 0) {
+        $stLink = $conn->prepare('UPDATE self_registrations SET student_application_id = ? WHERE id = ? LIMIT 1');
+        if ($stLink) {
+            $stLink->bind_param('ii', $newAppId, $registrationId);
+            $stLink->execute();
+            $stLink->close();
+        }
+        return $newAppId;
+    }
+
+    return null;
+}
+
+/**
+ * Backfill any submitted self_registrations not yet linked to student_applications.
+ */
+function pcvc_self_reg_sync_all_submitted(mysqli $conn): int
+{
+    pcvc_self_reg_ensure_schema($conn);
+    $res = $conn->query(
+        "SELECT sr.id
+         FROM self_registrations sr
+         LEFT JOIN student_applications sa ON sa.id = sr.student_application_id
+         WHERE sr.status = 'submitted'
+           AND (sr.student_application_id IS NULL OR sr.student_application_id = 0 OR sa.id IS NULL)
+         ORDER BY sr.id ASC"
+    );
+    if (!$res) {
+        return 0;
+    }
+    $count = 0;
+    while ($row = $res->fetch_assoc()) {
+        $rid = (int) ($row['id'] ?? 0);
+        if ($rid > 0 && pcvc_self_reg_sync_to_student_application($conn, $rid) !== null) {
+            $count++;
+        }
+    }
+    $res->free();
+    return $count;
 }
 
 /**
@@ -490,6 +884,8 @@ function pcvc_self_reg_transfer(
         throw new RuntimeException('Transfer failed: ' . $err);
     }
     $stmt->close();
+
+    pcvc_self_reg_sync_to_student_application($conn, $registrationId);
 }
 
 function pcvc_self_reg_delete(mysqli $conn, int $registrationId): void
@@ -535,6 +931,13 @@ function pcvc_self_reg_delete(mysqli $conn, int $registrationId): void
     }
     $stmt->close();
 
+    $stDelSa = $conn->prepare('DELETE FROM student_applications WHERE self_registration_id = ? LIMIT 1');
+    if ($stDelSa) {
+        $stDelSa->bind_param('i', $registrationId);
+        $stDelSa->execute();
+        $stDelSa->close();
+    }
+
     if ($dir !== '' && is_dir($dir)) {
         foreach (glob($dir . DIRECTORY_SEPARATOR . '*') ?: [] as $f) {
             if (is_file($f)) {
@@ -577,6 +980,8 @@ function pcvc_self_reg_update_followup(
         throw new RuntimeException('Status update failed: ' . $err);
     }
     $stmt->close();
+
+    pcvc_self_reg_sync_to_student_application($conn, $registrationId);
 }
 
 /** @return list<string> */
