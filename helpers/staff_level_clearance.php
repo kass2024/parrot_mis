@@ -161,6 +161,14 @@ function pcvc_staff_level_clearance_catalog(): array
             'admin-generate-poland-contract.php' => 'Issue Poland work contract',
             'admin-poland-contracts.php' => 'View Poland work contracts',
         ]],
+        'sponsored_netherlands_work' => ['group' => 'Work Abroad', 'label' => 'Sponsored Netherlands – Work Contract', 'items' => [
+            'admin-generate-sponsored-netherlands-contract.php' => 'Issue Sponsored Netherlands work contract',
+            'admin-sponsored-netherlands-contracts.php' => 'View Sponsored Netherlands work contracts',
+        ]],
+        'netherlands_work' => ['group' => 'Work Abroad', 'label' => 'Netherlands – Work Contract', 'items' => [
+            'admin-generate-netherlands-contract.php' => 'Issue Netherlands work contract',
+            'admin-netherlands-contracts.php' => 'View Netherlands work contracts',
+        ]],
         'visit_study_visa' => ['group' => 'Visit & Immigration', 'label' => 'Visitor & Study Visa Applications', 'items' => [
             'visa-report.php' => 'Visa Applicant List',
             'visa-report.php?process_status=rejected' => 'Rejected',
@@ -651,6 +659,9 @@ function pcvc_staff_clearance_guard_request(mysqli $conn): void
         'qatar-work-contract-french.php',
         'poland-work-contract.php',
         'admin-generate-poland-contract.php',
+        'netherlands-work-contract.php',
+        'admin-generate-netherlands-contract.php',
+        'admin-generate-sponsored-netherlands-contract.php',
     ], true)) {
         return;
     }

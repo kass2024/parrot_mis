@@ -531,6 +531,22 @@ $cards = [
       'admin-poland-contracts.php' => 'View Poland work contracts',
     ]
   ],
+  'sponsored_netherlands_work' => [
+    'title' => 'Sponsored Netherlands – Work Contract',
+    'icon' => 'bi-briefcase',
+    'links' => [
+      'admin-generate-sponsored-netherlands-contract.php' => 'Issue Sponsored Netherlands work contract',
+      'admin-sponsored-netherlands-contracts.php' => 'View Sponsored Netherlands work contracts',
+    ]
+  ],
+  'netherlands_work' => [
+    'title' => 'Netherlands – Work Contract',
+    'icon' => 'bi-briefcase',
+    'links' => [
+      'admin-generate-netherlands-contract.php' => 'Issue Netherlands work contract',
+      'admin-netherlands-contracts.php' => 'View Netherlands work contracts',
+    ]
+  ],
   'korea_invitation_contracts' => [
     'title' => 'Korea Invitation Contract',
     'icon' => 'bi-file-earmark-text',
@@ -675,7 +691,7 @@ $sidebarAccess = [
   'superadmin' => [
     'all_admissions', 'loan_applications', 'I-20_applications', 'staff_reporting',
     'commission_request', 'credit_transfer', 'visit_study_visa', 'staff_attendance',
-    'university_portal', 'marketing', 'smart_brochure', 'jobsabrod', 'canada_medical', 'francophonie_mobility', 'employment_opportunities', 'meeting_invitation', 'refund_requests', 'platform', 'website_management', 'job_platforms', 'contracts', 'student_consent', 'company_accounts', 'partner_contracts', 'work_contracts', 'canada_partner_clients', 'finance', 'client_consent', 'employment_agreement', 'dubai_work', 'czech_work', 'qatar_work', 'poland_work', 'korea_invitation_contracts', 'korea_event_participation', 'noble_education', 'malta_courses', 'eci_malta', 'canada_short_courses', 'turkish_aviation', 'canada_workers', 'agent_contracts', 'german_language_contracts', 'special_contracts',
+    'university_portal', 'marketing', 'smart_brochure', 'jobsabrod', 'canada_medical', 'francophonie_mobility', 'employment_opportunities', 'meeting_invitation', 'refund_requests', 'platform', 'website_management', 'job_platforms', 'contracts', 'student_consent', 'company_accounts', 'partner_contracts', 'work_contracts', 'canada_partner_clients', 'finance', 'client_consent', 'employment_agreement', 'dubai_work', 'czech_work', 'qatar_work', 'poland_work', 'sponsored_netherlands_work', 'netherlands_work', 'korea_invitation_contracts', 'korea_event_participation', 'noble_education', 'malta_courses', 'eci_malta', 'canada_short_courses', 'turkish_aviation', 'canada_workers', 'agent_contracts', 'german_language_contracts', 'special_contracts',
   ],
   'agent' => [
     'staff_attendance', 'agent_report', 'university_portal', 'commission_request',
@@ -2440,7 +2456,7 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
     <?php
     $pcvcSidebarGroups = [
       'study' => ['all_admissions', 'loan_applications', 'I-20_applications', 'credit_transfer', 'german_language_contracts', 'noble_education', 'malta_courses', 'eci_malta', 'canada_short_courses', 'turkish_aviation', 'rotman_applications', 'korea_language_applications', 'korea_graduate_applications', 'contracts', 'student_consent'],
-      'work' => ['jobsabrod', 'francophonie_mobility', 'canada_workers', 'employment_opportunities', 'employment_agreement', 'dubai_work', 'czech_work', 'qatar_work', 'poland_work'],
+      'work' => ['jobsabrod', 'francophonie_mobility', 'canada_workers', 'employment_opportunities', 'employment_agreement', 'dubai_work', 'czech_work', 'qatar_work', 'poland_work', 'sponsored_netherlands_work', 'netherlands_work'],
       'visit' => ['visit_study_visa', 'canada_medical', 'korea_event_participation', 'korea_invitation_contracts', 'client_consent', 'immigration_records'],
       'partners' => ['staff_reporting', 'staff_attendance', 'commission_request', 'marketing', 'smart_brochure', 'meeting_invitation', 'refund_requests'],
       'connect' => ['canada_partner_clients', 'company_accounts', 'partner_contracts', 'work_contracts', 'agent_contracts', 'special_contracts'],
@@ -3136,6 +3152,40 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
           <a href="#" onclick="loadInFrame('admin-poland-contracts.php', 'View Poland work contracts')">
             <i class="bi bi-files"></i>
             View Poland work contracts
+          </a>
+        </div>
+        <?php endif; ?>
+  <?php if (in_array('sponsored_netherlands_work', $allowedSidebarItems, true)): ?>
+        <a href="#sponsored_netherlands_work" class="sidebar-link" onclick="toggleSidebarMenu('sponsored_netherlands_work')">
+          <i class="bi bi-briefcase"></i>
+          <span>Sponsored Netherlands – Work Contract</span>
+          <i class="bi bi-chevron-down arrow"></i>
+        </a>
+        <div class="sidebar-submenu" id="submenu_sponsored_netherlands_work">
+          <a href="#" onclick="loadInFrame('admin-generate-sponsored-netherlands-contract.php', 'Issue Sponsored Netherlands work contract')">
+            <i class="bi bi-link"></i>
+            Issue Sponsored Netherlands work contract
+          </a>
+          <a href="#" onclick="loadInFrame('admin-sponsored-netherlands-contracts.php', 'View Sponsored Netherlands work contracts')">
+            <i class="bi bi-files"></i>
+            View Sponsored Netherlands work contracts
+          </a>
+        </div>
+        <?php endif; ?>
+  <?php if (in_array('netherlands_work', $allowedSidebarItems, true)): ?>
+        <a href="#netherlands_work" class="sidebar-link" onclick="toggleSidebarMenu('netherlands_work')">
+          <i class="bi bi-briefcase"></i>
+          <span>Netherlands – Work Contract</span>
+          <i class="bi bi-chevron-down arrow"></i>
+        </a>
+        <div class="sidebar-submenu" id="submenu_netherlands_work">
+          <a href="#" onclick="loadInFrame('admin-generate-netherlands-contract.php', 'Issue Netherlands work contract')">
+            <i class="bi bi-link"></i>
+            Issue Netherlands work contract
+          </a>
+          <a href="#" onclick="loadInFrame('admin-netherlands-contracts.php', 'View Netherlands work contracts')">
+            <i class="bi bi-files"></i>
+            View Netherlands work contracts
           </a>
         </div>
         <?php endif; ?>
