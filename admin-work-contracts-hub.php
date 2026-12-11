@@ -73,8 +73,8 @@ $countries = [
     ],
     [
         'key' => 'netherlands',
-        'country' => 'Netherlands',
-        'title' => 'Netherlands – Work Contract',
+        'country' => 'Sponsored Netherlands',
+        'title' => 'Sponsored Netherlands – Work Contract',
         'badge' => 'Europe',
         'desc' => 'Work in the Netherlands Recruitment Service Agreement (EUR 3,500: Parrot EUR 1,500 + Netherlands company EUR 2,000).',
         'actions' => [
