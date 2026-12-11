@@ -312,6 +312,50 @@ function pcvc_app_student_portal_url(): string
     return rtrim($base, '/') . '/student/';
 }
 
+/** Keycap emoji for 1-9, plain "N." after that. */
+function pcvc_app_missing_docs_number_label(int $n): string
+{
+    return $n >= 1 && $n <= 9 ? ($n . "\u{FE0F}\u{20E3}") : ($n . '.');
+}
+
+/**
+ * Inline numbered list for template parameter (Meta: no newlines in parameters).
+ *
+ * @param array<int,string> $docs
+ */
+function pcvc_app_missing_docs_inline_list(array $docs): string
+{
+    $parts = [];
+    foreach (array_values($docs) as $i => $d) {
+        $parts[] = ($i + 1) . '. ' . $d;
+    }
+    return implode('   ', $parts);
+}
+
+/**
+ * Beautified numbered WhatsApp message (free-form text, no upload link).
+ *
+ * @param array<int,string> $docs
+ */
+function pcvc_app_missing_docs_wa_text(string $name, array $docs): string
+{
+    $docs = array_values($docs);
+    $hi = $name !== '' ? ("\u{1F44B} Hello *" . $name . '*,') : "\u{1F44B} Hello,";
+
+    $lines = [];
+    foreach ($docs as $i => $d) {
+        $lines[] = pcvc_app_missing_docs_number_label($i + 1) . '  ' . $d;
+    }
+    $count = count($docs);
+
+    return $hi . "\n\n"
+        . 'Thank you for choosing *Parrot Canada Visa Consultant*. We are reviewing your application and still need the following *' . $count . ' document' . ($count === 1 ? '' : 's') . "*:\n\n"
+        . implode("\n", $lines) . "\n\n"
+        . "\u{1F4CE} *Please send them directly in this WhatsApp chat* by replying here with each file (photo or PDF).\n\n"
+        . "If you need help, just reply to this message.\n\n"
+        . '— Parrot Canada Visa Consultant';
+}
+
 function pcvc_app_missing_docs_whatsapp_session_body(string $name, string $docList, string $portalUrl, string $note): string
 {
     $hi = $name !== '' ? ('Hello ' . $name . ',') : 'Hello,';
@@ -386,14 +430,29 @@ function pcvc_app_send_missing_docs_whatsapp(string $phoneRaw, string $name, str
 
     $tplName = trim(xander_env_get('WHATSAPP_MISSING_DOCS_TEMPLATE_NAME'));
     if ($tplName === '') {
-        $tplName = 'pcvc_missing_documents';
+        $tplName = 'pcvc_missing_docs_v2';
     }
     $tplLang = trim(xander_env_get('WHATSAPP_MISSING_DOCS_TEMPLATE_LANG')) ?: 'en';
 
+    $docs = array_values(array_filter(array_map('trim', explode(',', $docList)), static fn(string $d): bool => $d !== ''));
+    $numberedText = pcvc_app_missing_docs_wa_text($name, $docs);
+
+    // 1) Numbered free-form message (no link). Delivered only inside the student's 24h window.
+    $txtRes = xander_whatsapp_graph_post($url, $token, [
+        'messaging_product' => 'whatsapp',
+        'recipient_type' => 'individual',
+        'to' => $to,
+        'type' => 'text',
+        'text' => ['preview_url' => false, 'body' => xander_notify_text_clip($numberedText, 4096)],
+    ]);
+    if ($txtRes['http'] >= 200 && $txtRes['http'] < 300 && xander_whatsapp_response_has_message_id($txtRes['json'])) {
+        return ['sent' => true, 'method' => 'text', 'error' => '', 'detail' => '', 'not_on_whatsapp' => false, 'to' => $to];
+    }
+
+    // 2) Approved template (works outside the 24h window). Template has no upload link.
     $bodyTexts = [
         pcvc_brochure_wa_sanitize_param($name),
-        pcvc_brochure_wa_sanitize_param($docList),
-        pcvc_brochure_wa_sanitize_param($portalUrl),
+        pcvc_brochure_wa_sanitize_param(pcvc_app_missing_docs_inline_list($docs)),
     ];
 
     $res = xander_whatsapp_send_template_or_session(
@@ -402,9 +461,9 @@ function pcvc_app_send_missing_docs_whatsapp(string $phoneRaw, string $name, str
         $token,
         $tplName,
         $tplLang,
-        3,
+        2,
         $bodyTexts,
-        $sessionBody
+        $numberedText
     );
 
     $sent      = (bool) ($res['sent'] ?? false);
