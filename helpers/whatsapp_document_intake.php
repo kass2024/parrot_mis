@@ -546,3 +546,171 @@ function pcvc_wa_intake_save_document(
         'remaining_missing' => $remainingLabels,
     ];
 }
+
+/**
+ * Notify staff email and WhatsApp numbers after a student document is attached via WhatsApp intake.
+ *
+ * @param array{
+ *   student_name:string,
+ *   student_email:string,
+ *   student_phone:string,
+ *   application_id:?int,
+ *   self_registration_id:?int,
+ *   doc_key:string,
+ *   doc_label:string,
+ *   original_filename:string,
+ *   confidence:float,
+ *   reason:string,
+ *   saved_path:string,
+ *   remaining_missing:array<int,string>
+ * } $info
+ * @return array{email:array<string,mixed>,whatsapp:array<int,array<string,mixed>>}
+ */
+function pcvc_wa_intake_notify_staff(array $info): array
+{
+    $emailsRaw = trim(xander_env_get('WA_DOC_INTAKE_NOTIFY_EMAILS'));
+    if ($emailsRaw === '') {
+        $emailsRaw = 'infos@visaconsultantcanada.com';
+    }
+    $emails = array_values(array_filter(array_map('trim', explode(',', $emailsRaw)), static fn(string $e): bool => filter_var($e, FILTER_VALIDATE_EMAIL) !== false));
+
+    $phonesRaw = trim(xander_env_get('WA_DOC_INTAKE_NOTIFY_PHONES'));
+    if ($phonesRaw === '') {
+        $phonesRaw = '+250791447704,+254711807646';
+    }
+    $phones = array_values(array_filter(array_map('trim', explode(',', $phonesRaw)), static fn(string $p): bool => $p !== ''));
+
+    $studentName = trim((string) ($info['student_name'] ?? '')) ?: 'Student';
+    $studentEmail = trim((string) ($info['student_email'] ?? ''));
+    $studentPhone = trim((string) ($info['student_phone'] ?? ''));
+    $appId = $info['application_id'] ?? null;
+    $srId = $info['self_registration_id'] ?? null;
+    $docLabel = trim((string) ($info['doc_label'] ?? $info['doc_key'] ?? 'Document'));
+    $origFile = trim((string) ($info['original_filename'] ?? ''));
+    $confPct = (int) round(((float) ($info['confidence'] ?? 0.0)) * 100);
+    $reason = trim((string) ($info['reason'] ?? ''));
+    $remaining = is_array($info['remaining_missing'] ?? null) ? array_values(array_filter(array_map('trim', $info['remaining_missing']))) : [];
+
+    $idParts = [];
+    if ($appId) {
+        $idParts[] = 'App #' . (int) $appId;
+    }
+    if ($srId) {
+        $idParts[] = 'SelfReg #' . (int) $srId;
+    }
+    $idTag = $idParts ? (' (' . implode(', ', $idParts) . ')') : '';
+    $studentDisplay = $studentName . $idTag;
+
+    $contactParts = array_values(array_filter([$studentPhone, $studentEmail]));
+    $contactDisplay = $contactParts ? implode(' | ', $contactParts) : 'N/A';
+    $remainingDisplay = $remaining ? implode(', ', $remaining) : 'None (all required documents received)';
+
+    // 1) Email notification
+    $emailResult = ['sent' => false, 'to' => $emails, 'error' => ''];
+    if ($emails) {
+        try {
+            require_once __DIR__ . '/mailer.php';
+            $mail = app_mailer();
+            foreach ($emails as $addr) {
+                $mail->addAddress($addr);
+            }
+            $mail->Subject = 'Student Document Added: ' . $studentName . ' — ' . $docLabel;
+
+            $h = static fn(string $s): string => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
+            $remHtml = $remaining
+                ? '<ol style="margin:6px 0 0;padding-left:20px;">' . implode('', array_map(static fn(string $r): string => '<li>' . $h($r) . '</li>', $remaining)) . '</ol>'
+                : '<span style="color:#15803d;font-weight:700;">All required documents received!</span>';
+
+            $mail->Body = '<div style="font-family:Segoe UI,Arial,sans-serif;max-width:620px;margin:0 auto;color:#1e293b;line-height:1.55;">'
+                . '<div style="background:#0f172a;color:#fff;padding:16px 20px;border-radius:10px 10px 0 0;">'
+                . '<div style="font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#86efac;font-weight:700;">WhatsApp Document Auto-Upload</div>'
+                . '<div style="font-size:18px;font-weight:700;margin-top:4px;">Student Added a Missing Document</div>'
+                . '</div>'
+                . '<div style="border:1px solid #e2e8f0;border-top:0;border-radius:0 0 10px 10px;padding:18px 20px;background:#ffffff;">'
+                . '<table style="width:100%;border-collapse:collapse;font-size:14px;">'
+                . '<tr><td style="padding:6px 0;color:#64748b;width:165px;"><strong>Student</strong></td><td style="padding:6px 0;font-weight:700;">' . $h($studentDisplay) . '</td></tr>'
+                . '<tr><td style="padding:6px 0;color:#64748b;"><strong>Document Added</strong></td><td style="padding:6px 0;"><span style="background:#dcfce7;color:#166534;padding:3px 10px;border-radius:999px;font-weight:700;">' . $h($docLabel) . '</span></td></tr>'
+                . '<tr><td style="padding:6px 0;color:#64748b;"><strong>Contact</strong></td><td style="padding:6px 0;">' . $h($contactDisplay) . '</td></tr>'
+                . '<tr><td style="padding:6px 0;color:#64748b;"><strong>Original File</strong></td><td style="padding:6px 0;">' . $h($origFile ?: 'document') . '</td></tr>'
+                . '<tr><td style="padding:6px 0;color:#64748b;"><strong>AI Classification</strong></td><td style="padding:6px 0;">' . $confPct . '%' . ($reason !== '' ? ' — ' . $h($reason) : '') . '</td></tr>'
+                . '<tr><td style="padding:6px 0;color:#64748b;vertical-align:top;"><strong>Remaining Missing</strong></td><td style="padding:6px 0;">' . $remHtml . '</td></tr>'
+                . '</table>'
+                . '<p style="margin-top:18px;"><a href="https://mis.visaconsultantcanada.com/admin-dashboard.php" style="display:inline-block;background:#427431;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:700;">Open MIS Dashboard</a></p>'
+                . '</div></div>';
+
+            $mail->AltBody = "Student Document Added\n\n"
+                . "Student: {$studentDisplay}\n"
+                . "Document Added: {$docLabel}\n"
+                . "Contact: {$contactDisplay}\n"
+                . "Original File: {$origFile}\n"
+                . "AI Confidence: {$confPct}%\n"
+                . "Remaining Missing: {$remainingDisplay}\n";
+
+            $mail->send();
+            $emailResult['sent'] = true;
+        } catch (Throwable $e) {
+            $emailResult['error'] = $e->getMessage();
+            error_log('[wa_intake_staff_notify] email error: ' . $e->getMessage());
+        }
+    }
+
+    // 2) WhatsApp notifications to staff numbers
+    $waResults = [];
+    $token = trim(xander_env_get('WHATSAPP_ACCESS_TOKEN'));
+    if ($token === '') {
+        $token = trim(xander_env_get('WHATSAPP_TOKEN'));
+    }
+    $phoneId = trim(xander_env_get('WHATSAPP_PHONE_NUMBER_ID'));
+    $version = trim(xander_env_get('META_GRAPH_VERSION')) ?: 'v21.0';
+    $tplName = trim(xander_env_get('WA_DOC_INTAKE_STAFF_TEMPLATE_NAME')) ?: 'pcvc_student_doc_uploaded';
+    $tplLang = trim(xander_env_get('WA_DOC_INTAKE_STAFF_TEMPLATE_LANG')) ?: 'en';
+
+    $sessionBody = "\u{1F4C4} *Student Document Uploaded*\n\n"
+        . "*Student:* {$studentDisplay}\n"
+        . "*Document Added:* {$docLabel}\n"
+        . "*Contact:* {$contactDisplay}\n"
+        . "*Remaining Missing:* {$remainingDisplay}\n\n"
+        . "The document has been automatically attached in the MIS.";
+
+    $bodyTexts = [
+        pcvc_brochure_wa_sanitize_param($studentDisplay),
+        pcvc_brochure_wa_sanitize_param($docLabel),
+        pcvc_brochure_wa_sanitize_param($contactDisplay),
+        pcvc_brochure_wa_sanitize_param($remainingDisplay),
+    ];
+
+    if ($token !== '' && $phoneId !== '') {
+        $url = 'https://graph.facebook.com/' . rawurlencode($version) . '/' . rawurlencode($phoneId) . '/messages';
+        foreach ($phones as $rawPhone) {
+            $to = xander_format_phone_for_whatsapp_e164($rawPhone, null);
+            if ($to === null || $to === '') {
+                $waResults[] = ['phone' => $rawPhone, 'sent' => false, 'error' => 'Invalid phone'];
+                continue;
+            }
+            $res = xander_whatsapp_send_template_or_session(
+                $to,
+                $url,
+                $token,
+                $tplName,
+                $tplLang,
+                4,
+                $bodyTexts,
+                $sessionBody
+            );
+            $waResults[] = [
+                'phone' => $to,
+                'sent' => (bool) ($res['sent'] ?? false),
+                'method' => (string) ($res['method'] ?? ''),
+                'error' => (string) ($res['error'] ?? ''),
+            ];
+        }
+    } else {
+        $waResults[] = ['phone' => '', 'sent' => false, 'error' => 'WhatsApp API not configured'];
+    }
+
+    return [
+        'email' => $emailResult,
+        'whatsapp' => $waResults,
+    ];
+}
+

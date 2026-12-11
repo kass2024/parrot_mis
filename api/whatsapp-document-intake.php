@@ -276,6 +276,21 @@ if (!$saveRes['ok']) {
 
 $logAttempt($conn, $sourceMsgId, $phone, $email, $appId, $srId, $origFilename, $mimeType, $docKey, $confidence, $reason, $saveRes['saved_path'], 'saved');
 
+$staffNotify = pcvc_wa_intake_notify_staff([
+    'student_name' => $match['student_name'],
+    'student_email' => $match['student_email'],
+    'student_phone' => $phone,
+    'application_id' => $appId,
+    'self_registration_id' => $srId,
+    'doc_key' => $docKey,
+    'doc_label' => $docLabel,
+    'original_filename' => $origFilename,
+    'confidence' => $confidence,
+    'reason' => $reason,
+    'saved_path' => $saveRes['saved_path'],
+    'remaining_missing' => $saveRes['remaining_missing'],
+]);
+
 pcvc_wa_intake_json(200, [
     'ok' => true,
     'matched' => true,
@@ -291,4 +306,5 @@ pcvc_wa_intake_json(200, [
     'saved_path' => $saveRes['saved_path'],
     'saved_self_reg_path' => $saveRes['saved_self_reg_path'],
     'remaining_missing_docs' => $saveRes['remaining_missing'],
+    'staff_notifications' => $staffNotify,
 ]);
