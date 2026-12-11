@@ -99,7 +99,11 @@ let missingDocsModalWired = false;
  */
 document.addEventListener("DOMContentLoaded", () => {
     startTimeAgoTicker();
-    loadFilterOptions().finally(() => loadStudents());
+    // Load the student list immediately (in parallel). Filter options only refresh the labels/dropdowns.
+    loadStudents();
+    loadFilterOptions().then(() => {
+        if (studentListRenderedWithoutOptions) loadStudents();
+    });
     wireStudyChoiceAddFormOnce();
     wireMissingDocsModalOnce();
     document.getElementById("btnSaveAssignment")?.addEventListener("click", saveApplicationAssignment);
@@ -135,13 +139,10 @@ filterClearBtn?.addEventListener("click", () => {
  * =====================================================
  */
 async function loadFilterOptions() {
-    window.pcvcStatusLabels = {};
     try {
-        const res = await fetch(projectApiPath("api/applications.php?action=filter_options"), {
-            cache: "no-store"
-        });
-        const json = await res.json();
+        const json = await fetchJsonWithTimeout(projectApiPath("api/applications.php?action=filter_options"), 20000);
         if (!json?.success || !json?.data) return;
+        window.pcvcStatusLabels = {};
 
         const staff = Array.isArray(json.data.staff) ? json.data.staff : [];
         window.pcvcStaffAssignOptions = staff;
@@ -215,6 +216,22 @@ async function loadFilterOptions() {
  * LOAD STUDENT LIST (SIDEBAR)
  * =====================================================
  */
+let studentListReqSeq = 0;
+let studentListRenderedWithoutOptions = false;
+
+function hasStatusOptions() {
+    return !!(window.pcvcStatusLabels && Object.keys(window.pcvcStatusLabels).length);
+}
+
+/** fetch + JSON with an abort timeout so a slow request can never block the UI forever. */
+function fetchJsonWithTimeout(url, ms = 45000) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), ms);
+    return fetch(url, { cache: "no-store", signal: ctrl.signal })
+        .then((r) => r.json())
+        .finally(() => clearTimeout(timer));
+}
+
 function loadStudents() {
     const params = new URLSearchParams({
         action: "list",
@@ -238,9 +255,19 @@ function loadStudents() {
     studentListEl.innerHTML =
         `<li class="p-4 text-sm text-gray-400">Loading...</li>`;
 
-    fetch(projectApiPath(`api/applications.php?${params}`))
-        .then(r => r.json())
+    const seq = ++studentListReqSeq;
+    const slowTimer = setTimeout(() => {
+        if (seq === studentListReqSeq) {
+            studentListEl.innerHTML =
+                `<li class="p-4 text-sm text-gray-400">Still loading… the server is busy, please wait.</li>`;
+        }
+    }, 6000);
+
+    fetchJsonWithTimeout(projectApiPath(`api/applications.php?${params}`), 45000)
         .then(res => {
+            if (seq !== studentListReqSeq) return; // a newer search/filter superseded this one
+            clearTimeout(slowTimer);
+            studentListRenderedWithoutOptions = !hasStatusOptions();
             console.log("LIST RESPONSE:", res);
 
             studentListEl.innerHTML = "";
@@ -275,9 +302,12 @@ function loadStudents() {
             refreshTimeAgoLabels();
         })
         .catch(err => {
+            if (seq !== studentListReqSeq) return;
+            clearTimeout(slowTimer);
             console.error("loadStudents error:", err);
             studentListEl.innerHTML =
-                `<li class="p-4 text-sm text-red-500">Failed to load applications</li>`;
+                `<li class="p-4 text-sm text-red-500">Failed to load applications. <button type="button" id="btnRetryStudentList" class="underline font-semibold">Retry</button></li>`;
+            document.getElementById("btnRetryStudentList")?.addEventListener("click", loadStudents);
         });
 }
 
