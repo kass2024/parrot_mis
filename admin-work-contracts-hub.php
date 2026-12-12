@@ -60,11 +60,23 @@ $countries = [
         ],
     ],
     [
-        'key' => 'sponsored_netherlands',
+        'key' => 'sponsored_poland',
         'country' => 'Sponsored Poland',
         'title' => 'Sponsored Poland – Work Contract',
         'badge' => 'Europe',
         'desc' => 'Sponsored Recruitment Service Agreement (EUR 3,500 in 3 installments: 1,000 + 1,500 + 1,000).',
+        'actions' => [
+            ['label' => 'Issue Contract Link', 'url' => 'admin-generate-poland-contract.php', 'style' => 'primary'],
+            ['label' => 'View Signed Contracts', 'url' => 'admin-poland-contracts.php', 'style' => 'secondary'],
+            ['label' => 'Record Invoice', 'url' => 'work-contract-record-invoice.php?country=poland', 'style' => 'outline'],
+        ],
+    ],
+    [
+        'key' => 'sponsored_netherlands',
+        'country' => 'Sponsored Netherlands',
+        'title' => 'Sponsored Netherlands – Work Contract',
+        'badge' => 'Europe',
+        'desc' => 'Sponsored Recruitment Service Agreement (EUR 3,500 package: 1,000 + 1,500 + 1,000).',
         'actions' => [
             ['label' => 'Issue Contract Link', 'url' => 'admin-generate-sponsored-netherlands-contract.php', 'style' => 'primary'],
             ['label' => 'View Signed Contracts', 'url' => 'admin-sponsored-netherlands-contracts.php', 'style' => 'secondary'],
@@ -73,8 +85,8 @@ $countries = [
     ],
     [
         'key' => 'netherlands',
-        'country' => 'Sponsored Netherlands',
-        'title' => 'Sponsored Netherlands – Work Contract',
+        'country' => 'Netherlands',
+        'title' => 'Netherlands – Work Contract',
         'badge' => 'Europe',
         'desc' => 'Work in the Netherlands Recruitment Service Agreement (EUR 3,500: Parrot EUR 1,500 + Netherlands company EUR 2,000).',
         'actions' => [
