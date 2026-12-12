@@ -142,32 +142,25 @@ function pcvc_staff_level_clearance_catalog(): array
             'admin-generate-employment-agreement.php' => 'Issue agreement link',
             'admin-employment-agreements.php' => 'View agreements',
         ]],
-        'dubai_work' => ['group' => 'Work Abroad', 'label' => 'Dubai – Work Contract', 'items' => [
+        // Matches sidebar: one Work Abroad → Work Contract hub (countries live inside the hub).
+        'country_work_contract' => ['group' => 'Work Abroad', 'label' => 'Work Contract', 'items' => [
+            'admin-work-contracts-hub.php' => 'Open Work Contract hub',
             'admin-generate-dubai-contract.php' => 'Issue Dubai work contract',
             'admin-dubai-contracts.php' => 'View Dubai work contracts',
-            'dubai-record-invoice.php' => 'Record Invoice',
-        ]],
-        'czech_work' => ['group' => 'Work Abroad', 'label' => 'Czech Republic – Work Permit', 'items' => [
+            'dubai-record-invoice.php' => 'Record Dubai invoice',
             'admin-generate-czech-contract.php' => 'Issue Czech work permit agreement',
             'admin-czech-contracts.php' => 'View Czech work permit agreements',
-            'czech-record-invoice.php' => 'Record Invoice',
-        ]],
-        'qatar_work' => ['group' => 'Work Abroad', 'label' => 'Qatar – Work Contract', 'items' => [
+            'czech-record-invoice.php' => 'Record Czech invoice',
             'admin-generate-qatar-contract.php' => 'Issue Qatar work contract (English)',
             'admin-generate-qatar-contract-french.php' => 'Issue Qatar work contract (French)',
             'admin-qatar-contracts.php' => 'View Qatar work contracts',
-        ]],
-        'poland_work' => ['group' => 'Work Abroad', 'label' => 'Poland – Work Contract', 'items' => [
-            'admin-generate-poland-contract.php' => 'Issue Poland work contract',
+            'work-contract-record-invoice.php?country=qatar' => 'Record Qatar invoice',
+            'admin-generate-poland-contract.php' => 'Issue Poland / Sponsored Poland work contract',
             'admin-poland-contracts.php' => 'View Poland work contracts',
-        ]],
-        'sponsored_netherlands_work' => ['group' => 'Work Abroad', 'label' => 'Sponsored Netherlands – Work Contract', 'items' => [
+            'work-contract-record-invoice.php?country=poland' => 'Record Poland invoice',
             'admin-generate-sponsored-netherlands-contract.php' => 'Issue Sponsored Netherlands work contract',
             'admin-sponsored-netherlands-contracts.php' => 'View Sponsored Netherlands work contracts',
-        ]],
-        'netherlands_work' => ['group' => 'Work Abroad', 'label' => 'Netherlands – Work Contract', 'items' => [
-            'admin-generate-netherlands-contract.php' => 'Issue Netherlands work contract',
-            'admin-netherlands-contracts.php' => 'View Netherlands work contracts',
+            'work-contract-record-invoice.php?country=sponsored_netherlands' => 'Record Sponsored Netherlands invoice',
         ]],
         'visit_study_visa' => ['group' => 'Visit & Immigration', 'label' => 'Visitor & Study Visa Applications', 'items' => [
             'visa-report.php' => 'Visa Applicant List',
@@ -384,12 +377,52 @@ function pcvc_staff_level_clearance_save(mysqli $conn, int $adminId, array $deni
  *
  * @return array{menus:list<string>,denied:list<string>,index:array<string,list<string>>}
  */
+/**
+ * Former per-country Work Abroad keys (before hub grouping).
+ *
+ * @return list<string>
+ */
+function pcvc_country_work_contract_legacy_menu_keys(): array
+{
+    return [
+        'dubai_work',
+        'czech_work',
+        'qatar_work',
+        'poland_work',
+        'sponsored_netherlands_work',
+        'netherlands_work',
+    ];
+}
+
 function pcvc_staff_level_clearance_apply(mysqli $conn, int $adminId): array
 {
     $catalog = pcvc_staff_level_clearance_catalog();
     $deniedList = pcvc_staff_level_clearance_denied($conn, $adminId);
     $denied = array_fill_keys($deniedList, true);
     unset($denied[pcvc_level_clearance_configured_key()], $denied[pcvc_company_hq_defaults_marker()]);
+
+    // If every legacy per-country Work Contract menu was denied, keep the grouped hub denied
+    // until a superadmin enables "Work Contract" in Level Clearance.
+    $legacyKeys = pcvc_country_work_contract_legacy_menu_keys();
+    $legacyDenied = 0;
+    foreach ($legacyKeys as $legacyKey) {
+        if (isset($denied[pcvc_staff_level_clearance_menu_key($legacyKey)])) {
+            $legacyDenied++;
+        }
+    }
+    $newMenuKey = pcvc_staff_level_clearance_menu_key('country_work_contract');
+    $hasNewStructureSaved = false;
+    foreach ($deniedList as $deniedKey) {
+        if (str_starts_with((string) $deniedKey, 'menu:country_work_contract')
+            || str_starts_with((string) $deniedKey, 'sub:country_work_contract:')) {
+            $hasNewStructureSaved = true;
+            break;
+        }
+    }
+    if (!$hasNewStructureSaved && $legacyDenied === count($legacyKeys) && $legacyDenied > 0) {
+        $denied[$newMenuKey] = true;
+    }
+
     $menus = [];
     $index = [];
     foreach ($catalog as $menuKey => $menu) {
@@ -405,6 +438,7 @@ function pcvc_staff_level_clearance_apply(mysqli $conn, int $adminId): array
             $menus[] = $menuKey;
         }
     }
+
     return [
         'menus' => $menus,
         'denied' => array_keys($denied),

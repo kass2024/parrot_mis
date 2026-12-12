@@ -514,37 +514,11 @@ $cards = [
       'admin-work-contracts.php' => 'View B2B work contracts',
     ]
   ],
-  'qatar_work' => [
-    'title' => 'Qatar – Work Contract',
+  'country_work_contract' => [
+    'title' => 'Work Contract',
     'icon' => 'bi-briefcase',
     'links' => [
-      'admin-generate-qatar-contract.php' => 'Issue Qatar work contract (English)',
-      'admin-generate-qatar-contract-french.php' => 'Issue Qatar work contract (French)',
-      'admin-qatar-contracts.php' => 'View Qatar work contracts',
-    ]
-  ],
-  'poland_work' => [
-    'title' => 'Poland – Work Contract',
-    'icon' => 'bi-briefcase',
-    'links' => [
-      'admin-generate-poland-contract.php' => 'Issue Poland work contract',
-      'admin-poland-contracts.php' => 'View Poland work contracts',
-    ]
-  ],
-  'sponsored_netherlands_work' => [
-    'title' => 'Sponsored Netherlands – Work Contract',
-    'icon' => 'bi-briefcase',
-    'links' => [
-      'admin-generate-sponsored-netherlands-contract.php' => 'Issue Sponsored Netherlands work contract',
-      'admin-sponsored-netherlands-contracts.php' => 'View Sponsored Netherlands work contracts',
-    ]
-  ],
-  'netherlands_work' => [
-    'title' => 'Netherlands – Work Contract',
-    'icon' => 'bi-briefcase',
-    'links' => [
-      'admin-generate-netherlands-contract.php' => 'Issue Netherlands work contract',
-      'admin-netherlands-contracts.php' => 'View Netherlands work contracts',
+      'admin-work-contracts-hub.php' => 'Open Work Contract hub',
     ]
   ],
   'korea_invitation_contracts' => [
@@ -691,7 +665,7 @@ $sidebarAccess = [
   'superadmin' => [
     'all_admissions', 'loan_applications', 'I-20_applications', 'staff_reporting',
     'commission_request', 'credit_transfer', 'visit_study_visa', 'staff_attendance',
-    'university_portal', 'marketing', 'smart_brochure', 'jobsabrod', 'canada_medical', 'francophonie_mobility', 'employment_opportunities', 'meeting_invitation', 'refund_requests', 'platform', 'website_management', 'job_platforms', 'contracts', 'student_consent', 'company_accounts', 'partner_contracts', 'work_contracts', 'canada_partner_clients', 'finance', 'client_consent', 'employment_agreement', 'dubai_work', 'czech_work', 'qatar_work', 'poland_work', 'sponsored_netherlands_work', 'netherlands_work', 'korea_invitation_contracts', 'korea_event_participation', 'noble_education', 'malta_courses', 'eci_malta', 'canada_short_courses', 'turkish_aviation', 'canada_workers', 'agent_contracts', 'german_language_contracts', 'special_contracts',
+    'university_portal', 'marketing', 'smart_brochure', 'jobsabrod', 'canada_medical', 'francophonie_mobility', 'employment_opportunities', 'meeting_invitation', 'refund_requests', 'platform', 'website_management', 'job_platforms', 'contracts', 'student_consent', 'company_accounts', 'partner_contracts', 'work_contracts', 'canada_partner_clients', 'finance', 'client_consent', 'employment_agreement', 'country_work_contract', 'korea_invitation_contracts', 'korea_event_participation', 'noble_education', 'malta_courses', 'eci_malta', 'canada_short_courses', 'turkish_aviation', 'canada_workers', 'agent_contracts', 'german_language_contracts', 'special_contracts',
   ],
   'agent' => [
     'staff_attendance', 'agent_report', 'university_portal', 'commission_request',
@@ -2456,7 +2430,7 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
     <?php
     $pcvcSidebarGroups = [
       'study' => ['all_admissions', 'loan_applications', 'I-20_applications', 'credit_transfer', 'german_language_contracts', 'noble_education', 'malta_courses', 'eci_malta', 'canada_short_courses', 'turkish_aviation', 'rotman_applications', 'korea_language_applications', 'korea_graduate_applications', 'contracts', 'student_consent'],
-      'work' => ['jobsabrod', 'francophonie_mobility', 'canada_workers', 'employment_opportunities', 'employment_agreement', 'dubai_work', 'czech_work', 'qatar_work', 'poland_work', 'sponsored_netherlands_work', 'netherlands_work'],
+      'work' => ['jobsabrod', 'francophonie_mobility', 'canada_workers', 'employment_opportunities', 'employment_agreement', 'country_work_contract'],
       'visit' => ['visit_study_visa', 'canada_medical', 'korea_event_participation', 'korea_invitation_contracts', 'client_consent', 'immigration_records'],
       'partners' => ['staff_reporting', 'staff_attendance', 'commission_request', 'marketing', 'smart_brochure', 'meeting_invitation', 'refund_requests'],
       'connect' => ['canada_partner_clients', 'company_accounts', 'partner_contracts', 'work_contracts', 'agent_contracts', 'special_contracts'],
@@ -3076,11 +3050,7 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
         </div>
         <?php endif; ?>
   <?php
-  $hasAnyCountryWorkContract = !empty(array_intersect(
-      ['dubai_work', 'czech_work', 'qatar_work', 'poland_work', 'sponsored_netherlands_work', 'netherlands_work'],
-      $allowedSidebarItems
-  ));
-  if ($hasAnyCountryWorkContract):
+  if (in_array('country_work_contract', $allowedSidebarItems, true)):
   ?>
         <a href="#" class="sidebar-link" onclick="loadInFrame('admin-work-contracts-hub.php', 'Work Contract'); return false;">
           <i class="bi bi-briefcase"></i>
