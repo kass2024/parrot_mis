@@ -83,18 +83,6 @@ $countries = [
             ['label' => 'Record Invoice', 'url' => 'work-contract-record-invoice.php?country=sponsored_netherlands', 'style' => 'outline'],
         ],
     ],
-    [
-        'key' => 'netherlands',
-        'country' => 'Netherlands',
-        'title' => 'Netherlands – Work Contract',
-        'badge' => 'Europe',
-        'desc' => 'Work in the Netherlands Recruitment Service Agreement (EUR 3,500: Parrot EUR 1,500 + Netherlands company EUR 2,000).',
-        'actions' => [
-            ['label' => 'Issue Contract Link', 'url' => 'admin-generate-netherlands-contract.php', 'style' => 'primary'],
-            ['label' => 'View Signed Contracts', 'url' => 'admin-netherlands-contracts.php', 'style' => 'secondary'],
-            ['label' => 'Record Invoice', 'url' => 'work-contract-record-invoice.php?country=netherlands', 'style' => 'outline'],
-        ],
-    ],
 ];
 ?>
 <!DOCTYPE html>
