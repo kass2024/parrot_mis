@@ -374,6 +374,13 @@ function pcvc_self_register_staff(mysqli $conn, array $post, string $csrf): arra
         ];
     }
 
+    if ($old['account_type'] !== 'company' && is_file(__DIR__ . '/staff_level_clearance.php')) {
+        require_once __DIR__ . '/staff_level_clearance.php';
+        if (function_exists('pcvc_agent_ensure_default_clearance')) {
+            pcvc_agent_ensure_default_clearance($conn, $newId);
+        }
+    }
+
     return [
         'ok' => true,
         'email' => $old['email'],

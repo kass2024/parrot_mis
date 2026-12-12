@@ -399,7 +399,11 @@ function pcvc_staff_level_clearance_apply(mysqli $conn, int $adminId): array
     $catalog = pcvc_staff_level_clearance_catalog();
     $deniedList = pcvc_staff_level_clearance_denied($conn, $adminId);
     $denied = array_fill_keys($deniedList, true);
-    unset($denied[pcvc_level_clearance_configured_key()], $denied[pcvc_company_hq_defaults_marker()]);
+    unset(
+        $denied[pcvc_level_clearance_configured_key()],
+        $denied[pcvc_company_hq_defaults_marker()],
+        $denied[pcvc_agent_study_work_defaults_marker()]
+    );
 
     // If every legacy per-country Work Contract menu was denied, keep the grouped hub denied
     // until a superadmin enables "Work Contract" in Level Clearance.
@@ -530,6 +534,122 @@ function pcvc_company_level_clearance_default_denied_keys(): array
 function pcvc_company_hq_defaults_marker(): string
 {
     return 'cfg:co_hq_hide_v1';
+}
+
+/**
+ * Menu keys agents may keep (Study Abroad + Work Abroad only).
+ *
+ * @return list<string>
+ */
+function pcvc_agent_allowed_menu_keys(): array
+{
+    return [
+        // Study Abroad
+        'all_admissions',
+        'loan_applications',
+        'I-20_applications',
+        'credit_transfer',
+        'german_language_contracts',
+        'malta_courses',
+        'eci_malta',
+        'canada_short_courses',
+        'turkish_aviation',
+        'rotman_applications',
+        'korea_language_applications',
+        'korea_graduate_applications',
+        'noble_education',
+        'contracts',
+        'student_consent',
+        // Work Abroad
+        'jobsabrod',
+        'francophonie_mobility',
+        'canada_workers',
+        'employment_opportunities',
+        'employment_agreement',
+        'country_work_contract',
+    ];
+}
+
+/**
+ * Menu keys hidden by default for every personal agent.
+ *
+ * @return list<string>
+ */
+function pcvc_agent_level_clearance_default_denied_menu_keys(): array
+{
+    $catalog = pcvc_staff_level_clearance_catalog();
+    $allowed = array_fill_keys(pcvc_agent_allowed_menu_keys(), true);
+    $denied = [];
+    foreach ($catalog as $menuKey => $_menu) {
+        if (isset($allowed[$menuKey])) {
+            continue;
+        }
+        $denied[] = $menuKey;
+    }
+
+    return $denied;
+}
+
+/**
+ * Full denied item keys (menu + every submenu) for agent Study/Work-only defaults.
+ *
+ * @return list<string>
+ */
+function pcvc_agent_level_clearance_default_denied_keys(): array
+{
+    $catalog = pcvc_staff_level_clearance_catalog();
+    $denied = [];
+    foreach (pcvc_agent_level_clearance_default_denied_menu_keys() as $menuKey) {
+        if (!isset($catalog[$menuKey])) {
+            continue;
+        }
+        $denied[] = pcvc_staff_level_clearance_menu_key($menuKey);
+        foreach ($catalog[$menuKey]['items'] as $url => $_label) {
+            $denied[] = pcvc_staff_level_clearance_sub_key($menuKey, $url);
+        }
+    }
+
+    return array_values(array_unique($denied));
+}
+
+/** Marker: agent Study Abroad + Work Abroad defaults were seeded. */
+function pcvc_agent_study_work_defaults_marker(): string
+{
+    return 'cfg:agent_study_work_v1';
+}
+
+/**
+ * Persist agent Study/Work-only denials. Runs once per agent (marker).
+ * Superadmin can still enable extra menus later in Level Clearance.
+ */
+function pcvc_agent_ensure_default_clearance(mysqli $conn, int $adminId): void
+{
+    $adminId = max(0, $adminId);
+    if ($adminId < 1) {
+        return;
+    }
+    $st = $conn->prepare('SELECT id, role, account_type, company_name FROM admins WHERE id = ? LIMIT 1');
+    if (!$st) {
+        return;
+    }
+    $st->bind_param('i', $adminId);
+    $st->execute();
+    $row = $st->get_result()->fetch_assoc() ?: null;
+    $st->close();
+    if (!$row || !pcvc_agent_level_clearance_is_target((string) ($row['role'] ?? ''), $row)) {
+        return;
+    }
+
+    $marker = pcvc_agent_study_work_defaults_marker();
+    $existing = pcvc_staff_level_clearance_denied($conn, $adminId);
+    if (in_array($marker, $existing, true)) {
+        return;
+    }
+
+    $defaults = pcvc_agent_level_clearance_default_denied_keys();
+    // Drop prior allow-all noise for menus outside Study/Work; keep any extra denials already set.
+    $merged = array_values(array_unique(array_merge($existing, $defaults, [$marker])));
+    pcvc_staff_level_clearance_save_configured($conn, $adminId, $merged);
 }
 
 /**

@@ -668,8 +668,13 @@ $sidebarAccess = [
     'university_portal', 'marketing', 'smart_brochure', 'jobsabrod', 'canada_medical', 'francophonie_mobility', 'employment_opportunities', 'meeting_invitation', 'refund_requests', 'platform', 'website_management', 'job_platforms', 'contracts', 'student_consent', 'company_accounts', 'partner_contracts', 'work_contracts', 'canada_partner_clients', 'finance', 'client_consent', 'employment_agreement', 'country_work_contract', 'korea_invitation_contracts', 'korea_event_participation', 'noble_education', 'malta_courses', 'eci_malta', 'canada_short_courses', 'turkish_aviation', 'canada_workers', 'agent_contracts', 'german_language_contracts', 'special_contracts',
   ],
   'agent' => [
-    'staff_attendance', 'agent_report', 'university_portal', 'commission_request',
-    'all_admissions', 'schools', 'marketing', 'smart_brochure', 'visit_study_visa', 'platform'
+    // Study Abroad + Work Abroad only (matches Level Clearance agent defaults).
+    'all_admissions', 'loan_applications', 'I-20_applications', 'credit_transfer',
+    'german_language_contracts', 'malta_courses', 'eci_malta', 'canada_short_courses',
+    'turkish_aviation', 'rotman_applications', 'korea_language_applications',
+    'korea_graduate_applications', 'contracts', 'student_consent',
+    'jobsabrod', 'francophonie_mobility', 'employment_opportunities',
+    'employment_agreement', 'country_work_contract',
   ],
   'staff' => [
     'staff_attendance', 'agent_report', 'university_portal', 'commission_request',
@@ -742,6 +747,10 @@ if ($clearanceSegment === 'company' || $actingCompanyId > 0) {
     // Seed Parrot HQ-only menus as denied until a superadmin enables them.
     pcvc_company_ensure_default_clearance($conn, $clearanceSubjectId);
 }
+if ($clearanceSegment === 'agent' && $actingCompanyId <= 0) {
+    // Agents (existing + new): Study Abroad + Work Abroad only.
+    pcvc_agent_ensure_default_clearance($conn, $clearanceSubjectId);
+}
 $applyClearance = false;
 if ($actingCompanyId > 0) {
     $applyClearance = pcvc_staff_level_clearance_is_configured($conn, $clearanceSubjectId);
@@ -774,14 +783,20 @@ if ($applyClearance) {
     $pcvcClearanceDenied = $pcvcStaffClearance['denied'];
     $pcvcClearanceIndex = $pcvcStaffClearance['index'];
 }
+if ($clearanceSegment === 'agent' && $actingCompanyId <= 0) {
+    // Hard lock: agents only keep Study Abroad + Work Abroad sidebar groups.
+    $allowedSidebarItems = array_values(array_intersect(
+        $allowedSidebarItems,
+        pcvc_agent_allowed_menu_keys()
+    ));
+}
 if (pcvc_admin_row_is_akayezu_sonia($admin)) {
     $allowedSidebarItems = array_values(array_diff($allowedSidebarItems, ['website_management']));
 }
-// Overtime request is available to every internal staff/agent/admin role.
+// Overtime request for internal staff/admin roles (not personal agents — they stay Study/Work only).
 $canUseOvertimeRequest = $actingCompanyId <= 0 && (
     pcvc_is_superadmin_role($role)
     || pcvc_is_staff_role($role)
-    || pcvc_is_agent_role($role)
     || pcvc_is_admission_manager_role($role)
     || in_array(strtolower(trim(pcvc_normalize_role_string($role))), ['admin', 'director', 'secretary'], true)
 );

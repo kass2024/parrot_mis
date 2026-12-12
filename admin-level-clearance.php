@@ -88,6 +88,12 @@ if ($segment === 'company') {
         pcvc_company_ensure_default_clearance($conn, (int) ($companyRow['id'] ?? 0));
     }
 }
+// Agents: Study Abroad + Work Abroad only (seed denials for everything else).
+if ($segment === 'agent') {
+    foreach ($list as $agentRow) {
+        pcvc_agent_ensure_default_clearance($conn, (int) ($agentRow['id'] ?? 0));
+    }
+}
 $selectedId = (int) ($_GET['id'] ?? $_POST['staff_id'] ?? 0);
 $knownIds = array_map(static fn(array $row): int => (int) $row['id'], $list);
 if (!in_array($selectedId, $knownIds, true)) {
@@ -118,9 +124,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $denied[] = $menuKeyName;
             }
         }
-        // Keep company HQ-defaults marker so ensure() does not re-force denials after SA enables menus.
+        // Keep default markers so ensure() does not re-force denials after SA customizes menus.
         if ($segment === 'company') {
             $denied[] = pcvc_company_hq_defaults_marker();
+        }
+        if ($segment === 'agent') {
+            $denied[] = pcvc_agent_study_work_defaults_marker();
         }
         pcvc_staff_level_clearance_save_configured($conn, $selectedId, $denied);
         header('Location: admin-level-clearance.php?segment=' . rawurlencode($segment) . '&id=' . $selectedId . '&saved=1');
@@ -129,7 +138,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 $saved = !empty($_GET['saved']);
 $denied = $selectedId > 0 ? array_fill_keys(pcvc_staff_level_clearance_denied($conn, $selectedId), true) : [];
-unset($denied[pcvc_level_clearance_configured_key()], $denied[pcvc_company_hq_defaults_marker()]);
+unset(
+    $denied[pcvc_level_clearance_configured_key()],
+    $denied[pcvc_company_hq_defaults_marker()],
+    $denied[pcvc_agent_study_work_defaults_marker()]
+);
 $selected = null;
 foreach ($list as $row) {
     if ((int) $row['id'] === $selectedId) {
@@ -149,10 +162,11 @@ $segmentLabels = [
 ];
 $segmentHints = [
     'staff' => 'Staff, accountant, and secretary accounts.',
-    'agent' => 'Personal agent accounts (not companies).',
+    'agent' => 'Personal agent accounts (not companies). By default they only see Study Abroad and Work Abroad; other groups start unchecked.',
     'company' => 'Company partner accounts. Checked menus appear when they sign in or when you switch into their dashboard. HQ-only modules start unchecked (hidden) until you enable them.',
 ];
 $companyDefaultDenied = array_fill_keys(pcvc_company_level_clearance_default_denied_menu_keys(), true);
+$agentDefaultDenied = array_fill_keys(pcvc_agent_level_clearance_default_denied_menu_keys(), true);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -229,9 +243,10 @@ button { background: #2d5a27; color: #fff; border: 0; border-radius: 8px; paddin
                 $menuName = pcvc_staff_level_clearance_menu_key($menuKey);
                 $menuOn = !isset($denied[$menuName]);
                 $isCompanyDefaultOff = $segment === 'company' && isset($companyDefaultDenied[$menuKey]);
+                $isAgentDefaultOff = $segment === 'agent' && isset($agentDefaultDenied[$menuKey]);
             ?>
-              <div class="menu<?= $isCompanyDefaultOff ? ' is-company-default-off' : '' ?>" data-menu="<?= htmlspecialchars($menuKey, ENT_QUOTES, 'UTF-8') ?>">
-                <label class="menu-label"><input type="checkbox" name="allow[]" value="<?= htmlspecialchars($menuName, ENT_QUOTES, 'UTF-8') ?>" <?= $menuOn ? 'checked' : '' ?> data-parent="<?= htmlspecialchars($menuKey, ENT_QUOTES, 'UTF-8') ?>"> <?= htmlspecialchars($menu['label'], ENT_QUOTES, 'UTF-8') ?><?php if ($isCompanyDefaultOff && !$menuOn): ?> <span style="color:#9a3412;font-weight:650;font-size:12px">(hidden for company by default)</span><?php endif; ?></label>
+              <div class="menu<?= ($isCompanyDefaultOff || $isAgentDefaultOff) ? ' is-company-default-off' : '' ?>" data-menu="<?= htmlspecialchars($menuKey, ENT_QUOTES, 'UTF-8') ?>">
+                <label class="menu-label"><input type="checkbox" name="allow[]" value="<?= htmlspecialchars($menuName, ENT_QUOTES, 'UTF-8') ?>" <?= $menuOn ? 'checked' : '' ?> data-parent="<?= htmlspecialchars($menuKey, ENT_QUOTES, 'UTF-8') ?>"> <?= htmlspecialchars($menu['label'], ENT_QUOTES, 'UTF-8') ?><?php if ($isCompanyDefaultOff && !$menuOn): ?> <span style="color:#9a3412;font-weight:650;font-size:12px">(hidden for company by default)</span><?php elseif ($isAgentDefaultOff && !$menuOn): ?> <span style="color:#9a3412;font-weight:650;font-size:12px">(hidden for agents by default)</span><?php endif; ?></label>
                 <div class="subs">
                   <?php foreach ($menu['items'] as $url => $label):
                       $subName = pcvc_staff_level_clearance_sub_key($menuKey, $url);

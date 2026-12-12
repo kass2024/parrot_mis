@@ -229,6 +229,13 @@ function agent_contract_ensure_admin(mysqli $conn, array $profile): array
         throw new RuntimeException('Agent account was not created.');
     }
 
+    if (is_file(__DIR__ . '/staff_level_clearance.php')) {
+        require_once __DIR__ . '/staff_level_clearance.php';
+        if (function_exists('pcvc_agent_ensure_default_clearance')) {
+            pcvc_agent_ensure_default_clearance($conn, $adminId);
+        }
+    }
+
     return [
         'admin_id' => $adminId,
         'created'  => true,
