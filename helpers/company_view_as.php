@@ -440,6 +440,7 @@ function pcvc_company_hq_only_scripts(): array
         'credit-search.php',
         'malta-courses-applications.php',
         'eci-malta-applications.php',
+        'bbls-c16-applications.php',
         'canada-short-courses-applications.php',
         'turkish-aviation-applications.php',
         'job-applicant.php',

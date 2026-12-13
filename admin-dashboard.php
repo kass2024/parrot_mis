@@ -560,6 +560,14 @@ $cards = [
       'eci-malta-applications.php' => 'View applications',
     ]
   ],
+  'bbls_c16' => [
+    'title' => 'BBLS IMMIGRATION LAW FIRM INC. – WORK IN CANADA THROUGH THE FRANCOPHONE MOBILITY PROGRAM (C16)',
+    'icon' => 'bi-briefcase',
+    'links' => [
+      'bbls-c16-application.php?staff=1' => 'Add student',
+      'bbls-c16-applications.php' => 'View applications',
+    ]
+  ],
   'canada_short_courses' => [
     'title' => 'Canada Short Courses – Career Technical Centre',
     'icon' => 'bi-journal-text',
@@ -665,12 +673,12 @@ $sidebarAccess = [
   'superadmin' => [
     'all_admissions', 'loan_applications', 'I-20_applications', 'staff_reporting',
     'commission_request', 'credit_transfer', 'visit_study_visa', 'staff_attendance',
-    'university_portal', 'marketing', 'smart_brochure', 'jobsabrod', 'canada_medical', 'francophonie_mobility', 'employment_opportunities', 'meeting_invitation', 'refund_requests', 'platform', 'website_management', 'job_platforms', 'contracts', 'student_consent', 'company_accounts', 'partner_contracts', 'work_contracts', 'canada_partner_clients', 'finance', 'client_consent', 'employment_agreement', 'country_work_contract', 'korea_invitation_contracts', 'korea_event_participation', 'noble_education', 'malta_courses', 'eci_malta', 'canada_short_courses', 'turkish_aviation', 'canada_workers', 'agent_contracts', 'german_language_contracts', 'special_contracts',
+    'university_portal', 'marketing', 'smart_brochure', 'jobsabrod', 'canada_medical', 'francophonie_mobility', 'employment_opportunities', 'meeting_invitation', 'refund_requests', 'platform', 'website_management', 'job_platforms', 'contracts', 'student_consent', 'company_accounts', 'partner_contracts', 'work_contracts', 'canada_partner_clients', 'finance', 'client_consent', 'employment_agreement', 'country_work_contract', 'korea_invitation_contracts', 'korea_event_participation', 'noble_education', 'malta_courses', 'eci_malta', 'bbls_c16', 'canada_short_courses', 'turkish_aviation', 'canada_workers', 'agent_contracts', 'german_language_contracts', 'special_contracts',
   ],
   'agent' => [
     // Study Abroad + Work Abroad only (matches Level Clearance agent defaults).
     'all_admissions', 'loan_applications', 'I-20_applications', 'credit_transfer',
-    'german_language_contracts', 'malta_courses', 'eci_malta', 'canada_short_courses',
+    'german_language_contracts', 'malta_courses', 'eci_malta', 'bbls_c16', 'canada_short_courses',
     'turkish_aviation', 'rotman_applications', 'korea_language_applications',
     'korea_graduate_applications', 'contracts', 'student_consent',
     'jobsabrod', 'francophonie_mobility', 'employment_opportunities',
@@ -678,13 +686,13 @@ $sidebarAccess = [
   ],
   'staff' => [
     'staff_attendance', 'agent_report', 'university_portal', 'commission_request',
-    'all_admissions', 'loan_applications', 'schools', 'marketing', 'smart_brochure', 'contracts', 'student_consent', 'jobsabrod','credit_transfer', 'visit_study_visa', 'employment_opportunities', 'meeting_invitation', 'korea_event_participation', 'malta_courses', 'eci_malta', 'canada_short_courses', 'turkish_aviation', 'platform', 'agent_contracts', 'german_language_contracts', 'special_contracts', 'finance'
+    'all_admissions', 'loan_applications', 'schools', 'marketing', 'smart_brochure', 'contracts', 'student_consent', 'jobsabrod','credit_transfer', 'visit_study_visa', 'employment_opportunities', 'meeting_invitation', 'korea_event_participation', 'malta_courses', 'eci_malta', 'bbls_c16', 'canada_short_courses', 'turkish_aviation', 'platform', 'agent_contracts', 'german_language_contracts', 'special_contracts', 'finance'
   ],
   'admission_manager' => [
     'all_admissions', 'loan_applications', 'I-20_applications', 'credit_transfer', 'visit_study_visa',
     'staff_attendance', 'agent_report', 'university_portal', 'commission_request', 'schools',
     'marketing', 'smart_brochure', 'contracts', 'student_consent', 'jobsabrod', 'meeting_invitation',
-    'korea_event_participation', 'malta_courses', 'eci_malta', 'canada_short_courses', 'turkish_aviation', 'platform', 'agent_contracts',
+    'korea_event_participation', 'malta_courses', 'eci_malta', 'bbls_c16', 'canada_short_courses', 'turkish_aviation', 'platform', 'agent_contracts',
     'german_language_contracts', 'special_contracts'
   ],
   'standard' => [
@@ -2444,7 +2452,7 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
 
     <?php
     $pcvcSidebarGroups = [
-      'study' => ['all_admissions', 'loan_applications', 'I-20_applications', 'credit_transfer', 'german_language_contracts', 'noble_education', 'malta_courses', 'eci_malta', 'canada_short_courses', 'turkish_aviation', 'rotman_applications', 'korea_language_applications', 'korea_graduate_applications', 'contracts', 'student_consent'],
+      'study' => ['all_admissions', 'loan_applications', 'I-20_applications', 'credit_transfer', 'german_language_contracts', 'noble_education', 'malta_courses', 'eci_malta', 'bbls_c16', 'canada_short_courses', 'turkish_aviation', 'rotman_applications', 'korea_language_applications', 'korea_graduate_applications', 'contracts', 'student_consent'],
       'work' => ['jobsabrod', 'francophonie_mobility', 'canada_workers', 'employment_opportunities', 'employment_agreement', 'country_work_contract'],
       'visit' => ['visit_study_visa', 'canada_medical', 'korea_event_participation', 'korea_invitation_contracts', 'client_consent', 'immigration_records'],
       'partners' => ['staff_reporting', 'staff_attendance', 'commission_request', 'marketing', 'smart_brochure', 'meeting_invitation', 'refund_requests'],
@@ -2685,6 +2693,35 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
             Approved
           </a>
           <a href="#" onclick="window.open('eci-malta-application.php', '_blank')">
+            <i class="bi bi-box-arrow-up-right"></i>
+            Open public form
+          </a>
+        </div>
+        <?php endif; ?>
+  <?php if (in_array('bbls_c16', $allowedSidebarItems)): ?>
+        <a href="#bbls_c16" class="sidebar-link" onclick="toggleSidebarMenu('bbls_c16')">
+          <i class="bi bi-briefcase"></i>
+          <span>BBLS IMMIGRATION LAW FIRM INC. – WORK IN CANADA THROUGH THE FRANCOPHONE MOBILITY PROGRAM (C16)</span>
+          <i class="bi bi-chevron-down arrow"></i>
+        </a>
+        <div class="sidebar-submenu" id="submenu_bbls_c16">
+          <a href="#" onclick="return loadInFrame('bbls-c16-application.php?staff=1', 'Add BBLS C16 student')">
+            <i class="bi bi-person-plus"></i>
+            Add student
+          </a>
+          <a href="#" onclick="return loadInFrame('bbls-c16-applications.php', 'BBLS C16 applications')">
+            <i class="bi bi-list-ul"></i>
+            View applications
+          </a>
+          <a href="#" onclick="return loadInFrame('bbls-c16-applications.php?status=pending', 'BBLS C16 pending')">
+            <i class="bi bi-clock"></i>
+            Pending
+          </a>
+          <a href="#" onclick="return loadInFrame('bbls-c16-applications.php?status=approved', 'BBLS C16 approved')">
+            <i class="bi bi-check-circle"></i>
+            Approved
+          </a>
+          <a href="#" onclick="window.open('bbls-c16-application.php', '_blank')">
             <i class="bi bi-box-arrow-up-right"></i>
             Open public form
           </a>

@@ -53,6 +53,13 @@ function pcvc_staff_level_clearance_catalog(): array
             'eci-malta-applications.php?status=approved' => 'Approved',
             'eci-malta-application.php' => 'Open public form',
         ]],
+        'bbls_c16' => ['group' => 'Study Abroad', 'label' => 'BBLS IMMIGRATION LAW FIRM INC. – WORK IN CANADA THROUGH THE FRANCOPHONE MOBILITY PROGRAM (C16)', 'items' => [
+            'bbls-c16-application.php?staff=1' => 'Add student',
+            'bbls-c16-applications.php' => 'View applications',
+            'bbls-c16-applications.php?status=pending' => 'Pending',
+            'bbls-c16-applications.php?status=approved' => 'Approved',
+            'bbls-c16-application.php' => 'Open public form',
+        ]],
         'canada_short_courses' => ['group' => 'Study Abroad', 'label' => 'Canada Short Courses – Career Technical Centre', 'items' => [
             'canada-short-courses-share-link.php' => 'Issue private link',
             'canada-short-courses-application.php?staff=1' => 'Add student',
@@ -552,6 +559,7 @@ function pcvc_agent_allowed_menu_keys(): array
         'german_language_contracts',
         'malta_courses',
         'eci_malta',
+        'bbls_c16',
         'canada_short_courses',
         'turkish_aviation',
         'rotman_applications',
