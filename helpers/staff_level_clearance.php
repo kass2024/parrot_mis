@@ -53,13 +53,6 @@ function pcvc_staff_level_clearance_catalog(): array
             'eci-malta-applications.php?status=approved' => 'Approved',
             'eci-malta-application.php' => 'Open public form',
         ]],
-        'bbls_c16' => ['group' => 'Study Abroad', 'label' => 'BBLS IMMIGRATION LAW FIRM INC', 'items' => [
-            'bbls-c16-application.php?staff=1' => 'Add student',
-            'bbls-c16-applications.php' => 'View applications',
-            'bbls-c16-applications.php?status=pending' => 'Pending',
-            'bbls-c16-applications.php?status=approved' => 'Approved',
-            'bbls-c16-application.php' => 'Open public form',
-        ]],
         'canada_short_courses' => ['group' => 'Study Abroad', 'label' => 'Canada Short Courses – Career Technical Centre', 'items' => [
             'canada-short-courses-share-link.php' => 'Issue private link',
             'canada-short-courses-application.php?staff=1' => 'Add student',
@@ -128,6 +121,13 @@ function pcvc_staff_level_clearance_catalog(): array
             'admin-generate-fm-contract.php?variant=special' => 'Issue Special E-Sign',
             'admin-fm-contracts.php?variant=special' => 'Signed Special Contracts',
             'francophonie-record-invoice.php' => 'Record Invoice',
+        ]],
+        'bbls_c16' => ['group' => 'Work Abroad', 'label' => 'BBLS IMMIGRATION LAW FIRM INC (under Francophone Mobility)', 'items' => [
+            'bbls-c16-application.php?staff=1' => 'Add student',
+            'bbls-c16-applications.php' => 'View applications',
+            'bbls-c16-applications.php?status=pending' => 'Pending',
+            'bbls-c16-applications.php?status=approved' => 'Approved',
+            'bbls-c16-application.php' => 'Open public form',
         ]],
         'canada_workers' => ['group' => 'Work Abroad', 'label' => 'Canada – General Worker Recruitment', 'items' => [
             'canada-workers-applications.php' => 'View Applications',
@@ -559,7 +559,6 @@ function pcvc_agent_allowed_menu_keys(): array
         'german_language_contracts',
         'malta_courses',
         'eci_malta',
-        'bbls_c16',
         'canada_short_courses',
         'turkish_aviation',
         'rotman_applications',
@@ -571,6 +570,7 @@ function pcvc_agent_allowed_menu_keys(): array
         // Work Abroad
         'jobsabrod',
         'francophonie_mobility',
+        'bbls_c16',
         'canada_workers',
         'employment_opportunities',
         'employment_agreement',
