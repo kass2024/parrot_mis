@@ -26,6 +26,11 @@ document.addEventListener('DOMContentLoaded', () => {
  */
 window.openUniversityModal = function (data = null) {
 
+  if (window.pcvcCanManageHqUniversityCatalog === false) {
+    alert('Company partners cannot add or edit universities. Use the catalog managed by HQ.');
+    return;
+  }
+
   /* ===============================
      DOM REFERENCES
   =============================== */
@@ -163,6 +168,10 @@ window.openUniversityModal = function (data = null) {
    DELETE UNIVERSITY
 ===================================================== */
 window.deleteUniversity = async function (universityId, universityName) {
+  if (window.pcvcCanManageHqUniversityCatalog === false) {
+    alert('Only HQ superadmin can delete universities.');
+    return;
+  }
   const id = Number(universityId || 0);
   if (!id) return;
 
@@ -254,6 +263,10 @@ async function loadUniversityPlatforms(universityId) {
   ===================================================== */
 
   window.openLevelModal = function (data = null) {
+    if (window.pcvcCanManageHqUniversityCatalog === false) {
+      alert('Company partners cannot add or edit program levels. Use the catalog managed by HQ.');
+      return;
+    }
     const form  = $('levelForm');
     const title = $('levelModalTitle');
     const idFld = $('level_id');
@@ -310,6 +323,10 @@ async function loadUniversityPlatforms(universityId) {
   ===================================================== */
 
   window.openProgramModal = function (data = null) {
+  if (window.pcvcCanManageHqUniversityCatalog === false) {
+    alert('Company partners cannot add or edit programs. Use the catalog managed by HQ.');
+    return;
+  }
   const title = $('programModalTitle');
   const uni   = $('program_university');
   const level = $('program_level');

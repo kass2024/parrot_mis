@@ -150,12 +150,70 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_new'])) {
     $area = '';
     $remarks = 'Added from the applicants list. No email was sent.';
     $incomplete = 1;
-    $stmt = $conn->prepare('INSERT INTO student_applications
-        (user_id, first_name, last_name, email, area_code, phone_number, application_date, application_id, application_remarks, incomplete_app)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-    $stmt->bind_param('sssssssssi', $userId, $firstName, $lastName, $email, $area, $phone, $today, $appCode, $remarks, $incomplete);
+    $assignAdminId = $adminId;
+    if (function_exists('pcvc_company_write_owner_id')) {
+        $coOwner = pcvc_company_write_owner_id($conn);
+        if ($coOwner > 0) {
+            $assignAdminId = $coOwner;
+        }
+    }
+    $agentEmail = '';
+    $agentFirst = '';
+    $agentLast = '';
+    $stMe = $conn->prepare('SELECT first_name, last_name, email FROM admins WHERE id = ? LIMIT 1');
+    if ($stMe) {
+        $lookId = $assignAdminId > 0 ? $assignAdminId : $adminId;
+        $stMe->bind_param('i', $lookId);
+        $stMe->execute();
+        $me = $stMe->get_result()->fetch_assoc() ?: null;
+        $stMe->close();
+        if ($me) {
+            $agentEmail = strtolower(trim((string) ($me['email'] ?? '')));
+            $agentFirst = trim((string) ($me['first_name'] ?? ''));
+            $agentLast = trim((string) ($me['last_name'] ?? ''));
+        }
+    }
+    if (function_exists('pcvc_ensure_application_created_by_column')) {
+        pcvc_ensure_application_created_by_column($conn);
+    }
+    $hasAssignedToColInsert = pcvc_table_has_column($conn, 'student_applications', 'assigned_to_admin_id');
+    $hasAgentEmailCol = pcvc_table_has_column($conn, 'student_applications', 'agent_email');
+    $hasCreatedByCol = pcvc_table_has_column($conn, 'student_applications', 'created_by_admin_id');
+    $cols = 'user_id, first_name, last_name, email, area_code, phone_number, application_date, application_id, application_remarks, incomplete_app';
+    $ph = '?, ?, ?, ?, ?, ?, ?, ?, ?, ?';
+    $bindTypes = 'sssssssssi';
+    $bindVals = [$userId, $firstName, $lastName, $email, $area, $phone, $today, $appCode, $remarks, $incomplete];
+    if ($hasAssignedToColInsert && $assignAdminId > 0) {
+        $cols .= ', assigned_to_admin_id';
+        $ph .= ', ?';
+        $bindTypes .= 'i';
+        $bindVals[] = $assignAdminId;
+    }
+    if ($hasAgentEmailCol) {
+        $cols .= ', agent_email, agent_first_name, agent_last_name';
+        $ph .= ', ?, ?, ?';
+        $bindTypes .= 'sss';
+        $bindVals[] = $agentEmail;
+        $bindVals[] = $agentFirst;
+        $bindVals[] = $agentLast;
+    }
+    if ($hasCreatedByCol && $assignAdminId > 0) {
+        $cols .= ', created_by_admin_id';
+        $ph .= ', ?';
+        $bindTypes .= 'i';
+        $bindVals[] = $assignAdminId;
+    }
+    $stmt = $conn->prepare("INSERT INTO student_applications ({$cols}) VALUES ({$ph})");
+    $stmt->bind_param($bindTypes, ...$bindVals);
     $saved = $stmt->execute();
+    $newAppId = $saved ? (int) $conn->insert_id : 0;
     $stmt->close();
+    if ($saved && $newAppId > 0 && $assignAdminId > 0 && function_exists('pcvc_company_share_application')) {
+        $coOwner = function_exists('pcvc_company_write_owner_id') ? pcvc_company_write_owner_id($conn) : 0;
+        if ($coOwner > 0) {
+            pcvc_company_share_application($conn, $newAppId, $coOwner, $adminId);
+        }
+    }
     $_SESSION['applicant_add_flash'] = $saved
         ? ['type' => 'ok', 'text' => $fullName . ' was added with name, email, and phone only. No email was sent.']
         : ['type' => 'bad', 'text' => 'The student could not be saved. No email was sent.'];
@@ -455,7 +513,7 @@ if ($uq) {
 <html>
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Parrot Canada Visa — Applicants Management</title>
   
   <!-- Brand color variables (Parrot Canada logo) -->
@@ -1052,41 +1110,141 @@ if ($uq) {
     }
 
     /* ===== RESPONSIVE ===== */
+    html, body {
+      height: 100%;
+      max-height: 100dvh;
+    }
+
     @media (max-width: 1200px) {
       .main-container {
         max-width: 100%;
-        padding: 0 15px;
+        padding: 0 12px;
       }
+    }
+
+    /* Compact list inside the iframe/viewport — many rows visible, inner panel scrolls */
+    @media (max-width: 1100px) {
+      html, body {
+        height: 100%;
+        max-height: 100dvh;
+        overflow: hidden;
+      }
+      .main-container {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+      }
+      .table-container {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow: hidden;
+      }
+      .table-viewport,
+      .table-viewport-inner {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow: auto;
+        -webkit-overflow-scrolling: touch;
+      }
+      .pcvc-brand-banner { padding: 8px 10px; }
+      .logo-main::after { display: none; }
+      .logo-subtitle { display: none; }
+      .page-header { margin-bottom: 8px; gap: 8px; }
+      .page-title { font-size: 1.05rem; }
+      .page-title::before { font-size: 1.1rem; }
+      .search-container { margin-bottom: 8px; }
+      .search-box { font-size: 15px; padding: 10px 40px 10px 12px; }
+      .smart-filter-bar { margin-bottom: 8px !important; padding: 8px 10px !important; }
+      .table {
+        width: 100%;
+        min-width: 0 !important;
+        display: block;
+      }
+      .table thead { display: none; }
+      .table tbody { display: block; }
+      .table tbody tr {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 2px 8px;
+        margin: 0 0 6px;
+        padding: 8px 10px;
+        border: 1px solid rgba(1, 47, 107, 0.12);
+        border-radius: 10px;
+        background: #fff;
+        box-shadow: none;
+      }
+      .table tbody tr:nth-child(even) { background: #f8fafc; }
+      .table td {
+        display: none !important;
+        width: auto;
+        padding: 0;
+        border: none;
+        text-align: left;
+        white-space: normal;
+        word-break: break-word;
+        font-size: 13px;
+      }
+      .table td::before { content: none !important; display: none !important; }
+      .table td.name-cell {
+        display: block !important;
+        flex: 1 1 calc(100% - 150px);
+        min-width: 0;
+      }
+      .table td[data-label="Email"],
+      .table td[data-label="Phone"] {
+        display: block !important;
+        flex: 1 1 48%;
+        color: #475569;
+        font-size: 12px;
+      }
+      .table td.status-column {
+        display: block !important;
+        flex: 1 1 140px;
+        min-width: 0;
+        max-width: none;
+      }
+      .table td.col-actions,
+      .table tbody td.col-actions,
+      .table tbody tr:nth-child(even) td.col-actions,
+      .table tbody tr:hover td.col-actions {
+        display: flex !important;
+        position: static;
+        box-shadow: none;
+        background: transparent !important;
+        flex: 0 0 auto;
+        min-width: 0;
+        width: auto;
+      }
+      .table td.col-university,
+      .table td.col-program {
+        min-width: 0;
+        max-width: none;
+        width: auto;
+      }
+      .status-dropdown-toggle { padding: 6px 8px; font-size: 12px; }
+      .status-dropdown-menu {
+        position: absolute;
+        z-index: 20;
+        max-height: 220px;
+      }
+      .btn-share-access, .btn-delete-app {
+        width: auto;
+        padding: 5px 8px;
+        font-size: 11px;
+      }
+      textarea.form-control-sm { min-height: 0; }
     }
 
     @media (max-width: 768px) {
       .page-header {
-        flex-direction: column;
-        align-items: flex-start;
+        flex-direction: row;
+        align-items: center;
       }
-      
-      .logo-main {
-        font-size: 2rem;
-      }
-      
-      .logo-subtitle {
-        font-size: 1rem;
-      }
-      
-      .page-title {
-        font-size: 24px;
-      }
-      
-      .status-column {
-        min-width: 140px;
-      }
-
-      .col-university,
-      .col-program {
-        min-width: 150px;
-        width: 160px;
-        max-width: 170px;
-      }
+      .page-header .btn { width: auto; padding: 8px 14px; }
+      .logo-main { font-size: 1.05rem; }
     }
 
     /* ===== SCROLLBAR STYLING ===== */
@@ -1384,14 +1542,14 @@ if ($uq) {
             $searchHaystackAttr = htmlspecialchars($searchHaystack, ENT_QUOTES, 'UTF-8');
           ?>
           <tr data-row-id="<?= $s['id'] ?>" data-source="<?= $s['source'] ?>" data-search="<?= $searchHaystackAttr ?>">
-            <td><?= $counter++ ?></td>
+            <td data-label="#"><?= $counter++ ?></td>
 
             <!-- Name (first + last) + report-like time under name -->
             <?php
               $fullNameDisplay = trim(ucfirst((string) ($s['first_name'] ?? '')) . ' ' . ucfirst((string) ($s['last_name'] ?? '')));
               $fullNameOriginal = trim((string) ($s['first_name'] ?? '') . ' ' . (string) ($s['last_name'] ?? ''));
             ?>
-            <td class="name-cell">
+            <td class="name-cell" data-label="Name">
               <div style="display:flex;flex-direction:column;align-items:center;gap:4px">
                 <div contenteditable="true"
                      class="editable-cell editable-name"
@@ -1419,12 +1577,12 @@ if ($uq) {
             </td>
 
             <!-- Email -->
-            <td contenteditable="true" class="editable-cell" data-id="<?= $s['id'] ?>" data-field="email" data-original="<?= htmlspecialchars((string)($s['email'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" spellcheck="false">
+            <td data-label="Email" contenteditable="true" class="editable-cell" data-id="<?= $s['id'] ?>" data-field="email" data-original="<?= htmlspecialchars((string)($s['email'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" spellcheck="false">
               <?= htmlspecialchars($s['email'] ?? '') ?>
             </td>
 
             <!-- Phone Number -->
-            <td contenteditable="true" class="editable-cell" data-id="<?= $s['id'] ?>"
+            <td data-label="Phone" contenteditable="true" class="editable-cell" data-id="<?= $s['id'] ?>"
                 data-field="<?= $s['source'] === 'malta_applications' ? 'contact_number' : ($s['source'] === 'turkey_applications' ? 'mobile' : 'phone_number') ?>"
                 data-original="<?= htmlspecialchars($phone, ENT_QUOTES, 'UTF-8') ?>"
                 spellcheck="false">
@@ -1432,60 +1590,60 @@ if ($uq) {
             </td>
 
             <!-- Gender -->
-            <td contenteditable="true" class="editable-cell" data-id="<?= $s['id'] ?>" data-field="gender">
+            <td data-label="Gender" contenteditable="true" class="editable-cell" data-id="<?= $s['id'] ?>" data-field="gender">
               <?= htmlspecialchars($s['gender'] ?? '') ?>
             </td>
 
             <!-- DOB -->
-            <td contenteditable="true" class="editable-cell" data-id="<?= $s['id'] ?>" data-field="dob">
+            <td data-label="DOB" contenteditable="true" class="editable-cell" data-id="<?= $s['id'] ?>" data-field="dob">
               <?= htmlspecialchars($s['dob'] ?? '') ?>
             </td>
 
             <!-- Nationality -->
-            <td contenteditable="true" class="editable-cell" data-id="<?= $s['id'] ?>" data-field="nationality">
+            <td data-label="Nationality" contenteditable="true" class="editable-cell" data-id="<?= $s['id'] ?>" data-field="nationality">
               <?= htmlspecialchars($s['nationality'] ?? '') ?>
             </td>
 
             <!-- City / Birthplace -->
-            <td contenteditable="true" class="editable-cell" data-id="<?= $s['id'] ?>"
+            <td data-label="City" contenteditable="true" class="editable-cell" data-id="<?= $s['id'] ?>"
                 data-field="<?= $s['source'] === 'malta_applications' ? 'birth_place' : 'city' ?>">
               <?= htmlspecialchars($s['city'] ?? '') ?>
             </td>
 
             <!-- Address -->
-            <td contenteditable="true" class="editable-cell" data-id="<?= $s['id'] ?>"
+            <td data-label="Address" contenteditable="true" class="editable-cell" data-id="<?= $s['id'] ?>"
                 data-field="<?= $s['source'] === 'malta_applications' ? 'address' : 'address_line1' ?>">
               <?= htmlspecialchars($s['address_line1'] ?? '') ?>
             </td>
 
             <!-- University -->
-            <td class="col-university">
+            <td class="col-university" data-label="University">
               <?= htmlspecialchars((string)($s['university_name'] ?? '')) ?>
             </td>
 
             <!-- Program -->
             <?php if (($s['source'] ?? '') === 'student_applications'): ?>
-              <td class="col-program"><?= htmlspecialchars((string)($s['masters_program'] ?? '')) ?></td>
+              <td class="col-program" data-label="Program"><?= htmlspecialchars((string)($s['masters_program'] ?? '')) ?></td>
             <?php else: ?>
-              <td contenteditable="true" class="editable-cell col-program" data-id="<?= (int)$s['id'] ?>"
+              <td data-label="Program" contenteditable="true" class="editable-cell col-program" data-id="<?= (int)$s['id'] ?>"
                   data-field="<?= htmlspecialchars($s['source'] === 'malta_applications' ? 'degree_program' : 'masters_program', ENT_QUOTES, 'UTF-8') ?>">
                 <?= htmlspecialchars((string)($s['masters_program'] ?? '')) ?>
               </td>
             <?php endif; ?>
 
             <!-- Destination -->
-            <td contenteditable="true" class="editable-cell" data-id="<?= $s['id'] ?>" data-field="destination">
+            <td data-label="Destination" contenteditable="true" class="editable-cell" data-id="<?= $s['id'] ?>" data-field="destination">
               <?= htmlspecialchars($s['destination'] ?? '') ?>
             </td>
 
             <!-- Application Date -->
-            <td contenteditable="true" class="editable-cell" data-id="<?= $s['id'] ?>"
+            <td data-label="Applied on" contenteditable="true" class="editable-cell" data-id="<?= $s['id'] ?>"
                 data-field="<?= $s['source'] === 'malta_applications' ? 'created_at' : ($s['source'] === 'turkey_applications' ? 'submitted_at' : 'application_date') ?>">
               <?= htmlspecialchars($s['application_date'] ?? '') ?>
             </td>
 
             <!-- Status Dropdown -->
-            <td class="status-column">
+            <td class="status-column" data-label="Status">
               <div class="status-dropdown" data-id="<?= $s['id'] ?>" data-table="<?= $s['source'] ?>">
                 <button type="button" class="status-dropdown-toggle">
                   <span class="status-text"><?= htmlspecialchars($currentStatusText) ?></span>
@@ -1505,20 +1663,20 @@ if ($uq) {
             </td>
 
             <!-- Application ID -->
-            <td>
+            <td data-label="App ID">
               <input type="text" class="form-control form-control-sm live-app-id" data-id="<?= $s['id'] ?>" 
                      value="<?= htmlspecialchars($s['application_id'] ?? '') ?>">
             </td>
 
             <!-- Remarks -->
-            <td>
+            <td data-label="Remarks">
               <textarea class="form-control form-control-sm live-app-remarks" data-id="<?= $s['id'] ?>">
                 <?= htmlspecialchars($s['application_remarks'] ?? '') ?>
               </textarea>
             </td>
 
             <!-- Actions: Share access + Delete -->
-            <td class="col-actions text-center">
+            <td class="col-actions text-center" data-label="Actions">
               <div class="d-flex justify-content-center gap-2 flex-wrap">
                 <?php $rowEmail = trim((string)($s['email'] ?? '')); ?>
                 <?php if ($rowEmail !== '' && filter_var($rowEmail, FILTER_VALIDATE_EMAIL)): ?>

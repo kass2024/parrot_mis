@@ -248,6 +248,42 @@ function pcvc_dashboard_roster(mysqli $conn, ?mysqli $conn2 = null, ?array $memb
         $appRes->free();
     }
 
+    // Applications linked to a company via multi-company share (same student, multiple company cards).
+    if (is_file(__DIR__ . '/company_view_as.php')) {
+        require_once __DIR__ . '/company_view_as.php';
+    }
+    if (function_exists('pcvc_company_app_shares_ensure_schema')) {
+        pcvc_company_app_shares_ensure_schema($conn);
+        $shareSql = "
+            SELECT sa.id, sa.first_name, sa.last_name, sa.email, acs.company_admin_id,
+                   {$statusSql} AS effective_status
+            FROM application_company_shares acs
+            INNER JOIN student_applications sa ON sa.id = acs.application_id
+        ";
+        if ($memberFilter !== null) {
+            $shareSql .= ' WHERE acs.company_admin_id IN ('
+                . implode(',', array_map('intval', array_keys($memberFilter)))
+                . ')';
+        }
+        $shareRes = $conn->query($shareSql);
+        if ($shareRes instanceof mysqli_result) {
+            while ($row = $shareRes->fetch_assoc()) {
+                $companyId = (int) ($row['company_admin_id'] ?? 0);
+                if ($companyId < 1 || !isset($admins[$companyId])) {
+                    continue;
+                }
+                $name = trim((string) (($row['first_name'] ?? '') . ' ' . ($row['last_name'] ?? '')));
+                $admins[$companyId]['in_charge'][] = [
+                    'name' => $name !== '' ? $name : 'Student',
+                    'email' => trim((string) ($row['email'] ?? '')),
+                    'status' => $labels[(string) ($row['effective_status'] ?? '')] ?? 'File opened',
+                    'source' => 'Shared',
+                ];
+            }
+            $shareRes->free();
+        }
+    }
+
     if ($conn2 instanceof mysqli && $conn2->connect_errno === 0) {
         $cyprus = $conn2->query("
             SELECT name, email, LOWER(TRIM(COALESCE(agent_email, ''))) AS agent_email, status, IFNULL(is_admitted, 0) AS is_admitted

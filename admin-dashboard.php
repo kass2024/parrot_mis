@@ -125,6 +125,7 @@ require_once __DIR__ . '/helpers/application_filters.php';
 require_once __DIR__ . '/helpers/caq_status.php';
 pcvc_ensure_caq_column($conn);
 $isSuperExecutive = pcvc_current_user_is_superadmin($conn);
+$canManageHqUniversityCatalog = $isSuperExecutive && pcvc_can_manage_hq_university_catalog($conn);
 $companyDashCtx = $actingCompany ?: pcvc_effective_company_context($conn);
 $isCompanyScopedHome = $companyDashCtx !== null;
 $companyDashMemberIds = $isCompanyScopedHome
@@ -4387,9 +4388,11 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
                     <input type="search" id="uniSmartSearch" class="ss-search" placeholder="Search university, region, country, platform, admin…" autocomplete="off">
                     <button type="button" class="ss-search-clear" title="Clear">&times;</button>
                   </div>
+                  <?php if ($canManageHqUniversityCatalog): ?>
                   <button class="btn btn-sm btn-success ss-btn-add" onclick="openUniversityModal()">
                     <i class="bi bi-plus-circle me-1"></i> Add University
                   </button>
+                  <?php endif; ?>
                 </div>
               </div>
               <div class="ss-filters">
@@ -4411,7 +4414,9 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
                       <th>Region / Country</th>
                       <th>Platform(s)</th>
                       <th>Admin(s) in charge</th>
+                      <?php if ($canManageHqUniversityCatalog): ?>
                       <th class="text-end">Action</th>
+                      <?php endif; ?>
                     </tr>
                   </thead>
                   <tbody>
@@ -4463,6 +4468,7 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
                           <span class="ss-badge ss-badge-muted">Unassigned</span>
                         <?php endif; ?>
                       </td>
+                      <?php if ($canManageHqUniversityCatalog): ?>
                       <td class="text-end text-nowrap">
                         <button type="button" class="btn btn-sm btn-outline-primary ss-edit-btn" onclick='openUniversityModal({
                           id: <?= (int)$row["id"] ?>,
@@ -4481,6 +4487,7 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
                           <i class="bi bi-trash"></i>
                         </button>
                       </td>
+                      <?php endif; ?>
                     </tr>
                     <?php endforeach; ?>
                   </tbody>
@@ -4505,9 +4512,11 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
                     <input type="search" id="levelSmartSearch" class="ss-search" placeholder="Search level code or name…" autocomplete="off">
                     <button type="button" class="ss-search-clear" title="Clear">&times;</button>
                   </div>
+                  <?php if ($canManageHqUniversityCatalog): ?>
                   <button class="btn btn-sm btn-success ss-btn-add" onclick="openLevelModal()">
                     <i class="bi bi-plus-circle me-1"></i> Add Level
                   </button>
+                  <?php endif; ?>
                 </div>
               </div>
               <div class="ss-meta" id="levelSmartMeta"></div>
@@ -4518,7 +4527,9 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
                       <th style="width:44px">#</th>
                       <th>Code</th>
                       <th>Level Name</th>
+                      <?php if ($canManageHqUniversityCatalog): ?>
                       <th class="text-end">Action</th>
+                      <?php endif; ?>
                     </tr>
                   </thead>
                   <tbody>
@@ -4532,11 +4543,13 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
                       <td data-row-num><?= $i++ ?></td>
                       <td><span class="ss-badge ss-badge-region"><?= htmlspecialchars($l['abbreviation']) ?></span></td>
                       <td class="fw-semibold"><?= htmlspecialchars($l['name']) ?></td>
+                      <?php if ($canManageHqUniversityCatalog): ?>
                       <td class="text-end">
                         <button class="btn btn-sm btn-outline-primary ss-edit-btn" onclick='openLevelModal(<?= json_encode($l) ?>)'>
                           <i class="bi bi-pencil"></i>
                         </button>
                       </td>
+                      <?php endif; ?>
                     </tr>
                     <?php endwhile; ?>
                   </tbody>
@@ -4561,9 +4574,11 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
                     <input type="search" id="programSearch" class="ss-search" placeholder="Search university, program, or level…" autocomplete="off">
                     <button type="button" class="ss-search-clear" title="Clear">&times;</button>
                   </div>
+                  <?php if ($canManageHqUniversityCatalog): ?>
                   <button class="btn btn-sm btn-success ss-btn-add" onclick="openProgramModal()">
                     <i class="bi bi-plus-circle me-1"></i> Add Program
                   </button>
+                  <?php endif; ?>
                 </div>
               </div>
               <div class="ss-meta" id="programSmartMeta"></div>
@@ -4625,6 +4640,7 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
                                     <div class="small text-muted"><?= htmlspecialchars($university) ?></div>
                                   </div>
                                 </div>
+                                <?php if ($canManageHqUniversityCatalog): ?>
                                 <div class="btn-group">
                                   <button class="btn btn-sm btn-outline-secondary" onclick='openProgramModal(<?= json_encode($p) ?>)' title="Edit">
                                     <i class="bi bi-pencil"></i>
@@ -4633,6 +4649,7 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
                                     <i class="bi bi-trash"></i>
                                   </button>
                                 </div>
+                                <?php endif; ?>
                               </div>
                             <?php endforeach; ?>
                           </div>
@@ -4656,7 +4673,12 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
         </div>
         <div class="modal-footer bg-light">
           <small class="text-muted me-auto">
-            <i class="bi bi-shield-lock me-1"></i> Superadmin only
+            <i class="bi bi-shield-lock me-1"></i>
+            <?php if ($canManageHqUniversityCatalog): ?>
+              Superadmin only — HQ can add, edit, or delete catalog entries
+            <?php else: ?>
+              Company view — catalog is read-only. Use universities and programs added by HQ.
+            <?php endif; ?>
           </small>
           <button class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
         </div>
@@ -4896,6 +4918,9 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   
   <!-- Settings JS -->
+  <?php if ($isSuperExecutive): ?>
+  <script>window.pcvcCanManageHqUniversityCatalog = <?= $canManageHqUniversityCatalog ? 'true' : 'false' ?>;</script>
+  <?php endif; ?>
   <script src="settings.js"></script>
   <script src="assets/js/system-settings-search.js"></script>
   
@@ -5146,7 +5171,6 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
             html, body { overflow-x: hidden; }
             .container, .container-fluid, .wrap, .main-container { padding-left: 12px !important; padding-right: 12px !important; }
             h1 { font-size: 1.35rem; }
-            table { display: block; width: 100%; overflow-x: auto; }
             th, td { white-space: normal; }
             .btn, button, input, select, textarea { max-width: 100%; }
             .row { margin-left: 0; margin-right: 0; }
@@ -5834,6 +5858,10 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
     
     // Delete program function
     async function deleteProgram(id) {
+      if (window.pcvcCanManageHqUniversityCatalog === false) {
+        showToast('Not allowed', 'Only HQ superadmin can delete programs.', true);
+        return;
+      }
       if (!confirm('Delete this program?')) return;
 
       try {

@@ -10,6 +10,8 @@ require_once __DIR__ . '/../helpers/study_choice_admin_actions.php';
 require_once __DIR__ . '/../helpers/related_program_suggestions.php';
 require_once __DIR__ . '/../helpers/application_documents_admin.php';
 require_once __DIR__ . '/../helpers/self_registration.php';
+require_once __DIR__ . '/../helpers/company_view_as.php';
+require_once __DIR__ . '/../helpers/caq_status.php';
 
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
 
@@ -1290,8 +1292,11 @@ if ($action === 'delete' && $_SERVER['REQUEST_METHOD'] === 'POST') {
  */
 if ($action === 'list') {
 
-    // Ensure self_registrations <-> student_applications relation exists and all submitted self-registrations are synced.
-    pcvc_self_reg_sync_all_submitted($conn);
+    try {
+        pcvc_self_reg_sync_all_submitted($conn);
+    } catch (Throwable $e) {
+        error_log('self-reg sync during applications list: ' . $e->getMessage());
+    }
 
     $hasAssignedCol = false;
     $chkAssignCol = $conn->query("SHOW COLUMNS FROM student_applications LIKE 'assigned_to_admin_id'");
@@ -1311,40 +1316,43 @@ $values = [];
 if (!empty($_GET['q'])) {
     $q = '%' . trim($_GET['q']) . '%';
 
+    // Search the student row itself (Applicants Management). Do not require study choices or documents.
     $where[] = "(
         sa.first_name LIKE ?
         OR sa.last_name LIKE ?
         OR sa.email LIKE ?
-        OR u.name LIKE ?
-        OR r.name LIKE ?
-        OR c.name LIKE ?
+        OR sa.phone_number LIKE ?
+        OR CONCAT(TRIM(COALESCE(sa.first_name,'')), ' ', TRIM(COALESCE(sa.last_name,''))) LIKE ?
     )";
 
-    $types  .= "ssssss";
-    $values = array_merge($values, [$q, $q, $q, $q, $q, $q]);
+    $types  .= "sssss";
+    $values = array_merge($values, [$q, $q, $q, $q, $q]);
 }
 
-/**
- * ======================================================
- * FILTERS (Exact Match)
- * ======================================================
- */
+$studyFilters = [];
+$studyTypes = '';
+$studyValues = [];
 if (!empty($_GET['region_id'])) {
-    $where[] = "ascx.region_id = ?";
-    $types  .= "i";
-    $values[] = (int)$_GET['region_id'];
+    $studyFilters[] = 'ascx.region_id = ?';
+    $studyTypes .= 'i';
+    $studyValues[] = (int) $_GET['region_id'];
 }
-
 if (!empty($_GET['university_id'])) {
-    $where[] = "ascx.university_id = ?";
-    $types  .= "i";
-    $values[] = (int)$_GET['university_id'];
+    $studyFilters[] = 'ascx.university_id = ?';
+    $studyTypes .= 'i';
+    $studyValues[] = (int) $_GET['university_id'];
+}
+if (!empty($_GET['program_level_id'])) {
+    $studyFilters[] = 'ascx.program_level_id = ?';
+    $studyTypes .= 'i';
+    $studyValues[] = (int) $_GET['program_level_id'];
 }
 
-if (!empty($_GET['program_level_id'])) {
-    $where[] = "ascx.program_level_id = ?";
-    $types  .= "i";
-    $values[] = (int)$_GET['program_level_id'];
+if (function_exists('pcvc_ensure_caq_column')) {
+    pcvc_ensure_caq_column($conn);
+}
+if (function_exists('pcvc_ensure_application_created_by_column')) {
+    pcvc_ensure_application_created_by_column($conn);
 }
 
 /** Filter by recruiting agent. Superadmin sees every file. Everyone else is limited below. */
@@ -1381,20 +1389,16 @@ if ($reportViewer['scope'] === 'all' && $hasAssignedCol && isset($_GET['assigned
     }
 }
 
-if ($reportViewer['scope'] === 'own') {
-    $ownEmail = strtolower(trim($reportViewer['email']));
+$companyListScope = function_exists('pcvc_company_list_scope') ? pcvc_company_list_scope($conn) : null;
+$isolateCompanyDir = pcvc_is_viewing_as_company()
+    || (($reportViewer['account_type'] ?? '') === 'company');
+if ($isolateCompanyDir && $companyListScope && !empty($companyListScope['apps_where'])) {
+    $where[] = $companyListScope['apps_where'];
+} elseif ($reportViewer['scope'] === 'own') {
     $ownId = (int) $reportViewer['id'];
+    $ownEmail = strtolower(trim($reportViewer['email']));
     $ownParts = [];
-    // Company view: include linked company staff/agents as well as the company account.
     $memberIds = [$ownId];
-    if (($reportViewer['account_type'] ?? '') === 'company' && $ownId > 0) {
-        if (!function_exists('pcvc_company_member_admin_ids') && is_file(__DIR__ . '/../helpers/company_view_as.php')) {
-            require_once __DIR__ . '/../helpers/company_view_as.php';
-        }
-        if (function_exists('pcvc_company_member_admin_ids')) {
-            $memberIds = pcvc_company_member_admin_ids($conn, $ownId);
-        }
-    }
     $memberIds = array_values(array_filter(array_map('intval', $memberIds), static fn(int $id): bool => $id > 0));
     if ($hasAssignedCol && $memberIds !== []) {
         $ownParts[] = 'sa.assigned_to_admin_id IN (' . implode(',', $memberIds) . ')';
@@ -1403,23 +1407,6 @@ if ($reportViewer['scope'] === 'own') {
         $ownParts[] = "LOWER(TRIM(COALESCE(sa.agent_email, ''))) = ?";
         $types .= 's';
         $values[] = $ownEmail;
-    }
-    // Also match agent_email of linked member accounts.
-    if ($memberIds !== [] && count($memberIds) > 1) {
-        $emailRows = $conn->query(
-            'SELECT DISTINCT LOWER(TRIM(email)) AS em FROM admins WHERE id IN (' . implode(',', $memberIds) . ') AND email IS NOT NULL AND TRIM(email) <> \'\''
-        );
-        if ($emailRows) {
-            while ($er = $emailRows->fetch_assoc()) {
-                $em = strtolower(trim((string) ($er['em'] ?? '')));
-                if ($em === '' || $em === $ownEmail) {
-                    continue;
-                }
-                $ownParts[] = "LOWER(TRIM(COALESCE(sa.agent_email, ''))) = ?";
-                $types .= 's';
-                $values[] = $em;
-            }
-        }
     }
     $where[] = $ownParts !== [] ? '(' . implode(' OR ', $ownParts) . ')' : '1 = 0';
 } elseif (!empty($_GET['agent_email'])) {
@@ -1439,27 +1426,8 @@ if (!empty($_GET['application_status']) && in_array((string)$_GET['application_s
     $values[] = (string)$_GET['application_status'];
 }
 
-    /* ======================================================
-       REQUIRE AT LEAST ONE UPLOADED DOCUMENT
-       (HIDE EMPTY APPLICATIONS FROM SIDEBAR)
-       Company dashboards / independent company MIS show all students.
-    ====================================================== */
-    $skipDocFilter = (($reportViewer['account_type'] ?? '') === 'company')
-        || (defined('PCVC_INDEPENDENT_COMPANY_MIS') && PCVC_INDEPENDENT_COMPANY_MIS);
-    if (!$skipDocFilter) {
-        $where[] = "(
-            (sa.degree_transcripts IS NOT NULL AND sa.degree_transcripts != '[]')
-            OR sa.high_school_degree IS NOT NULL
-            OR sa.valid_passport IS NOT NULL
-            OR sa.cv_resume IS NOT NULL
-            OR sa.personal_statement IS NOT NULL
-            OR sa.recommendation_letters IS NOT NULL
-            OR sa.english_certificate IS NOT NULL
-            OR sa.birth_certificate IS NOT NULL
-            OR sa.payment_proof IS NOT NULL
-            OR sa.self_registration_id IS NOT NULL
-        )";
-    }
+    /* Same directory as Applicants Management: keep incomplete / partial rows. */
+    $where[] = "(TRIM(COALESCE(sa.first_name, '')) <> '' OR TRIM(COALESCE(sa.last_name, '')) <> '' OR TRIM(COALESCE(sa.email, '')) <> '')";
 
     $adminCols = [];
     $colRes = $conn->query('SHOW COLUMNS FROM admins');
@@ -1484,6 +1452,63 @@ if (!empty($_GET['application_status']) && in_array((string)$_GET['application_s
         " . ($hasCompanyName ? "MAX(assign_ast.company_name) AS assignee_company_name" : "NULL AS assignee_company_name")
         : "NULL AS assigned_to_admin_id, NULL AS assigned_person_name, NULL AS assignee_email, NULL AS assignee_role, NULL AS assignee_account_type, NULL AS assignee_company_name";
 
+    // ID-first: same directory as students-manage.php (includes incomplete / no documents).
+    $idSql = 'SELECT sa.id FROM student_applications sa';
+    if ($where) {
+        $idSql .= ' WHERE ' . implode(' AND ', $where);
+    }
+    $idSql .= ' ORDER BY sa.created_at DESC LIMIT 8000';
+    $matchedIds = [];
+    try {
+        $idStmt = $conn->prepare($idSql);
+        if (!$idStmt) {
+            throw new RuntimeException($conn->error ?: 'id prepare failed');
+        }
+        if ($values) {
+            $idStmt->bind_param($types, ...$values);
+        }
+        $idStmt->execute();
+        $idRes = $idStmt->get_result();
+        while ($idRow = $idRes->fetch_assoc()) {
+            $mid = (int) ($idRow['id'] ?? 0);
+            if ($mid > 0) {
+                $matchedIds[] = $mid;
+            }
+        }
+        $idStmt->close();
+    } catch (Throwable $e) {
+        error_log('applications list id query failed: ' . $e->getMessage());
+        $matchedIds = [];
+        $like = $conn->real_escape_string(trim((string) ($_GET['q'] ?? '')));
+        $fb = "SELECT id FROM student_applications sa WHERE (TRIM(COALESCE(sa.first_name,'')) <> '' OR TRIM(COALESCE(sa.email,'')) <> '')";
+        if ($like !== '') {
+            $fb .= " AND (sa.first_name LIKE '%{$like}%' OR sa.last_name LIKE '%{$like}%' OR sa.email LIKE '%{$like}%' OR CONCAT(TRIM(COALESCE(sa.first_name,'')), ' ', TRIM(COALESCE(sa.last_name,''))) LIKE '%{$like}%')";
+        }
+        $fbRes = @$conn->query($fb . ' ORDER BY sa.id DESC LIMIT 8000');
+        if ($fbRes) {
+            while ($idRow = $fbRes->fetch_assoc()) {
+                $matchedIds[] = (int) $idRow['id'];
+            }
+            $fbRes->free();
+        }
+    }
+
+    if ($matchedIds === []) {
+        jsonResponse([], true, 200, [
+            'scope' => $reportViewer['scope'],
+            'group_by_agent' => $reportViewer['scope'] === 'all',
+        ]);
+    }
+
+    $where = ['sa.id IN (' . implode(',', array_map('intval', $matchedIds)) . ')'];
+    $types = '';
+    $values = [];
+    if ($studyFilters) {
+        $where = array_merge($where, $studyFilters);
+        $types .= $studyTypes;
+        $values = array_merge($values, $studyValues);
+    }
+
     $assignedJoinSql = $hasAssignedCol
         ? "LEFT JOIN admins assign_ast ON assign_ast.id = sa.assigned_to_admin_id
 "
@@ -1507,6 +1532,7 @@ $sql = "
         sa.phone_number,
         sa.created_at,
         sa.is_read,
+        MAX(sa.incomplete_app) AS incomplete_app,
         MAX(sa.agent_email) AS agent_email,
         MAX(sa.agent_first_name) AS agent_first_name,
         MAX(sa.agent_last_name) AS agent_last_name,
@@ -1548,13 +1574,33 @@ $sql .= "
 ";
 
 
-    $stmt = $conn->prepare($sql);
-    if ($values) {
-        $stmt->bind_param($types, ...$values);
+    $rows = [];
+    try {
+        $stmt = $conn->prepare($sql);
+        if (!$stmt) {
+            throw new RuntimeException($conn->error ?: 'prepare failed');
+        }
+        if ($values) {
+            $stmt->bind_param($types, ...$values);
+        }
+        $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+    } catch (Throwable $e) {
+        error_log('applications list query failed: ' . $e->getMessage());
+        $idIn = implode(',', array_map('intval', $matchedIds));
+        $sql2 = "SELECT sa.id, sa.application_id, sa.first_name, sa.last_name, sa.email, sa.phone_number,
+                    sa.created_at, sa.is_read, IFNULL(sa.incomplete_app, 0) AS incomplete_app,
+                    sa.agent_email, sa.agent_first_name, sa.agent_last_name
+                 FROM student_applications sa
+                 WHERE sa.id IN ({$idIn})
+                 ORDER BY sa.created_at DESC";
+        $res2 = @$conn->query($sql2);
+        $rows = $res2 ? $res2->fetch_all(MYSQLI_ASSOC) : [];
+        if ($res2) {
+            $res2->free();
+        }
     }
-    $stmt->execute();
-
-   $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 $companyMaps = ($reportViewer['scope'] ?? '') === 'all'
     ? pcvc_application_company_charge_maps($conn)
     : null;
@@ -1592,7 +1638,8 @@ $data = array_map(function ($r) use ($companyMaps) {
             "assigned_display" => $assignDisplay,
             "effective_status" => isset($r["effective_status"]) && $r["effective_status"] !== null && $r["effective_status"] !== ''
                 ? (string)$r["effective_status"]
-                : null,
+                : ((int) ($r['incomplete_app'] ?? 0) === 1 ? 'incomplete_app' : null),
+            "incomplete" => (int) ($r['incomplete_app'] ?? 0) === 1,
         ],
         "agent" => [
             "email" => trim((string) ($r["agent_email"] ?? '')),

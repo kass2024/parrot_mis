@@ -15,6 +15,24 @@ function pcvcSecureFileUrl(relPath, inline) {
     }
 }
 
+function pcvcCloseAppListDrawer() {
+    document.querySelector(".pcvc-app-shell")?.classList.remove("list-open");
+    const t = document.getElementById("pcvcListToggle");
+    if (t) t.setAttribute("aria-expanded", "false");
+}
+
+function pcvcToggleAppListDrawer() {
+    const shell = document.querySelector(".pcvc-app-shell");
+    if (!shell) return;
+    const open = !shell.classList.contains("list-open");
+    shell.classList.toggle("list-open", open);
+    const t = document.getElementById("pcvcListToggle");
+    if (t) t.setAttribute("aria-expanded", open ? "true" : "false");
+}
+
+document.getElementById("pcvcListToggle")?.addEventListener("click", pcvcToggleAppListDrawer);
+document.getElementById("pcvcListBackdrop")?.addEventListener("click", pcvcCloseAppListDrawer);
+
 function projectApiPath(relativePath) {
     const rel = String(relativePath || "").replace(/^\//, "");
     const base =
@@ -377,13 +395,16 @@ const studyLine = [
     if (isNew) {
         li.classList.add("pcvc-app-new");
     }
+    const incompletePill = meta.incomplete
+        ? `<span class="inline-flex items-center rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 ml-1">Incomplete</span>`
+        : "";
     const newPill = isNew ? `<span class="pcvc-new-pill">New</span>` : "";
 
     li.innerHTML = `
         <div class="min-w-0 flex flex-col gap-0.5">
             <div class="flex items-start justify-between gap-2 w-full">
                 <div class="pcvc-sidebar-name font-semibold text-sm break-words min-w-0 flex-1 leading-snug">
-                    ${escapeHTML(fullName)}${newPill}
+                    ${escapeHTML(fullName)}${newPill}${incompletePill}
                 </div>
                 ${unreadHtml}
             </div>
@@ -645,6 +666,9 @@ async function showAiDecision(appId) {
  */
 function loadApplication(id, listItem) {
     if (!id) return;
+    if (window.matchMedia && window.matchMedia("(max-width: 1023px)").matches) {
+        pcvcCloseAppListDrawer();
+    }
 
     if (studentListEl) {
         studentListEl.querySelectorAll("li.pcvc-sidebar-app-item").forEach((el) => {
@@ -2078,6 +2102,15 @@ function wireMissingDocsModalOnce() {
     document.getElementById("missingDocsModal")?.addEventListener("click", (ev) => {
         if (ev.target?.id === "missingDocsModal") closeMissingDocsModal();
     });
+
+    document.getElementById("missingDocsChecklist")?.addEventListener("change", (ev) => {
+        if (ev.target?.name !== "missing_doc_key") return;
+        const ta = document.getElementById("missingDocsMessage");
+        if (ta && ta.dataset.userEdited !== "1") {
+            ta.value = buildMissingDocsDefaultMessage(collectMissingDocsSelectedLabels());
+        }
+    });
+    document.getElementById("missingDocsResetMessage")?.addEventListener("click", refreshMissingDocsMessage);
 }
 
 function buildMissingDocsDefaultMessage(selectedLabels) {
@@ -2156,19 +2189,15 @@ function openMissingDocsModal() {
         checklist.appendChild(row);
     });
 
-    // Default message, auto-refresh as checkboxes change (unless user edited it)
     const ta = document.getElementById("missingDocsMessage");
     if (ta) {
-        ta.value = buildMissingDocsDefaultMessage(collectMissingDocsSelectedLabels());
         ta.dataset.userEdited = "0";
-        ta.addEventListener("input", () => { ta.dataset.userEdited = "1"; }, { once: false });
-    }
-    checklist.addEventListener("change", () => {
-        if (ta && ta.dataset.userEdited !== "1") {
-            ta.value = buildMissingDocsDefaultMessage(collectMissingDocsSelectedLabels());
+        if (!ta.dataset.inputWired) {
+            ta.dataset.inputWired = "1";
+            ta.addEventListener("input", () => { ta.dataset.userEdited = "1"; });
         }
-    });
-    document.getElementById("missingDocsResetMessage")?.addEventListener("click", refreshMissingDocsMessage, { once: false });
+        ta.value = buildMissingDocsDefaultMessage(collectMissingDocsSelectedLabels());
+    }
 
     if (statusEl) {
         statusEl.classList.add("hidden");
@@ -2259,7 +2288,15 @@ async function sendMissingDocsNotification() {
         .filter(Boolean);
     const sendWa = document.getElementById("missingSendWa")?.checked ?? true;
     const sendEm = document.getElementById("missingSendEmail")?.checked ?? true;
-    const message = (document.getElementById("missingDocsMessage")?.value || "").trim();
+    const msgEl = document.getElementById("missingDocsMessage");
+    let message = (msgEl?.value || "").trim();
+    if (msgEl && msgEl.dataset.userEdited !== "1") {
+        const liveLabels = keys.map(
+            (k) => (currentDocumentItems.find((it) => it.key === k) || {}).label || k.replace(/_/g, " ")
+        ).filter(Boolean);
+        message = buildMissingDocsDefaultMessage(liveLabels);
+        msgEl.value = message;
+    }
     const phoneOverride = (document.getElementById("missingDocsPhone")?.value || "").trim();
     const emailOverride = (document.getElementById("missingDocsEmail")?.value || "").trim();
     const statusEl = document.getElementById("missingDocsSendStatus");
@@ -2283,11 +2320,12 @@ async function sendMissingDocsNotification() {
         return;
     }
 
+    const userEditedIntro = msgEl?.dataset.userEdited === "1";
     const fd = new FormData();
     fd.append("application_id", String(currentViewApplicationId));
     fd.append("missing_keys", JSON.stringify(keys));
-    fd.append("custom_note", message);
-    fd.append("custom_message", message);
+    fd.append("custom_note", "");
+    fd.append("custom_message", userEditedIntro ? message : "");
     fd.append("override_phone", phoneOverride);
     fd.append("override_email", emailOverride);
     fd.append("send_whatsapp", sendWa ? "1" : "0");
@@ -2316,7 +2354,11 @@ async function sendMissingDocsNotification() {
         );
         const data = await res.json();
         if (!res.ok || data.success === false) {
-            const err = data.errors?.error || data.message || "Send failed";
+            const err =
+                data.errors?.error
+                || data.errors?.message
+                || data.message
+                || "Send failed";
             if (statusEl) {
                 statusEl.classList.remove("hidden");
                 statusEl.className = "text-sm text-red-600";

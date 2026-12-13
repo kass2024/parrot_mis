@@ -476,16 +476,76 @@ th {
     color: var(--text-muted);
 }
 
+.pcvc-list-toggle,
+.pcvc-list-backdrop {
+    display: none;
+}
+
+@media (max-width: 1023px) {
+    html, body {
+        height: 100%;
+        max-height: 100dvh;
+        overflow: hidden;
+    }
+    .pcvc-app-shell {
+        display: flex !important;
+        flex-direction: column;
+        height: 100dvh !important;
+        min-height: 0;
+        overflow: hidden !important;
+    }
+    .pcvc-list-toggle,
+    .pcvc-list-backdrop {
+        display: none !important;
+    }
+    #pcvcAppListPanel {
+        position: relative;
+        z-index: 1;
+        top: auto;
+        left: auto;
+        width: 100%;
+        height: min(42dvh, 340px);
+        min-height: 180px;
+        transform: none;
+        box-shadow: none;
+        border-right: 0;
+        border-bottom: 1px solid #1e293b;
+        flex: 0 0 auto;
+    }
+    #pcvcAppMain {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow: auto;
+        padding: 0.75rem !important;
+        -webkit-overflow-scrolling: touch;
+    }
+    #applicationTracking {
+        position: static;
+        margin-top: 0.5rem;
+    }
+    #emptyState {
+        padding: 1.5rem 1rem;
+    }
+    #studentList li {
+        padding: 0.65rem 0.9rem;
+    }
+}
+
 </style>
 
 
 </head>
 
 <body class="bg-slate-100 text-slate-800">
-<div class="flex h-screen min-h-0 overflow-hidden">
+<div class="pcvc-app-shell flex h-screen min-h-0 overflow-hidden">
+    <button type="button" id="pcvcListToggle" class="pcvc-list-toggle" aria-expanded="false">
+        <span>Student applications</span>
+        <span class="text-xs font-semibold uppercase tracking-wide opacity-80">Open list</span>
+    </button>
+    <div id="pcvcListBackdrop" class="pcvc-list-backdrop" aria-hidden="true"></div>
 
     <!-- ================= SIDEBAR ================= -->
-    <aside class="w-96 flex min-h-0 min-w-0 flex-col overflow-hidden border-r border-slate-800">
+    <aside id="pcvcAppListPanel" class="w-96 flex min-h-0 min-w-0 flex-col overflow-hidden border-r border-slate-800">
         <div class="px-6 py-5 border-b">
             <h2 class="text-lg font-bold">Applications</h2>
             <p class="text-xs text-gray-500 mt-1"><?= htmlspecialchars(PCVC_COMPANY_DISPLAY_NAME, ENT_QUOTES, 'UTF-8') ?> · <?= htmlspecialchars($listSubtitle, ENT_QUOTES, 'UTF-8') ?></p>
@@ -528,7 +588,7 @@ th {
     </aside>
 
     <!-- ================= MAIN CONTENT ================= -->
-    <main class="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden bg-slate-50 p-8">
+    <main id="pcvcAppMain" class="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden bg-slate-50 p-8">
         <div class="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
 
             <!-- ================= LEFT COLUMN ================= -->
@@ -879,7 +939,7 @@ th {
            <!-- ================= RIGHT COLUMN: APPLICATION JOURNEY ================= -->
 <aside
     id="applicationTracking"
-    class="hidden lg:block lg:col-span-1 min-w-0 sticky top-8 self-start p-6 h-fit"
+    class="lg:col-span-1 min-w-0 lg:sticky lg:top-8 self-start p-4 sm:p-6 h-fit"
 >
 
     <!-- Header -->
@@ -998,7 +1058,7 @@ th {
                     <button type="button" id="missingDocsResetMessage" class="text-[11px] font-semibold text-emerald-700 hover:underline">Reset to default</button>
                 </div>
                 <textarea id="missingDocsMessage" rows="8" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono"></textarea>
-                <p class="mt-1 text-[11px] text-slate-500">This text is sent in the email body and (as a fallback) in WhatsApp. The approved WhatsApp template only uses: student name, missing-document list, and portal link.</p>
+                <p class="mt-1 text-[11px] text-slate-500">Email always includes a bullet list of the documents you ticked above. WhatsApp uses the same list (numbered message + approved template). Edit this text for a personal note if needed.</p>
             </div>
 
             <div id="missingDocsSendStatus" class="text-sm hidden"></div>

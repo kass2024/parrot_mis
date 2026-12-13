@@ -285,11 +285,12 @@ function pcvc_app_notify_missing_documents(
     $emOut = ['sent' => false, 'error' => ''];
 
     if ($sendWhatsapp) {
-        // Prefer the admin-edited message as the session-window body; fall back to a default.
-        $waBody = $customMessage !== ''
-            ? $customMessage
-            : pcvc_app_missing_docs_whatsapp_session_body($name, $docList, $portalUrl, $note);
-        $waOut  = pcvc_app_send_missing_docs_whatsapp($phone, $name, $docList, $portalUrl, $waBody);
+        // Always use the selected missing-document keys for WhatsApp (numbered list + template).
+        $waBody = pcvc_app_missing_docs_whatsapp_session_body($name, $docList, $portalUrl, $note);
+        if ($customMessage !== '' && $customMessage !== $waBody) {
+            $waBody .= "\n\n" . $customMessage;
+        }
+        $waOut = pcvc_app_send_missing_docs_whatsapp($phone, $name, $docList, $portalUrl, $waBody);
 
         // If the recipient isn't on WhatsApp, do NOT deliver via WhatsApp.
         // Carry this clearly upstream so the UI can show "Skipped — not on WhatsApp".
@@ -542,36 +543,37 @@ function pcvc_app_send_missing_docs_email(
         $mail->Subject = 'Documents needed for your application — Parrot Canada Visa Consultant';
         $safeName = htmlspecialchars($name, ENT_QUOTES, 'UTF-8');
 
-        $customMessage = trim($customMessage);
-        if ($customMessage !== '') {
-            // Use admin-edited message as the main body; keep the upload CTA + link.
-            $bodyHtml = nl2br(htmlspecialchars($customMessage, ENT_QUOTES, 'UTF-8'));
-            $mail->Body = '<div style="font-family:Segoe UI,Arial,sans-serif;max-width:600px;margin:0 auto;color:#1e293b;line-height:1.6;">'
-                . '<div>' . $bodyHtml . '</div>'
-                . '<p style="margin-top:24px;"><a href="' . htmlspecialchars($portalUrl, ENT_QUOTES) . '" style="display:inline-block;background:#427431;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:700;">Upload documents</a></p>'
-                . '<p style="color:#64748b;font-size:13px;">Or copy this link: ' . htmlspecialchars($portalUrl, ENT_QUOTES) . '</p>'
-                . '</div>';
-            $mail->AltBody = $customMessage . "\n\nUpload: {$portalUrl}\n";
-        } else {
-            $listHtml = '<ul style="margin:12px 0;padding-left:20px;line-height:1.6;">';
-            foreach ($labels as $lb) {
-                $listHtml .= '<li>' . htmlspecialchars($lb, ENT_QUOTES, 'UTF-8') . '</li>';
-            }
-            $listHtml .= '</ul>';
-            $noteHtml = $note !== ''
-                ? '<p style="margin:16px 0;padding:12px;background:#f0f9ff;border-left:4px solid #3661B9;border-radius:6px;">'
-                    . nl2br(htmlspecialchars($note, ENT_QUOTES, 'UTF-8')) . '</p>'
-                : '';
-            $mail->Body = '<div style="font-family:Segoe UI,Arial,sans-serif;max-width:600px;margin:0 auto;color:#1e293b;">'
-                . '<p>Dear ' . $safeName . ',</p>'
-                . '<p>We are reviewing your application and still need the following document(s):</p>'
-                . $listHtml
-                . $noteHtml
-                . '<p><a href="' . htmlspecialchars($portalUrl, ENT_QUOTES) . '" style="display:inline-block;background:#427431;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:700;">Upload documents</a></p>'
-                . '<p style="color:#64748b;font-size:13px;">Or copy this link: ' . htmlspecialchars($portalUrl, ENT_QUOTES) . '</p>'
-                . '<p>Thank you,<br><strong>Parrot Canada Visa Consultant</strong></p></div>';
-            $mail->AltBody = "Dear {$name},\n\nWe need: " . implode(', ', $labels) . "\n\n{$note}\n\nUpload: {$portalUrl}\n";
+        $listHtml = '<ul style="margin:12px 0;padding-left:20px;line-height:1.6;">';
+        foreach ($labels as $lb) {
+            $listHtml .= '<li>' . htmlspecialchars($lb, ENT_QUOTES, 'UTF-8') . '</li>';
         }
+        $listHtml .= '</ul>';
+
+        $customMessage = trim($customMessage);
+        $introHtml = $customMessage !== ''
+            ? '<p>' . nl2br(htmlspecialchars($customMessage, ENT_QUOTES, 'UTF-8')) . '</p>'
+            : '<p>Dear ' . $safeName . ',</p>'
+                . '<p>We are reviewing your application and still need the following document(s):</p>';
+
+        $noteHtml = $note !== '' && $note !== $customMessage
+            ? '<p style="margin:16px 0;padding:12px;background:#f0f9ff;border-left:4px solid #3661B9;border-radius:6px;">'
+                . nl2br(htmlspecialchars($note, ENT_QUOTES, 'UTF-8')) . '</p>'
+            : '';
+
+        $mail->Body = '<div style="font-family:Segoe UI,Arial,sans-serif;max-width:600px;margin:0 auto;color:#1e293b;line-height:1.6;">'
+            . $introHtml
+            . '<p><strong>Missing document(s):</strong></p>'
+            . $listHtml
+            . $noteHtml
+            . '<p><a href="' . htmlspecialchars($portalUrl, ENT_QUOTES) . '" style="display:inline-block;background:#427431;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:700;">Upload documents</a></p>'
+            . '<p style="color:#64748b;font-size:13px;">Or copy this link: ' . htmlspecialchars($portalUrl, ENT_QUOTES) . '</p>'
+            . '<p>Thank you,<br><strong>Parrot Canada Visa Consultant</strong></p></div>';
+
+        $altIntro = $customMessage !== '' ? $customMessage . "\n\n" : "Dear {$name},\n\n";
+        $mail->AltBody = $altIntro
+            . 'Missing document(s): ' . implode(', ', $labels) . "\n\n"
+            . ($note !== '' && $note !== $customMessage ? $note . "\n\n" : '')
+            . "Upload: {$portalUrl}\n";
 
         $mail->send();
         return true;

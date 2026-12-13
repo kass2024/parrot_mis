@@ -12,6 +12,8 @@
 
 session_start();
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/helpers/role.php';
+require_once __DIR__ . '/helpers/company_view_as.php';
 require_once __DIR__ . '/helpers/program_ai_utils.php';
 header('Content-Type: application/json');
 
@@ -26,6 +28,15 @@ if (
   echo json_encode([
     'ok'  => false,
     'msg' => 'Unauthorized'
+  ]);
+  exit;
+}
+
+if (!pcvc_can_manage_hq_university_catalog($conn)) {
+  http_response_code(403);
+  echo json_encode([
+    'ok'  => false,
+    'msg' => pcvc_hq_university_catalog_mutation_denied_message(),
   ]);
   exit;
 }

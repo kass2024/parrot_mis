@@ -19,6 +19,8 @@ ini_set('log_errors', '1');
 error_reporting(E_ALL);
 ob_start();
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/helpers/role.php';
+require_once __DIR__ . '/helpers/company_view_as.php';
 require_once __DIR__ . '/helpers/university_admins_schema.php';
 header('Content-Type: application/json');
 pcvc_ensure_university_admins_schema($conn);
@@ -57,6 +59,12 @@ function post(string $key, $default = null) {
     return $_POST[$key] ?? $default;
 }
 
+function deny_hq_catalog_mutation(mysqli $conn): void {
+    if (!pcvc_can_manage_hq_university_catalog($conn)) {
+        respond(false, pcvc_hq_university_catalog_mutation_denied_message());
+    }
+}
+
 /* =====================================================
    AUTO ROUTING (SAFE)
 ===================================================== */
@@ -75,6 +83,8 @@ if (!$action) {
 if (!$action) {
     respond(false, 'Missing action');
 }
+
+deny_hq_catalog_mutation($conn);
 
 /* =====================================================
    UNIVERSITIES (WITH PLATFORMS) — FINAL

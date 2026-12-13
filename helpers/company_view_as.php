@@ -321,6 +321,28 @@ function pcvc_find_application_id_by_email(mysqli $conn, string $emailNorm, int 
  * Safe to embed (ids are ints; emails are escaped).
  * Includes applications explicitly shared with this company.
  */
+function pcvc_ensure_application_created_by_column(mysqli $conn): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+    $chk = @$conn->query("SHOW COLUMNS FROM `student_applications` LIKE 'created_by_admin_id'");
+    if ($chk && $chk->num_rows > 0) {
+        $chk->free();
+        return;
+    }
+    if ($chk) {
+        $chk->free();
+    }
+    try {
+        $conn->query('ALTER TABLE `student_applications` ADD COLUMN `created_by_admin_id` INT NULL DEFAULT NULL');
+    } catch (Throwable $e) {
+        // Column may already exist, or this login cannot ALTER. List still works without it.
+    }
+}
+
 function pcvc_company_applications_where_sql(mysqli $conn, int $companyAdminId, string $alias = 'sa'): string
 {
     $companyAdminId = max(0, $companyAdminId);
@@ -328,6 +350,7 @@ function pcvc_company_applications_where_sql(mysqli $conn, int $companyAdminId, 
         return '0 = 1';
     }
     pcvc_company_app_shares_ensure_schema($conn);
+    pcvc_ensure_application_created_by_column($conn);
     $alias = preg_replace('/[^a-zA-Z0-9_]/', '', $alias) ?: 'sa';
     $ids = pcvc_company_member_admin_ids($conn, $companyAdminId);
     if ($ids === []) {
@@ -335,6 +358,17 @@ function pcvc_company_applications_where_sql(mysqli $conn, int $companyAdminId, 
     }
     $inList = implode(',', array_map('intval', $ids));
     $parts = ["{$alias}.assigned_to_admin_id IN ({$inList})"];
+    $hasCreatedBy = false;
+    $cb = @$conn->query("SHOW COLUMNS FROM `student_applications` LIKE 'created_by_admin_id'");
+    if ($cb && $cb->num_rows > 0) {
+        $hasCreatedBy = true;
+    }
+    if ($cb) {
+        $cb->free();
+    }
+    if ($hasCreatedBy) {
+        $parts[] = "{$alias}.created_by_admin_id IN ({$inList})";
+    }
     $emailRes = $conn->query(
         "SELECT DISTINCT LOWER(TRIM(email)) AS em
          FROM admins
@@ -402,6 +436,14 @@ function pcvc_company_list_scope(mysqli $conn): ?array
     $ctx = pcvc_effective_company_context($conn);
     if (!$ctx) {
         return null;
+    }
+    // HQ superadmin often has a company_name on the profile. That is not a partner company.
+    // Only isolate lists for true company accounts, or when HQ is viewing as a company.
+    if (!pcvc_is_viewing_as_company()) {
+        $accountType = strtolower(trim((string) ($ctx['account_type'] ?? '')));
+        if ($accountType !== 'company') {
+            return null;
+        }
     }
     $companyId = (int) ($ctx['id'] ?? 0);
     if ($companyId < 1) {
@@ -547,4 +589,49 @@ function pcvc_link_admin_to_company(mysqli $conn, int $adminId, int $companyAdmi
     $st->bind_param('ii', $companyAdminId, $adminId);
     $st->execute();
     $st->close();
+}
+
+require_once __DIR__ . '/role.php';
+
+/**
+ * Whether this session may add, edit, or delete the shared HQ university/program catalog.
+ * False for company logins and for HQ “view as company”. Only HQ dashboard may change it.
+ */
+function pcvc_can_manage_hq_university_catalog(mysqli $conn): bool
+{
+    if (session_status() === PHP_SESSION_NONE) {
+        session_start();
+    }
+    if (pcvc_is_viewing_as_company()) {
+        return false;
+    }
+    if (function_exists('pcvc_effective_company_context') && pcvc_effective_company_context($conn)) {
+        return false;
+    }
+    if (!pcvc_current_user_is_superadmin($conn)) {
+        return false;
+    }
+    $adminId = (int) ($_SESSION['id'] ?? $_SESSION['admin_id'] ?? 0);
+    if ($adminId < 1) {
+        return false;
+    }
+    pcvc_ensure_staff_account_columns($conn);
+    $st = $conn->prepare('SELECT account_type, company_name FROM admins WHERE id = ? LIMIT 1');
+    if (!$st) {
+        return false;
+    }
+    $st->bind_param('i', $adminId);
+    $st->execute();
+    $row = $st->get_result()->fetch_assoc() ?: null;
+    $st->close();
+    if (!$row || pcvc_admin_is_company_account($row)) {
+        return false;
+    }
+
+    return true;
+}
+
+function pcvc_hq_university_catalog_mutation_denied_message(): string
+{
+    return 'Company partners cannot add, edit, or delete universities, program levels, or programs. Use the catalog managed by HQ.';
 }

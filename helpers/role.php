@@ -779,6 +779,41 @@ function pcvc_agent_owns_application(mysqli $conn, int $applicationId, string $e
 }
 
 /**
+ * Agent emails that may own a student file for this viewer (company includes linked staff).
+ *
+ * @param array<int,int> $memberIds
+ * @return array<int,string>
+ */
+function pcvc_viewer_agent_emails_for_scope(mysqli $conn, array $viewer, array $memberIds): array
+{
+  $seen = [];
+  $own = strtolower(trim((string) ($viewer['email'] ?? '')));
+  if ($own !== '') {
+      $seen[$own] = true;
+  }
+  if (($viewer['account_type'] ?? '') === 'company' && $memberIds !== []) {
+      $idList = implode(',', array_map('intval', $memberIds));
+      if ($idList !== '') {
+          $res = $conn->query(
+              "SELECT DISTINCT LOWER(TRIM(email)) AS em FROM admins
+               WHERE id IN ({$idList}) AND email IS NOT NULL AND TRIM(email) <> ''"
+          );
+          if ($res) {
+              while ($row = $res->fetch_assoc()) {
+                  $em = strtolower(trim((string) ($row['em'] ?? '')));
+                  if ($em !== '') {
+                      $seen[$em] = true;
+                  }
+              }
+              $res->free();
+          }
+      }
+  }
+
+  return array_keys($seen);
+}
+
+/**
  * Agents and company accounts may open a file when it is assigned to them
  * or when they added it from the Add student form (stored on agent email).
  */
@@ -792,7 +827,6 @@ function pcvc_viewer_can_see_application(mysqli $conn, int $applicationId, array
     }
 
     $adminId = (int) ($viewer['id'] ?? 0);
-    $email = strtolower(trim((string) ($viewer['email'] ?? '')));
     if ($adminId < 1) {
         return false;
     }
@@ -808,6 +842,7 @@ function pcvc_viewer_can_see_application(mysqli $conn, int $applicationId, array
     }
     $memberIds = array_values(array_filter(array_map('intval', $memberIds), static fn(int $id): bool => $id > 0));
     $inList = $memberIds !== [] ? implode(',', $memberIds) : (string) $adminId;
+    $agentEmails = pcvc_viewer_agent_emails_for_scope($conn, $viewer, $memberIds);
 
     $hasAssign = false;
     $chk = $conn->query("SHOW COLUMNS FROM student_applications LIKE 'assigned_to_admin_id'");
@@ -818,31 +853,44 @@ function pcvc_viewer_can_see_application(mysqli $conn, int $applicationId, array
         $chk->free();
     }
 
-    if ($hasAssign && $email !== '') {
-        $sql = "SELECT id FROM student_applications
-                WHERE id = ?
-                  AND (
-                    assigned_to_admin_id IN ({$inList})
-                    OR LOWER(TRIM(COALESCE(agent_email, ''))) = ?
-                  )
-                LIMIT 1";
-        $st = $conn->prepare($sql);
-        if (!$st) {
-            return false;
-        }
-        $st->bind_param('is', $applicationId, $email);
-    } elseif ($hasAssign) {
-        $st = $conn->prepare("SELECT id FROM student_applications WHERE id = ? AND assigned_to_admin_id IN ({$inList}) LIMIT 1");
-        if (!$st) {
-            return false;
-        }
-        $st->bind_param('i', $applicationId);
-    } elseif ($email !== '') {
-        return pcvc_agent_owns_application($conn, $applicationId, $email);
-    } else {
+    $accessParts = [];
+    $types = 'i';
+    $params = [$applicationId];
+    if ($hasAssign && $inList !== '') {
+        $accessParts[] = "assigned_to_admin_id IN ({$inList})";
+    }
+    $hasCreatedBy = false;
+    $cb = @$conn->query("SHOW COLUMNS FROM student_applications LIKE 'created_by_admin_id'");
+    if ($cb && $cb->num_rows > 0) {
+        $hasCreatedBy = true;
+    }
+    if ($cb) {
+        $cb->free();
+    }
+    if ($hasCreatedBy && $inList !== '') {
+        $accessParts[] = "created_by_admin_id IN ({$inList})";
+    }
+    foreach ($agentEmails as $em) {
+        $accessParts[] = 'LOWER(TRIM(COALESCE(agent_email, \'\'))) = ?';
+        $types .= 's';
+        $params[] = $em;
+    }
+    if (($viewer['account_type'] ?? '') === 'company' && function_exists('pcvc_company_app_shares_ensure_schema')) {
+        pcvc_company_app_shares_ensure_schema($conn);
+        $accessParts[] = 'EXISTS (SELECT 1 FROM application_company_shares acs WHERE acs.application_id = student_applications.id AND acs.company_admin_id = ?)';
+        $types .= 'i';
+        $params[] = $adminId;
+    }
+    if ($accessParts === []) {
         return false;
     }
 
+    $sql = 'SELECT id FROM student_applications WHERE id = ? AND (' . implode(' OR ', $accessParts) . ') LIMIT 1';
+    $st = $conn->prepare($sql);
+    if (!$st) {
+        return false;
+    }
+    $st->bind_param($types, ...$params);
     $st->execute();
     $ok = (bool) $st->get_result()->fetch_assoc();
     $st->close();
