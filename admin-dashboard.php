@@ -1299,6 +1299,56 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
       text-transform: uppercase;
     }
 
+    .sidebar-nested-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      margin: 0;
+      padding: 12px 20px 10px 56px;
+      border: 0;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.7);
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .sidebar-nested-toggle:hover {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .sidebar-nested-toggle .arrow {
+      font-size: 0.75rem;
+      transition: transform 0.2s ease;
+      margin-left: 8px;
+    }
+
+    .sidebar-nested-toggle.open .arrow {
+      transform: rotate(180deg);
+    }
+
+    .sidebar-nested {
+      display: none;
+      background: rgba(0, 0, 0, 0.12);
+    }
+
+    .sidebar-nested.open {
+      display: block;
+    }
+
+    .sidebar-nested a {
+      padding-left: 68px;
+    }
+
+    .sidebar-nested a::before {
+      left: 52px;
+    }
+
     .sidebar-submenu a i {
       font-size: 0.8rem;
       margin-right: 8px;
@@ -2916,97 +2966,112 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
             <i class="bi bi-person-plus"></i>
             Smart Add candidate
           </a>
-          <span class="menu-label">Client tracking</span>
-          <a href="#" onclick="loadInFrame('francophonie-mobility-client-tracking.php?staff=1', 'Client Tracking')">
-            <i class="bi bi-clipboard-check"></i>
-            Client Tracking
-          </a>
-          <a href="#" onclick="loadInFrame('francophonie-mobility-manager-link.php', 'Manager private link')">
-            <i class="bi bi-link-45deg"></i>
-            Manager private link
-          </a>
-          <?php if (!empty($isSuperExecutive)): ?>
-          <a href="#" onclick="loadInFrame('francophonie-mobility-payment-records.php?staff=1', 'Payment records')">
-            <i class="bi bi-cash-stack"></i>
-            Payment records
-          </a>
-          <?php endif; ?>
-          <a href="#" onclick="loadInFrame('francophonie-mobility-applications.php?status=waiting_list', 'Waiting List')">
-            <i class="bi bi-hourglass-split"></i>
-            Waiting List
-          </a>
-          <a href="#" onclick="loadInFrame('francophonie-mobility-applications.php?status=ready2start', 'Ready2start')">
-            <i class="bi bi-lightning-charge"></i>
-            Ready2start
-          </a>
-          <a href="#" onclick="loadInFrame('francophonie-mobility-applications.php?status=new_clients', 'New clients')">
-            <i class="bi bi-people"></i>
-            New clients
-          </a>
-          <a href="#" onclick="loadInFrame('francophonie-mobility-applications.php?status=cancelled', 'Cancelled')">
-            <i class="bi bi-slash-circle"></i>
-            Cancelled
-          </a>
-          <a href="#" onclick="loadInFrame('francophonie-mobility-applications.php?status=pending', 'Pending')">
-            <i class="bi bi-clock"></i>
-            Pending
-          </a>
-          <a href="#" onclick="loadInFrame('francophonie-mobility-applications.php?status=under_review', 'Under Review')">
-            <i class="bi bi-eye"></i>
-            Under Review
-          </a>
-          <a href="#" onclick="loadInFrame('francophonie-mobility-applications.php?status=approved', 'Approved')">
-            <i class="bi bi-check-circle"></i>
-            Approved
-          </a>
-          <a href="#" onclick="loadInFrame('francophonie-mobility-applications.php?status=rejected', 'Rejected')">
-            <i class="bi bi-x-circle"></i>
-            Rejected
-          </a>
-          <a href="#" onclick="loadInFrame('admin-generate-fm-contract.php', 'Issue E-Sign Contract')">
-            <i class="bi bi-file-earmark-text"></i>
-            Issue E-Sign Contract
-          </a>
-          <a href="#" onclick="loadInFrame('admin-fm-contracts.php', 'Signed Mobility Contracts')">
-            <i class="bi bi-file-earmark-check"></i>
-            Signed Contracts
-          </a>
-          <span class="menu-label">Special Contract</span>
-          <a href="#" onclick="loadInFrame('admin-generate-fm-contract.php?variant=special', 'Issue Special E-Sign')">
-            <i class="bi bi-file-earmark-text"></i>
-            Issue Special E-Sign
-          </a>
-          <a href="#" onclick="loadInFrame('admin-fm-contracts.php?variant=special', 'Signed Special Contracts')">
-            <i class="bi bi-file-earmark-check"></i>
-            Signed Special Contracts
-          </a>
-          <a href="#" onclick="loadInFrame('francophonie-record-invoice.php', 'Record Invoice')">
-            <i class="bi bi-receipt"></i>
-            Record Invoice
-          </a>
+          <button type="button" class="sidebar-nested-toggle" data-nested="fm_client_tracking" onclick="toggleSidebarNested('fm_client_tracking'); return false;">
+            <span>Client tracking</span>
+            <i class="bi bi-chevron-down arrow"></i>
+          </button>
+          <div class="sidebar-nested" id="nested_fm_client_tracking">
+            <a href="#" onclick="loadInFrame('francophonie-mobility-client-tracking.php?staff=1', 'Client Tracking')">
+              <i class="bi bi-clipboard-check"></i>
+              Client Tracking
+            </a>
+            <a href="#" onclick="loadInFrame('francophonie-mobility-manager-link.php', 'Manager private link')">
+              <i class="bi bi-link-45deg"></i>
+              Manager private link
+            </a>
+            <?php if (!empty($isSuperExecutive)): ?>
+            <a href="#" onclick="loadInFrame('francophonie-mobility-payment-records.php?staff=1', 'Payment records')">
+              <i class="bi bi-cash-stack"></i>
+              Payment records
+            </a>
+            <?php endif; ?>
+            <a href="#" onclick="loadInFrame('francophonie-mobility-applications.php?status=waiting_list', 'Waiting List')">
+              <i class="bi bi-hourglass-split"></i>
+              Waiting List
+            </a>
+            <a href="#" onclick="loadInFrame('francophonie-mobility-applications.php?status=ready2start', 'Ready2start')">
+              <i class="bi bi-lightning-charge"></i>
+              Ready2start
+            </a>
+            <a href="#" onclick="loadInFrame('francophonie-mobility-applications.php?status=new_clients', 'New clients')">
+              <i class="bi bi-people"></i>
+              New clients
+            </a>
+            <a href="#" onclick="loadInFrame('francophonie-mobility-applications.php?status=cancelled', 'Cancelled')">
+              <i class="bi bi-slash-circle"></i>
+              Cancelled
+            </a>
+            <a href="#" onclick="loadInFrame('francophonie-mobility-applications.php?status=pending', 'Pending')">
+              <i class="bi bi-clock"></i>
+              Pending
+            </a>
+            <a href="#" onclick="loadInFrame('francophonie-mobility-applications.php?status=under_review', 'Under Review')">
+              <i class="bi bi-eye"></i>
+              Under Review
+            </a>
+            <a href="#" onclick="loadInFrame('francophonie-mobility-applications.php?status=approved', 'Approved')">
+              <i class="bi bi-check-circle"></i>
+              Approved
+            </a>
+            <a href="#" onclick="loadInFrame('francophonie-mobility-applications.php?status=rejected', 'Rejected')">
+              <i class="bi bi-x-circle"></i>
+              Rejected
+            </a>
+            <a href="#" onclick="loadInFrame('admin-generate-fm-contract.php', 'Issue E-Sign Contract')">
+              <i class="bi bi-file-earmark-text"></i>
+              Issue E-Sign Contract
+            </a>
+            <a href="#" onclick="loadInFrame('admin-fm-contracts.php', 'Signed Mobility Contracts')">
+              <i class="bi bi-file-earmark-check"></i>
+              Signed Contracts
+            </a>
+          </div>
+          <button type="button" class="sidebar-nested-toggle" data-nested="fm_special_contract" onclick="toggleSidebarNested('fm_special_contract'); return false;">
+            <span>Special Contract</span>
+            <i class="bi bi-chevron-down arrow"></i>
+          </button>
+          <div class="sidebar-nested" id="nested_fm_special_contract">
+            <a href="#" onclick="loadInFrame('admin-generate-fm-contract.php?variant=special', 'Issue Special E-Sign')">
+              <i class="bi bi-file-earmark-text"></i>
+              Issue Special E-Sign
+            </a>
+            <a href="#" onclick="loadInFrame('admin-fm-contracts.php?variant=special', 'Signed Special Contracts')">
+              <i class="bi bi-file-earmark-check"></i>
+              Signed Special Contracts
+            </a>
+            <a href="#" onclick="loadInFrame('francophonie-record-invoice.php', 'Record Invoice')">
+              <i class="bi bi-receipt"></i>
+              Record Invoice
+            </a>
+          </div>
           <?php endif; ?>
           <?php if (in_array('bbls_c16', $allowedSidebarItems)): ?>
-          <span class="menu-label">BBLS IMMIGRATION LAW FIRM INC</span>
-          <a href="#" onclick="return loadInFrame('bbls-c16-application.php?staff=1', 'Add BBLS C16 candidate')">
-            <i class="bi bi-person-plus"></i>
-            Add candidate
-          </a>
-          <a href="#" onclick="return loadInFrame('bbls-c16-applications.php', 'BBLS C16 applications')">
-            <i class="bi bi-list-ul"></i>
-            View applications
-          </a>
-          <a href="#" onclick="return loadInFrame('bbls-c16-applications.php?status=pending', 'BBLS C16 pending')">
-            <i class="bi bi-clock"></i>
-            Pending
-          </a>
-          <a href="#" onclick="return loadInFrame('bbls-c16-applications.php?status=approved', 'BBLS C16 approved')">
-            <i class="bi bi-check-circle"></i>
-            Approved
-          </a>
-          <a href="#" onclick="window.open('bbls-c16-application.php', '_blank')">
-            <i class="bi bi-box-arrow-up-right"></i>
-            Open public form
-          </a>
+          <button type="button" class="sidebar-nested-toggle" data-nested="fm_bbls_c16" onclick="toggleSidebarNested('fm_bbls_c16'); return false;">
+            <span>BBLS IMMIGRATION LAW FIRM INC</span>
+            <i class="bi bi-chevron-down arrow"></i>
+          </button>
+          <div class="sidebar-nested" id="nested_fm_bbls_c16">
+            <a href="#" onclick="return loadInFrame('bbls-c16-application.php?staff=1', 'Add BBLS C16 candidate')">
+              <i class="bi bi-person-plus"></i>
+              Add candidate
+            </a>
+            <a href="#" onclick="return loadInFrame('bbls-c16-applications.php', 'BBLS C16 applications')">
+              <i class="bi bi-list-ul"></i>
+              View applications
+            </a>
+            <a href="#" onclick="return loadInFrame('bbls-c16-applications.php?status=pending', 'BBLS C16 pending')">
+              <i class="bi bi-clock"></i>
+              Pending
+            </a>
+            <a href="#" onclick="return loadInFrame('bbls-c16-applications.php?status=approved', 'BBLS C16 approved')">
+              <i class="bi bi-check-circle"></i>
+              Approved
+            </a>
+            <a href="#" onclick="window.open('bbls-c16-application.php', '_blank')">
+              <i class="bi bi-box-arrow-up-right"></i>
+              Open public form
+            </a>
+          </div>
           <?php endif; ?>
         </div>
         <?php endif; ?>
@@ -4861,11 +4926,21 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
       }
     }
 
+    function toggleSidebarNested(nestedId) {
+      const body = document.getElementById('nested_' + nestedId);
+      const toggle = document.querySelector('.sidebar-nested-toggle[data-nested="' + nestedId + '"]');
+      if (!body || !toggle) return;
+      const willOpen = !body.classList.contains('open');
+      body.classList.toggle('open', willOpen);
+      toggle.classList.toggle('open', willOpen);
+      toggle.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    }
+
     function toggleSidebarMenu(menuId) {
       const link = document.querySelector(`[href="#${menuId}"]`);
       const submenu = document.getElementById(`submenu_${menuId}`);
       
-      // Close other submenus
+      // Close other top-level submenus (not nested folds)
       document.querySelectorAll('.sidebar-submenu').forEach(menu => {
         if (menu.id !== `submenu_${menuId}`) {
           menu.style.display = 'none';
