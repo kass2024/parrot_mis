@@ -452,6 +452,9 @@ function bbls_c16_notify_applicant(array $row, string $stage): array
 }
 
 /**
+ * On submit: never email the office package.
+ * Only optionally notify the candidate. Admin package is sent only on approve.
+ *
  * @param array<string,string> $application
  * @param array<string,string> $files
  * @return array{ok:bool, error?:string, office?:array, applicant?:array}
@@ -459,65 +462,11 @@ function bbls_c16_notify_applicant(array $row, string $stage): array
 function bbls_c16_email_application_copy(array $application, array $files, bool $notifyCandidate = true): array
 {
     try {
-        require_once __DIR__ . '/mail_smtp.php';
-        $esc = static function (string $value): string {
-            return htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
-        };
-        $body = '<div style="font-family:Arial,sans-serif;color:#111;line-height:1.45">';
-        $body .= '<h2 style="margin:0 0 8px">BBLS Francophone Mobility (C16) application received</h2>';
-        $body .= '<p style="margin:0 0 14px">' . $esc(bbls_c16_program_title()) . '</p>';
-        $body .= '<table cellpadding="8" cellspacing="0" style="border-collapse:collapse;width:100%;max-width:720px">';
-        foreach ($application as $label => $value) {
-            $body .= '<tr><td style="border:1px solid #ccc;font-weight:700;width:220px;background:#f6f6f6">'
-                . $esc($label) . '</td><td style="border:1px solid #ccc">' . nl2br($esc($value)) . '</td></tr>';
-        }
-        $body .= '</table></div>';
-
-        $root = dirname(__DIR__);
-        $labels = [
-            'cv' => 'Resume-CV',
-            'passport' => 'Passport-data-page',
-            'photo' => 'Passport-photograph',
-            'french' => 'French-language-proof',
-        ];
-        $attachments = [];
-        foreach ($labels as $key => $label) {
-            $rel = str_replace('\\', '/', (string) ($files[$key] ?? ''));
-            if ($rel === '' || str_contains($rel, '..')) {
-                continue;
-            }
-            $path = $root . '/' . ltrim($rel, '/');
-            if (!is_file($path)) {
-                continue;
-            }
-            $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
-            $attachments[] = [
-                'path' => $path,
-                'name' => $label . ($ext !== '' ? '.' . $ext : ''),
-            ];
-        }
-
         $reference = (string) ($application['Reference'] ?? '');
-        $name = trim((string) ($application['First name'] ?? '') . ' ' . (string) ($application['Last name'] ?? ''));
         $replyTo = trim((string) ($application['Email'] ?? ''));
-        $mailer = static function () {
-            $mail = xander_create_phpmailer_applicant_sender();
-            $mail->isHTML(true);
-            $mail->CharSet = 'UTF-8';
-
-            return $mail;
-        };
-        $result = sendSMTPMailDetailed(
-            BBLS_C16_APPROVAL_TO,
-            'BBLS C16 application ' . $reference . ' — ' . $name,
-            $body,
-            $attachments,
-            [],
-            $mailer,
-            [BBLS_C16_APPROVAL_CC],
-            $replyTo !== '' ? $replyTo : null
-        );
+        $office = ['ok' => true, 'skipped' => true];
         $confirm = ['ok' => true, 'skipped' => true];
+
         if ($notifyCandidate) {
             $confirm = bbls_c16_notify_applicant(
                 [
@@ -529,21 +478,19 @@ function bbls_c16_email_application_copy(array $application, array $files, bool 
                 ],
                 'submitted'
             );
-        }
-        $log = '';
-        if (empty($result['ok'])) {
-            $log .= date('c') . ' office ' . $reference . ' ' . ($result['error'] ?? 'send failed') . PHP_EOL;
-        }
-        if ($notifyCandidate && empty($confirm['ok'])) {
-            $log .= date('c') . ' applicant_submitted ' . $reference . ' ' . ($confirm['error'] ?? 'send failed') . PHP_EOL;
-        }
-        if ($log !== '') {
-            @file_put_contents($root . '/logs/bbls_c16_email.log', $log, FILE_APPEND);
+            if (empty($confirm['ok'])) {
+                $root = dirname(__DIR__);
+                @file_put_contents(
+                    $root . '/logs/bbls_c16_email.log',
+                    date('c') . ' applicant_submitted ' . $reference . ' ' . ($confirm['error'] ?? 'send failed') . PHP_EOL,
+                    FILE_APPEND
+                );
+            }
         }
 
         return [
-            'ok' => !empty($result['ok']) && (!$notifyCandidate || !empty($confirm['ok'])),
-            'office' => $result,
+            'ok' => !$notifyCandidate || !empty($confirm['ok']),
+            'office' => $office,
             'applicant' => $confirm,
         ];
     } catch (Throwable $e) {

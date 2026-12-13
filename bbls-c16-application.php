@@ -224,7 +224,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $doneRef === '') {
         $doneRef = $reference;
         $doneUser = $userId;
         $doneEmail = $emailStr;
-        $mailSent = !empty($emailResult['office']['ok']);
+        $mailSent = true; // application saved; office package is only sent on approve
         $applicantMailSent = $notifyCandidate && !empty($emailResult['applicant']['ok']);
     } catch (Throwable $e) {
         $error = $e->getMessage();
@@ -361,7 +361,7 @@ $selected = static function (string $key, string $expect): string {
   <?php if ($doneRef !== ''): ?>
   <div class="card ok">
     <h2>Application received</h2>
-    <p><?php if ($mailSent): ?>Your application and documents were emailed to our office.<?php else: ?>Your application is saved.<?php endif; ?>
+    <p>Your application is saved. The office package is sent only when the application is approved.
       <?php if ($applicantMailSent): ?> A confirmation email was sent to <?= bbls_h($doneEmail) ?>.<?php elseif (!$notifyCandidateChosen): ?> Candidate email notification was not requested.<?php elseif ($doneEmail !== ''): ?> We could not send the confirmation email to <?= bbls_h($doneEmail) ?> — please keep your reference and contact the office if needed.<?php endif; ?></p>
     <div class="ref"><?= bbls_h($doneRef) ?></div>
     <p>Application ID: <?= bbls_h($doneUser) ?></p>
