@@ -53,7 +53,7 @@ function pcvc_staff_level_clearance_catalog(): array
             'eci-malta-applications.php?status=approved' => 'Approved',
             'eci-malta-application.php' => 'Open public form',
         ]],
-        'bbls_c16' => ['group' => 'Study Abroad', 'label' => 'BBLS IMMIGRATION LAW FIRM INC. – WORK IN CANADA THROUGH THE FRANCOPHONE MOBILITY PROGRAM (C16)', 'items' => [
+        'bbls_c16' => ['group' => 'Study Abroad', 'label' => 'BBLS IMMIGRATION LAW FIRM INC', 'items' => [
             'bbls-c16-application.php?staff=1' => 'Add student',
             'bbls-c16-applications.php' => 'View applications',
             'bbls-c16-applications.php?status=pending' => 'Pending',

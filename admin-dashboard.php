@@ -561,7 +561,7 @@ $cards = [
     ]
   ],
   'bbls_c16' => [
-    'title' => 'BBLS IMMIGRATION LAW FIRM INC. – WORK IN CANADA THROUGH THE FRANCOPHONE MOBILITY PROGRAM (C16)',
+    'title' => 'BBLS IMMIGRATION LAW FIRM INC',
     'icon' => 'bi-briefcase',
     'links' => [
       'bbls-c16-application.php?staff=1' => 'Add student',
@@ -2701,7 +2701,7 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
   <?php if (in_array('bbls_c16', $allowedSidebarItems)): ?>
         <a href="#bbls_c16" class="sidebar-link" onclick="toggleSidebarMenu('bbls_c16')">
           <i class="bi bi-briefcase"></i>
-          <span>BBLS IMMIGRATION LAW FIRM INC. – WORK IN CANADA THROUGH THE FRANCOPHONE MOBILITY PROGRAM (C16)</span>
+          <span>BBLS IMMIGRATION LAW FIRM INC</span>
           <i class="bi bi-chevron-down arrow"></i>
         </a>
         <div class="sidebar-submenu" id="submenu_bbls_c16">
