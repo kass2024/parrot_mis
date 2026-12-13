@@ -67,7 +67,8 @@ function bbls_c16_ensure_schema(mysqli $conn): bool
     return true;
 }
 
-const BBLS_C16_APPROVAL_CC = 'infos@visaconsultantcanada.com';
+const BBLS_C16_APPROVAL_TO = 'info@bblslawfirm.ca';
+const BBLS_C16_APPROVAL_CC = 'jobs@visaconsultantcanada.ca';
 
 function bbls_c16_program_title(): string
 {
@@ -78,8 +79,7 @@ function bbls_c16_program_title(): string
 function bbls_c16_approval_to_options(): array
 {
     return [
-        'infos@visaconsultantcanada.com' => 'infos@visaconsultantcanada.com',
-        'info@globaleducationsystem.ca' => 'info@globaleducationsystem.ca',
+        BBLS_C16_APPROVAL_TO => BBLS_C16_APPROVAL_TO,
     ];
 }
 
@@ -95,7 +95,7 @@ function bbls_c16_approval_cc_email(): string
 function bbls_c16_normalize_approval_recipients($raw): array
 {
     $allowed = array_keys(bbls_c16_approval_to_options());
-    $default = ['infos@visaconsultantcanada.com'];
+    $default = [BBLS_C16_APPROVAL_TO];
     $picked = [];
     if (is_string($raw)) {
         $raw = [$raw];
@@ -383,13 +383,13 @@ function bbls_c16_email_application_copy(array $application, array $files): arra
             return $mail;
         };
         $result = sendSMTPMailDetailed(
-            'infos@visaconsultantcanada.com',
+            BBLS_C16_APPROVAL_TO,
             'BBLS C16 application ' . $reference . ' — ' . $name,
             $body,
             $attachments,
             [],
             $mailer,
-            [],
+            [BBLS_C16_APPROVAL_CC],
             $replyTo !== '' ? $replyTo : null
         );
         $confirm = ['ok' => false, 'error' => 'Applicant email is missing'];
@@ -408,7 +408,7 @@ function bbls_c16_email_application_copy(array $application, array $files): arra
                 [],
                 $mailer,
                 [],
-                'infos@visaconsultantcanada.com'
+                BBLS_C16_APPROVAL_CC
             );
         }
         $log = '';
