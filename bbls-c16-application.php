@@ -59,6 +59,7 @@ $doneRef = '';
 $doneUser = '';
 $doneEmail = '';
 $mailSent = false;
+$applicantMailSent = false;
 $proofTypes = bbls_c16_french_proof_types();
 $programTitle = bbls_c16_program_title();
 
@@ -220,6 +221,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $doneRef === '') {
         $doneUser = $userId;
         $doneEmail = $emailStr;
         $mailSent = !empty($emailResult['office']['ok']);
+        $applicantMailSent = !empty($emailResult['applicant']['ok']);
     } catch (Throwable $e) {
         $error = $e->getMessage();
     }
@@ -355,7 +357,8 @@ $selected = static function (string $key, string $expect): string {
   <?php if ($doneRef !== ''): ?>
   <div class="card ok">
     <h2>Application received</h2>
-    <p><?php if ($mailSent): ?>Your application and documents were emailed to our office.<?php else: ?>Your application is saved. If you do not receive a confirmation email, contact the office with your reference.<?php endif; ?><?php if ($doneEmail !== ''): ?> A confirmation was sent to <?= bbls_h($doneEmail) ?>.<?php endif; ?></p>
+    <p><?php if ($mailSent): ?>Your application and documents were emailed to our office.<?php else: ?>Your application is saved.<?php endif; ?>
+      <?php if ($applicantMailSent): ?> A confirmation email was sent to <?= bbls_h($doneEmail) ?>.<?php elseif ($doneEmail !== ''): ?> We could not send the confirmation email to <?= bbls_h($doneEmail) ?> — please keep your reference and contact the office if needed.<?php endif; ?></p>
     <div class="ref"><?= bbls_h($doneRef) ?></div>
     <p>Application ID: <?= bbls_h($doneUser) ?></p>
     <?php if ($isStaffAdd): ?>

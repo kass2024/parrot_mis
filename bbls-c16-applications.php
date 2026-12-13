@@ -59,12 +59,18 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                     if (!empty($result['ok'])) {
                         $conn->query('UPDATE bbls_c16_applications SET emailed_at = NOW() WHERE id = ' . $appId);
                         $notice = 'Approval email resent to ' . implode(', ', $result['recipients'] ?? $recipients) . ' (CC: ' . $ccEmail . ').';
+                        if (empty($result['applicant_ok'])) {
+                            $notice .= ' Applicant notice failed: ' . (string) ($result['applicant_error'] ?? 'unknown error') . '.';
+                        } else {
+                            $notice .= ' Applicant was also notified.';
+                        }
                     } else {
                         $error = 'Email failed: ' . (string) ($result['error'] ?? 'unknown error');
                     }
                 }
             } elseif (in_array($status, $allowed, true)) {
                 $note = trim((string) ($_POST['admin_notes'] ?? ''));
+                $previousStatus = (string) ($app['status'] ?? '');
                 $stmt = $conn->prepare('UPDATE bbls_c16_applications SET status = ?, admin_notes = ? WHERE id = ?');
                 if (!$stmt) {
                     $error = 'Could not update that application.';
@@ -73,16 +79,33 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                     $stmt->execute();
                     $stmt->close();
                     $notice = 'Application updated.';
+                    $app['status'] = $status;
+                    $app['admin_notes'] = $note;
 
                     if ($status === 'approved') {
-                        $app['status'] = 'approved';
                         $conn->query('UPDATE bbls_c16_applications SET email_attempted_at = NOW() WHERE id = ' . $appId);
                         $result = bbls_c16_send_approved_application($app, $recipients);
                         if (!empty($result['ok'])) {
                             $conn->query('UPDATE bbls_c16_applications SET emailed_at = NOW() WHERE id = ' . $appId);
                             $notice = 'Approved and emailed to ' . implode(', ', $result['recipients'] ?? $recipients) . ' (CC: ' . $ccEmail . ').';
+                            if (empty($result['applicant_ok'])) {
+                                $notice .= ' Applicant notice failed: ' . (string) ($result['applicant_error'] ?? 'unknown error') . '.';
+                            } else {
+                                $notice .= ' Applicant was also notified.';
+                            }
                         } else {
-                            $notice = 'Approved, but email failed: ' . (string) ($result['error'] ?? 'unknown error') . ' Use Resend email.';
+                            $notice = 'Approved, but office email failed: ' . (string) ($result['error'] ?? 'unknown error') . ' Use Resend email.';
+                            $applicantOnly = bbls_c16_notify_applicant($app, 'approved');
+                            if (!empty($applicantOnly['ok'])) {
+                                $notice .= ' Applicant approval notice was still sent.';
+                            }
+                        }
+                    } elseif ($status !== $previousStatus) {
+                        $applicantResult = bbls_c16_notify_applicant($app, $status);
+                        if (!empty($applicantResult['ok'])) {
+                            $notice = 'Status set to ' . str_replace('_', ' ', $status) . ' and applicant notified by email.';
+                        } else {
+                            $notice = 'Status updated, but applicant email failed: ' . (string) ($applicantResult['error'] ?? 'unknown error') . '.';
                         }
                     }
                 }

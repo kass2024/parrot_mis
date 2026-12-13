@@ -283,7 +283,23 @@ function bbls_c16_send_approved_application(array $row, ?array $toEmails = null)
             return ['ok' => false, 'error' => $err, 'recipients' => $recipients];
         }
 
-        return ['ok' => true, 'recipients' => $recipients];
+        $applicantNotify = bbls_c16_notify_applicant($row, 'approved');
+        if (empty($applicantNotify['ok'])) {
+            @file_put_contents(
+                $root . '/logs/bbls_c16_email.log',
+                date('c') . ' approval_applicant ' . $reference . ' ' . ($applicantNotify['error'] ?? 'send failed') . PHP_EOL,
+                FILE_APPEND
+            );
+
+            return [
+                'ok' => true,
+                'recipients' => $recipients,
+                'applicant_ok' => false,
+                'applicant_error' => (string) ($applicantNotify['error'] ?? 'applicant email failed'),
+            ];
+        }
+
+        return ['ok' => true, 'recipients' => $recipients, 'applicant_ok' => true];
     } catch (Throwable $e) {
         error_log('bbls c16 approval email failed: ' . $e->getMessage());
 
@@ -327,9 +343,114 @@ function bbls_c16_store_upload(?array $file, string $prefix, array $allowedExt, 
 }
 
 /**
+ * Notify the applicant about a submission or status change.
+ *
+ * @param array<string,mixed> $row
+ * @return array{ok:bool, error?:string, skipped?:bool}
+ */
+function bbls_c16_notify_applicant(array $row, string $stage): array
+{
+    try {
+        require_once __DIR__ . '/mail_smtp.php';
+        $to = trim((string) ($row['email'] ?? ''));
+        if ($to === '' || !filter_var($to, FILTER_VALIDATE_EMAIL)) {
+            return ['ok' => false, 'error' => 'Applicant email is missing', 'skipped' => true];
+        }
+
+        $esc = static function (string $value): string {
+            return htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
+        };
+        $reference = (string) ($row['reference_id'] ?? '');
+        $name = trim((string) ($row['title'] ?? '') . ' ' . (string) ($row['first_name'] ?? '') . ' ' . (string) ($row['last_name'] ?? ''));
+        if ($name === '') {
+            $name = 'Applicant';
+        }
+        $program = bbls_c16_program_title();
+        $stage = strtolower(trim($stage));
+
+        $subjects = [
+            'submitted' => 'We received your BBLS C16 application ' . $reference,
+            'pending' => 'BBLS C16 application ' . $reference . ' is pending review',
+            'under_review' => 'BBLS C16 application ' . $reference . ' is under review',
+            'approved' => 'Your BBLS C16 application ' . $reference . ' has been approved',
+            'rejected' => 'Update on your BBLS C16 application ' . $reference,
+        ];
+        $headlines = [
+            'submitted' => 'Application received',
+            'pending' => 'Application pending',
+            'under_review' => 'Application under review',
+            'approved' => 'Application approved',
+            'rejected' => 'Application update',
+        ];
+        $messages = [
+            'submitted' => 'Thank you. Your BBLS Francophone Mobility (C16) application and documents have been received. Our team will review them and contact you at this email address.',
+            'pending' => 'Your application is currently marked as pending. We will continue reviewing your file and update you by email.',
+            'under_review' => 'Your application is now under review. We are checking your details and supporting documents.',
+            'approved' => 'Good news — your application has been approved. Your package has been forwarded to BBLS Immigration Law Firm Inc. for the next step. Please keep this reference for your records.',
+            'rejected' => 'After review, your application was not approved at this time. If you have questions, reply to this email and include your reference number.',
+        ];
+        if (!isset($subjects[$stage], $messages[$stage])) {
+            return ['ok' => false, 'error' => 'Unknown applicant stage: ' . $stage];
+        }
+
+        $body = '<div style="font-family:Arial,sans-serif;color:#111;line-height:1.55">';
+        $body .= '<h2 style="margin:0 0 10px">' . $esc($headlines[$stage]) . '</h2>';
+        $body .= '<p>Dear ' . $esc($name) . ',</p>';
+        $body .= '<p>' . $esc($messages[$stage]) . '</p>';
+        $body .= '<p style="margin:16px 0 6px;color:#64748b;font-size:13px">Program</p>';
+        $body .= '<p style="margin:0 0 14px">' . $esc($program) . '</p>';
+        $body .= '<p style="margin:0 0 6px;color:#64748b;font-size:13px">Reference</p>';
+        $body .= '<p style="font-size:18px;font-weight:700;letter-spacing:.04em;margin:0 0 16px">' . $esc($reference) . '</p>';
+        if ($stage === 'approved') {
+            $body .= '<p>If you need anything further, reply to this email or contact <a href="mailto:'
+                . $esc(BBLS_C16_APPROVAL_CC) . '">' . $esc(BBLS_C16_APPROVAL_CC) . '</a>.</p>';
+        } else {
+            $body .= '<p>We will email you again when your application status changes.</p>';
+        }
+        $body .= '<p style="margin-top:18px">Parrot Canada Visa Consultant<br>on behalf of BBLS Immigration Law Firm Inc.</p>';
+        $body .= '</div>';
+
+        $result = sendSMTPMailDetailed(
+            $to,
+            $subjects[$stage],
+            $body,
+            [],
+            [],
+            static function () {
+                $mail = xander_create_phpmailer_applicant_sender();
+                $mail->isHTML(true);
+                $mail->CharSet = 'UTF-8';
+
+                return $mail;
+            },
+            [],
+            BBLS_C16_APPROVAL_CC
+        );
+
+        $root = dirname(__DIR__);
+        if (empty($result['ok'])) {
+            $err = (string) ($result['error'] ?? 'send failed');
+            @file_put_contents(
+                $root . '/logs/bbls_c16_email.log',
+                date('c') . ' applicant_' . $stage . ' ' . $reference . ' ' . $err . PHP_EOL,
+                FILE_APPEND
+            );
+
+            return ['ok' => false, 'error' => $err];
+        }
+
+        return ['ok' => true];
+    } catch (Throwable $e) {
+        error_log('bbls c16 applicant notify failed: ' . $e->getMessage());
+
+        return ['ok' => false, 'error' => $e->getMessage()];
+    }
+}
+
+/**
  * @param array<string,string> $application
  * @param array<string,string> $files
- * @return array{ok:bool, error?:string}
+ * @return array{ok:bool, error?:string, office?:array, applicant?:array}
  */
 function bbls_c16_email_application_copy(array $application, array $files): array
 {
@@ -392,38 +513,29 @@ function bbls_c16_email_application_copy(array $application, array $files): arra
             [BBLS_C16_APPROVAL_CC],
             $replyTo !== '' ? $replyTo : null
         );
-        $confirm = ['ok' => false, 'error' => 'Applicant email is missing'];
-        if ($replyTo !== '' && filter_var($replyTo, FILTER_VALIDATE_EMAIL)) {
-            $confirmBody = '<div style="font-family:Arial,sans-serif;color:#111;line-height:1.5">';
-            $confirmBody .= '<p>Dear ' . $esc($name) . ',</p>';
-            $confirmBody .= '<p>Your BBLS Francophone Mobility (C16) application has been received. Please keep this reference:</p>';
-            $confirmBody .= '<p style="font-size:18px;font-weight:700;letter-spacing:.04em">' . $esc($reference) . '</p>';
-            $confirmBody .= '<p>Our team will review your form and documents and contact you at this email address.</p>';
-            $confirmBody .= '<p>Parrot Canada Visa Consultant</p></div>';
-            $confirm = sendSMTPMailDetailed(
-                $replyTo,
-                'We received your BBLS C16 application ' . $reference,
-                $confirmBody,
-                [],
-                [],
-                $mailer,
-                [],
-                BBLS_C16_APPROVAL_CC
-            );
-        }
+        $confirm = bbls_c16_notify_applicant(
+            [
+                'email' => $replyTo,
+                'reference_id' => $reference,
+                'title' => (string) ($application['Title'] ?? ''),
+                'first_name' => (string) ($application['First name'] ?? ''),
+                'last_name' => (string) ($application['Last name'] ?? ''),
+            ],
+            'submitted'
+        );
         $log = '';
         if (empty($result['ok'])) {
             $log .= date('c') . ' office ' . $reference . ' ' . ($result['error'] ?? 'send failed') . PHP_EOL;
         }
         if (empty($confirm['ok'])) {
-            $log .= date('c') . ' applicant ' . $reference . ' ' . ($confirm['error'] ?? 'send failed') . PHP_EOL;
+            $log .= date('c') . ' applicant_submitted ' . $reference . ' ' . ($confirm['error'] ?? 'send failed') . PHP_EOL;
         }
         if ($log !== '') {
             @file_put_contents($root . '/logs/bbls_c16_email.log', $log, FILE_APPEND);
         }
 
         return [
-            'ok' => !empty($result['ok']),
+            'ok' => !empty($result['ok']) && !empty($confirm['ok']),
             'office' => $result,
             'applicant' => $confirm,
         ];
