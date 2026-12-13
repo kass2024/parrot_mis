@@ -123,7 +123,7 @@ function pcvc_staff_level_clearance_catalog(): array
             'francophonie-record-invoice.php' => 'Record Invoice',
         ]],
         'bbls_c16' => ['group' => 'Work Abroad', 'label' => 'BBLS IMMIGRATION LAW FIRM INC (under Francophone Mobility)', 'items' => [
-            'bbls-c16-application.php?staff=1' => 'Add student',
+            'bbls-c16-application.php?staff=1' => 'Add candidate',
             'bbls-c16-applications.php' => 'View applications',
             'bbls-c16-applications.php?status=pending' => 'Pending',
             'bbls-c16-applications.php?status=approved' => 'Approved',

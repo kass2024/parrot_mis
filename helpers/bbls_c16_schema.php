@@ -197,9 +197,9 @@ function bbls_c16_application_email_payload(array $row): array
 /**
  * @param array<string,mixed> $row
  * @param list<string>|null $toEmails
- * @return array{ok:bool, error?:string, recipients?:list<string>}
+ * @return array{ok:bool, error?:string, recipients?:list<string>, applicant_ok?:bool, applicant_error?:string, applicant_skipped?:bool}
  */
-function bbls_c16_send_approved_application(array $row, ?array $toEmails = null): array
+function bbls_c16_send_approved_application(array $row, ?array $toEmails = null, bool $notifyCandidate = true): array
 {
     try {
         require_once __DIR__ . '/mail_smtp.php';
@@ -283,6 +283,10 @@ function bbls_c16_send_approved_application(array $row, ?array $toEmails = null)
             return ['ok' => false, 'error' => $err, 'recipients' => $recipients];
         }
 
+        if (!$notifyCandidate) {
+            return ['ok' => true, 'recipients' => $recipients, 'applicant_ok' => true, 'applicant_skipped' => true];
+        }
+
         $applicantNotify = bbls_c16_notify_applicant($row, 'approved');
         if (empty($applicantNotify['ok'])) {
             @file_put_contents(
@@ -295,7 +299,7 @@ function bbls_c16_send_approved_application(array $row, ?array $toEmails = null)
                 'ok' => true,
                 'recipients' => $recipients,
                 'applicant_ok' => false,
-                'applicant_error' => (string) ($applicantNotify['error'] ?? 'applicant email failed'),
+                'applicant_error' => (string) ($applicantNotify['error'] ?? 'candidate email failed'),
             ];
         }
 
@@ -343,7 +347,7 @@ function bbls_c16_store_upload(?array $file, string $prefix, array $allowedExt, 
 }
 
 /**
- * Notify the applicant about a submission or status change.
+ * Notify the candidate about a submission or status change.
  *
  * @param array<string,mixed> $row
  * @return array{ok:bool, error?:string, skipped?:bool}
@@ -354,7 +358,7 @@ function bbls_c16_notify_applicant(array $row, string $stage): array
         require_once __DIR__ . '/mail_smtp.php';
         $to = trim((string) ($row['email'] ?? ''));
         if ($to === '' || !filter_var($to, FILTER_VALIDATE_EMAIL)) {
-            return ['ok' => false, 'error' => 'Applicant email is missing', 'skipped' => true];
+            return ['ok' => false, 'error' => 'Candidate email is missing', 'skipped' => true];
         }
 
         $esc = static function (string $value): string {
@@ -363,7 +367,7 @@ function bbls_c16_notify_applicant(array $row, string $stage): array
         $reference = (string) ($row['reference_id'] ?? '');
         $name = trim((string) ($row['title'] ?? '') . ' ' . (string) ($row['first_name'] ?? '') . ' ' . (string) ($row['last_name'] ?? ''));
         if ($name === '') {
-            $name = 'Applicant';
+            $name = 'Candidate';
         }
         $program = bbls_c16_program_title();
         $stage = strtolower(trim($stage));
@@ -452,7 +456,7 @@ function bbls_c16_notify_applicant(array $row, string $stage): array
  * @param array<string,string> $files
  * @return array{ok:bool, error?:string, office?:array, applicant?:array}
  */
-function bbls_c16_email_application_copy(array $application, array $files): array
+function bbls_c16_email_application_copy(array $application, array $files, bool $notifyCandidate = true): array
 {
     try {
         require_once __DIR__ . '/mail_smtp.php';
@@ -513,21 +517,24 @@ function bbls_c16_email_application_copy(array $application, array $files): arra
             [BBLS_C16_APPROVAL_CC],
             $replyTo !== '' ? $replyTo : null
         );
-        $confirm = bbls_c16_notify_applicant(
-            [
-                'email' => $replyTo,
-                'reference_id' => $reference,
-                'title' => (string) ($application['Title'] ?? ''),
-                'first_name' => (string) ($application['First name'] ?? ''),
-                'last_name' => (string) ($application['Last name'] ?? ''),
-            ],
-            'submitted'
-        );
+        $confirm = ['ok' => true, 'skipped' => true];
+        if ($notifyCandidate) {
+            $confirm = bbls_c16_notify_applicant(
+                [
+                    'email' => $replyTo,
+                    'reference_id' => $reference,
+                    'title' => (string) ($application['Title'] ?? ''),
+                    'first_name' => (string) ($application['First name'] ?? ''),
+                    'last_name' => (string) ($application['Last name'] ?? ''),
+                ],
+                'submitted'
+            );
+        }
         $log = '';
         if (empty($result['ok'])) {
             $log .= date('c') . ' office ' . $reference . ' ' . ($result['error'] ?? 'send failed') . PHP_EOL;
         }
-        if (empty($confirm['ok'])) {
+        if ($notifyCandidate && empty($confirm['ok'])) {
             $log .= date('c') . ' applicant_submitted ' . $reference . ' ' . ($confirm['error'] ?? 'send failed') . PHP_EOL;
         }
         if ($log !== '') {
@@ -535,7 +542,7 @@ function bbls_c16_email_application_copy(array $application, array $files): arra
         }
 
         return [
-            'ok' => !empty($result['ok']) && !empty($confirm['ok']),
+            'ok' => !empty($result['ok']) && (!$notifyCandidate || !empty($confirm['ok'])),
             'office' => $result,
             'applicant' => $confirm,
         ];

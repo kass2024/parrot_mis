@@ -54,15 +54,18 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 if ((string) ($app['status'] ?? '') !== 'approved') {
                     $error = 'Only approved applications can be emailed.';
                 } else {
+                    $notifyCandidate = (string) ($_POST['notify_candidate'] ?? '') === '1';
                     $conn->query('UPDATE bbls_c16_applications SET email_attempted_at = NOW() WHERE id = ' . $appId);
-                    $result = bbls_c16_send_approved_application($app, $recipients);
+                    $result = bbls_c16_send_approved_application($app, $recipients, $notifyCandidate);
                     if (!empty($result['ok'])) {
                         $conn->query('UPDATE bbls_c16_applications SET emailed_at = NOW() WHERE id = ' . $appId);
                         $notice = 'Approval email resent to ' . implode(', ', $result['recipients'] ?? $recipients) . ' (CC: ' . $ccEmail . ').';
-                        if (empty($result['applicant_ok'])) {
-                            $notice .= ' Applicant notice failed: ' . (string) ($result['applicant_error'] ?? 'unknown error') . '.';
+                        if (!empty($result['applicant_skipped'])) {
+                            $notice .= ' Candidate was not notified.';
+                        } elseif (empty($result['applicant_ok'])) {
+                            $notice .= ' Candidate notice failed: ' . (string) ($result['applicant_error'] ?? 'unknown error') . '.';
                         } else {
-                            $notice .= ' Applicant was also notified.';
+                            $notice .= ' Candidate was also notified.';
                         }
                     } else {
                         $error = 'Email failed: ' . (string) ($result['error'] ?? 'unknown error');
@@ -70,6 +73,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 }
             } elseif (in_array($status, $allowed, true)) {
                 $note = trim((string) ($_POST['admin_notes'] ?? ''));
+                $notifyCandidate = (string) ($_POST['notify_candidate'] ?? '') === '1';
                 $previousStatus = (string) ($app['status'] ?? '');
                 $stmt = $conn->prepare('UPDATE bbls_c16_applications SET status = ?, admin_notes = ? WHERE id = ?');
                 if (!$stmt) {
@@ -84,28 +88,36 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 
                     if ($status === 'approved') {
                         $conn->query('UPDATE bbls_c16_applications SET email_attempted_at = NOW() WHERE id = ' . $appId);
-                        $result = bbls_c16_send_approved_application($app, $recipients);
+                        $result = bbls_c16_send_approved_application($app, $recipients, $notifyCandidate);
                         if (!empty($result['ok'])) {
                             $conn->query('UPDATE bbls_c16_applications SET emailed_at = NOW() WHERE id = ' . $appId);
                             $notice = 'Approved and emailed to ' . implode(', ', $result['recipients'] ?? $recipients) . ' (CC: ' . $ccEmail . ').';
-                            if (empty($result['applicant_ok'])) {
-                                $notice .= ' Applicant notice failed: ' . (string) ($result['applicant_error'] ?? 'unknown error') . '.';
+                            if (!empty($result['applicant_skipped'])) {
+                                $notice .= ' Candidate was not notified.';
+                            } elseif (empty($result['applicant_ok'])) {
+                                $notice .= ' Candidate notice failed: ' . (string) ($result['applicant_error'] ?? 'unknown error') . '.';
                             } else {
-                                $notice .= ' Applicant was also notified.';
+                                $notice .= ' Candidate was also notified.';
                             }
                         } else {
                             $notice = 'Approved, but office email failed: ' . (string) ($result['error'] ?? 'unknown error') . ' Use Resend email.';
-                            $applicantOnly = bbls_c16_notify_applicant($app, 'approved');
-                            if (!empty($applicantOnly['ok'])) {
-                                $notice .= ' Applicant approval notice was still sent.';
+                            if ($notifyCandidate) {
+                                $applicantOnly = bbls_c16_notify_applicant($app, 'approved');
+                                if (!empty($applicantOnly['ok'])) {
+                                    $notice .= ' Candidate approval notice was still sent.';
+                                }
                             }
                         }
                     } elseif ($status !== $previousStatus) {
-                        $applicantResult = bbls_c16_notify_applicant($app, $status);
-                        if (!empty($applicantResult['ok'])) {
-                            $notice = 'Status set to ' . str_replace('_', ' ', $status) . ' and applicant notified by email.';
+                        if ($notifyCandidate) {
+                            $applicantResult = bbls_c16_notify_applicant($app, $status);
+                            if (!empty($applicantResult['ok'])) {
+                                $notice = 'Status set to ' . str_replace('_', ' ', $status) . ' and candidate notified by email.';
+                            } else {
+                                $notice = 'Status updated, but candidate email failed: ' . (string) ($applicantResult['error'] ?? 'unknown error') . '.';
+                            }
                         } else {
-                            $notice = 'Status updated, but applicant email failed: ' . (string) ($applicantResult['error'] ?? 'unknown error') . '.';
+                            $notice = 'Status set to ' . str_replace('_', ' ', $status) . '. Candidate was not notified.';
                         }
                     }
                 }
@@ -160,7 +172,7 @@ if (isset($_GET['export']) && (string) $_GET['export'] === 'pdf') {
             trim((string) ($row['title'] ?? '') . ' ' . (string) ($row['first_name'] ?? '') . ' ' . (string) ($row['last_name'] ?? ''))
         ) ?? '');
         if ($fullName === '') {
-            $fullName = 'Applicant';
+            $fullName = 'Candidate';
         }
         $email = trim((string) ($row['email'] ?? ''));
         $phone = trim((string) ($row['phone'] ?? ''));
@@ -194,7 +206,7 @@ if (isset($_GET['export']) && (string) $_GET['export'] === 'pdf') {
       <h1>BBLS C16 — Names &amp; contacts</h1>
       <p class="meta">' . htmlspecialchars($programTitle, ENT_QUOTES, 'UTF-8') . ' · '
         . htmlspecialchars($filterLabel, ENT_QUOTES, 'UTF-8')
-        . ' · ' . (int) count($rows) . ' applicant(s) · Generated ' . htmlspecialchars($generated, ENT_QUOTES, 'UTF-8') . '</p>
+        . ' · ' . (int) count($rows) . ' candidate(s) · Generated ' . htmlspecialchars($generated, ENT_QUOTES, 'UTF-8') . '</p>
       <table>
         <thead><tr><th>#</th><th>Full name</th><th>Contacts</th></tr></thead>
         <tbody>' . $htmlRows . '</tbody>
@@ -334,7 +346,7 @@ details summary { cursor:pointer; }
     </div>
     <div class="hero-actions">
       <a class="btn btn-pdf" href="<?= bbls_cell(bbls_export_pdf_href($statusFilter, $search)) ?>">PDF export</a>
-      <a class="btn btn-light" href="bbls-c16-application.php?staff=1">Add student</a>
+      <a class="btn btn-light" href="bbls-c16-application.php?staff=1">Add candidate</a>
     </div>
   </div>
 
@@ -410,7 +422,7 @@ details summary { cursor:pointer; }
   <div class="table-responsive panel">
     <table class="table table-sm align-middle mb-0">
       <thead class="table-light">
-        <tr><th>Student</th><th>French proof</th><th>Documents</th><th>Status</th><th>Actions</th></tr>
+        <tr><th>Candidate</th><th>French proof</th><th>Documents</th><th>Status</th><th>Actions</th></tr>
       </thead>
       <tbody>
       <?php if ($rows === []): ?>
@@ -442,19 +454,25 @@ details summary { cursor:pointer; }
             <?php if ($isApproved): ?>
               <br><small class="text-muted"><?= $emailedAt !== null && $emailedAt !== '' ? ('Email sent ' . bbls_cell((string) $emailedAt)) : (!empty($row['email_attempted_at']) ? 'Email unconfirmed' : 'Email pending') ?></small>
             <?php endif; ?>
-            <form method="post" class="d-flex gap-1 mt-2">
+            <form method="post" class="d-flex flex-column gap-1 mt-2">
               <input type="hidden" name="action" value="update_status">
               <input type="hidden" name="application_id" value="<?= $rowId ?>">
               <input type="hidden" name="admin_notes" value="<?= bbls_cell((string) ($row['admin_notes'] ?? '')) ?>">
               <?php foreach ($defaultRecipients as $email): ?>
               <input type="hidden" name="recipients[]" value="<?= bbls_cell($email) ?>">
               <?php endforeach; ?>
-              <select name="status" class="form-select form-select-sm">
-                <?php foreach (['pending', 'under_review', 'approved', 'rejected'] as $st): ?>
-                <option value="<?= $st ?>" <?= $row['status'] === $st ? 'selected' : '' ?>><?= str_replace('_', ' ', $st) ?></option>
-                <?php endforeach; ?>
-              </select>
-              <button class="btn btn-sm btn-outline-dark" type="submit">Save</button>
+              <div class="d-flex gap-1">
+                <select name="status" class="form-select form-select-sm">
+                  <?php foreach (['pending', 'under_review', 'approved', 'rejected'] as $st): ?>
+                  <option value="<?= $st ?>" <?= $row['status'] === $st ? 'selected' : '' ?>><?= str_replace('_', ' ', $st) ?></option>
+                  <?php endforeach; ?>
+                </select>
+                <button class="btn btn-sm btn-outline-dark" type="submit">Save</button>
+              </div>
+              <div class="form-check m-0">
+                <input class="form-check-input" type="checkbox" name="notify_candidate" value="1" id="notify_status_<?= $rowId ?>" checked>
+                <label class="form-check-label small" for="notify_status_<?= $rowId ?>">Notify candidate on this action</label>
+              </div>
             </form>
           </td>
           <td style="min-width:220px">
@@ -469,6 +487,10 @@ details summary { cursor:pointer; }
               </div>
               <?php endforeach; ?>
               <div class="small text-muted mb-1">CC: <?= bbls_cell($ccEmail) ?></div>
+              <div class="form-check m-0 mb-1">
+                <input class="form-check-input" type="checkbox" name="notify_candidate" value="1" id="notify_action_<?= $rowId ?>" checked>
+                <label class="form-check-label small" for="notify_action_<?= $rowId ?>">Notify candidate on this action</label>
+              </div>
               <?php if ($isApproved): ?>
               <input type="hidden" name="action" value="resend_email">
               <button class="btn btn-sm btn-outline-success" type="submit" onclick="return confirm('Resend approved application email with attachments to the checked addresses?');">Resend email</button>

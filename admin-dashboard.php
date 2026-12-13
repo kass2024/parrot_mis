@@ -564,7 +564,7 @@ $cards = [
     'title' => 'BBLS IMMIGRATION LAW FIRM INC',
     'icon' => 'bi-briefcase',
     'links' => [
-      'bbls-c16-application.php?staff=1' => 'Add student',
+      'bbls-c16-application.php?staff=1' => 'Add candidate',
       'bbls-c16-applications.php' => 'View applications',
     ]
   ],
@@ -2987,9 +2987,9 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
           <?php endif; ?>
           <?php if (in_array('bbls_c16', $allowedSidebarItems)): ?>
           <span class="menu-label">BBLS IMMIGRATION LAW FIRM INC</span>
-          <a href="#" onclick="return loadInFrame('bbls-c16-application.php?staff=1', 'Add BBLS C16 student')">
+          <a href="#" onclick="return loadInFrame('bbls-c16-application.php?staff=1', 'Add BBLS C16 candidate')">
             <i class="bi bi-person-plus"></i>
-            Add student
+            Add candidate
           </a>
           <a href="#" onclick="return loadInFrame('bbls-c16-applications.php', 'BBLS C16 applications')">
             <i class="bi bi-list-ul"></i>

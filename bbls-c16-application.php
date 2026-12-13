@@ -60,6 +60,7 @@ $doneUser = '';
 $doneEmail = '';
 $mailSent = false;
 $applicantMailSent = false;
+$notifyCandidateChosen = true;
 $proofTypes = bbls_c16_french_proof_types();
 $programTitle = bbls_c16_program_title();
 
@@ -191,6 +192,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $doneRef === '') {
         }
         $stmt->close();
 
+        $notifyCandidate = (string) ($_POST['notify_candidate'] ?? '') === '1';
+        $notifyCandidateChosen = $notifyCandidate;
         $emailResult = bbls_c16_email_application_copy(
             [
                 'Program' => $programTitle,
@@ -215,13 +218,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $doneRef === '') {
                 'passport' => $passport,
                 'photo' => $photo,
                 'french' => $french,
-            ]
+            ],
+            $notifyCandidate
         );
         $doneRef = $reference;
         $doneUser = $userId;
         $doneEmail = $emailStr;
         $mailSent = !empty($emailResult['office']['ok']);
-        $applicantMailSent = !empty($emailResult['applicant']['ok']);
+        $applicantMailSent = $notifyCandidate && !empty($emailResult['applicant']['ok']);
     } catch (Throwable $e) {
         $error = $e->getMessage();
     }
@@ -358,7 +362,7 @@ $selected = static function (string $key, string $expect): string {
   <div class="card ok">
     <h2>Application received</h2>
     <p><?php if ($mailSent): ?>Your application and documents were emailed to our office.<?php else: ?>Your application is saved.<?php endif; ?>
-      <?php if ($applicantMailSent): ?> A confirmation email was sent to <?= bbls_h($doneEmail) ?>.<?php elseif ($doneEmail !== ''): ?> We could not send the confirmation email to <?= bbls_h($doneEmail) ?> — please keep your reference and contact the office if needed.<?php endif; ?></p>
+      <?php if ($applicantMailSent): ?> A confirmation email was sent to <?= bbls_h($doneEmail) ?>.<?php elseif (!$notifyCandidateChosen): ?> Candidate email notification was not requested.<?php elseif ($doneEmail !== ''): ?> We could not send the confirmation email to <?= bbls_h($doneEmail) ?> — please keep your reference and contact the office if needed.<?php endif; ?></p>
     <div class="ref"><?= bbls_h($doneRef) ?></div>
     <p>Application ID: <?= bbls_h($doneUser) ?></p>
     <?php if ($isStaffAdd): ?>
@@ -375,7 +379,7 @@ $selected = static function (string $key, string $expect): string {
     <?php if ($isStaffAdd): ?><input type="hidden" name="staff_add" value="1"><?php endif; ?>
 
     <section class="card">
-      <h2>Applicant details</h2>
+      <h2>Candidate details</h2>
       <div class="grid">
         <div class="field">
           <label for="title">Title</label>
@@ -483,6 +487,10 @@ $selected = static function (string $key, string $expect): string {
     </section>
 
     <section class="card">
+      <label class="declare">
+        <input type="checkbox" name="notify_candidate" value="1"<?= (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || (string) ($_POST['notify_candidate'] ?? '') === '1') ? ' checked' : '' ?>>
+        <span>Notify the candidate by email after this application is submitted.</span>
+      </label>
       <label class="declare">
         <input type="checkbox" name="declare" value="1" required<?= (string) ($_POST['declare'] ?? '') === '1' ? ' checked' : '' ?>>
         <span>I confirm that the information and documents provided are true, clear, and complete, and I authorize BBLS Immigration Law Firm Inc. / Parrot Canada Visa Consultant to process this Francophone Mobility (C16) application.</span>
