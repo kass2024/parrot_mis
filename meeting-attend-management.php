@@ -110,7 +110,6 @@ $defaultMeetingAt = (new DateTime('now', new DateTimeZone(MEETING_ATTEND_TZ)))
 $formTitle = (string) ($editing['title'] ?? ($_POST['title'] ?? ''));
 $formJoin = (string) ($editing['join_url'] ?? ($_POST['join_url'] ?? ''));
 $formNotes = (string) ($editing['notes'] ?? ($_POST['notes'] ?? ''));
-$formEvery = (string) ($editing['remind_every_minutes'] ?? ($_POST['remind_every_minutes'] ?? '120'));
 $formWhen = $defaultMeetingAt;
 if ($editing) {
     try {
@@ -220,6 +219,25 @@ textarea:focus,
 textarea { min-height:88px; resize:vertical; }
 .field { margin-bottom:14px; }
 .row2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.schedule-card {
+  border:1px solid #c8e6d3; border-radius:16px; padding:14px 14px 12px;
+  background:linear-gradient(180deg,#f3fbf6,#fff); margin-bottom:14px;
+}
+.schedule-card h3 {
+  margin:0 0 4px; font:800 13px/1.2 Sora,Manrope,sans-serif; letter-spacing:-.02em; color:var(--green-deep);
+}
+.schedule-card p { margin:0 0 10px; color:var(--muted); font-size:12px; font-weight:650; }
+.schedule-list { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+.schedule-list li {
+  display:grid; grid-template-columns:auto 1fr; gap:10px; align-items:start;
+  padding:8px 10px; border-radius:12px; background:#fff; border:1px solid #e2efe7;
+}
+.schedule-dot {
+  width:10px; height:10px; border-radius:50%; margin-top:4px;
+  background:var(--green); box-shadow:0 0 0 4px rgba(21,128,61,.12);
+}
+.schedule-list strong { display:block; font-size:13px; letter-spacing:-.01em; }
+.schedule-list span { display:block; color:var(--muted); font-size:12px; font-weight:650; margin-top:2px; }
 .staff-panel {
   border:1px solid var(--line); border-radius:16px; overflow:hidden; background:#fbfefc;
 }
@@ -319,6 +337,20 @@ textarea { min-height:88px; resize:vertical; }
   .grid,.row2,.staff-toolbar { grid-template-columns:1fr; }
   .hero,.card-head { flex-direction:column; align-items:flex-start; }
   .staff-tools { justify-content:flex-start; }
+  .wrap { padding:14px 12px 40px; }
+  .hero { padding:14px; border-radius:18px; }
+  .card { padding:16px; border-radius:18px; }
+  .staff-box { max-height:min(52vh, 360px); }
+  .actions { justify-content:stretch; }
+  .actions .btn, .actions button.action { flex:1 1 auto; justify-content:center; }
+  .meeting .actions { flex-direction:column; }
+  .meeting .actions form { width:100%; }
+  .meeting .actions .btn, .meeting .actions button.action { width:100%; }
+}
+@media (max-width:560px){
+  .hero h1 { font-size:1.4rem; }
+  .stat-pill { align-self:flex-start; }
+  .schedule-list li { grid-template-columns:auto 1fr; }
 }
 </style>
 </head>
@@ -328,9 +360,10 @@ textarea { min-height:88px; resize:vertical; }
     <div>
       <div class="hero-kicker"><i></i><?= meeting_attend_h($company) ?> · Kigali time</div>
       <h1>Meeting Attend Management</h1>
-      <p>Schedule staff meetings, pick who must attend, and keep reminding by email and WhatsApp until the meeting starts.</p>
+      <p>Schedule staff meetings and auto-remind attendees by email and WhatsApp — twice a day from 2 days before, then 1 hour and 10 minutes before start.</p>
     </div>
     <div class="hero-actions">
+      <a class="btn btn-primary" href="#meetingForm">+ Create meeting</a>
       <a class="btn btn-ghost" href="francophonie-meeting-invitation.php">Open Meeting Invitation</a>
     </div>
   </div>
@@ -343,7 +376,7 @@ textarea { min-height:88px; resize:vertical; }
       <div class="card-head">
         <div>
           <h2><?= $editing ? 'Edit meeting' : 'Create meeting' ?></h2>
-          <p class="sub">Reminders keep going until 30 minutes after the start time.</p>
+          <p class="sub">Smart reminders stop 30 minutes after the meeting starts.</p>
         </div>
         <span class="stat-pill" id="selectedCountPill"><?= (int) $selectedCount ?> selected</span>
       </div>
@@ -352,20 +385,42 @@ textarea { min-height:88px; resize:vertical; }
         <input type="hidden" name="csrf_token" value="<?= meeting_attend_h((string) $_SESSION['csrf_token']) ?>">
         <input type="hidden" name="action" value="save">
         <input type="hidden" name="id" value="<?= (int) ($editing['id'] ?? 0) ?>">
+        <input type="hidden" name="remind_every_minutes" value="120">
 
         <div class="field">
           <label class="field-label" for="title">Meeting name</label>
           <input id="title" type="text" name="title" required maxlength="220" value="<?= meeting_attend_h($formTitle) ?>" placeholder="e.g. Weekly admissions standup">
         </div>
-        <div class="row2">
-          <div class="field">
-            <label class="field-label" for="meeting_at">Meeting time (Kigali)</label>
-            <input id="meeting_at" type="datetime-local" name="meeting_at" required value="<?= meeting_attend_h($formWhen) ?>">
-          </div>
-          <div class="field">
-            <label class="field-label" for="remind_every_minutes">Remind every (minutes)</label>
-            <input id="remind_every_minutes" type="number" name="remind_every_minutes" min="15" max="1440" step="15" value="<?= meeting_attend_h($formEvery) ?>">
-          </div>
+        <div class="field">
+          <label class="field-label" for="meeting_at">Meeting time (Kigali)</label>
+          <input id="meeting_at" type="datetime-local" name="meeting_at" required value="<?= meeting_attend_h($formWhen) ?>">
+        </div>
+        <div class="schedule-card" aria-label="Reminder schedule">
+          <h3>Automatic reminder schedule</h3>
+          <p>Each attendee is nudged by email and WhatsApp on these slots (Kigali time).</p>
+          <ul class="schedule-list">
+            <li>
+              <span class="schedule-dot" aria-hidden="true"></span>
+              <div>
+                <strong>Twice a day · 2 days before</strong>
+                <span>09:00 and 17:00 on the two calendar days before the meeting</span>
+              </div>
+            </li>
+            <li>
+              <span class="schedule-dot" aria-hidden="true"></span>
+              <div>
+                <strong>1 hour before</strong>
+                <span>Final prep nudge sixty minutes before start</span>
+              </div>
+            </li>
+            <li>
+              <span class="schedule-dot" aria-hidden="true"></span>
+              <div>
+                <strong>10 minutes before</strong>
+                <span>Last call so people join on time</span>
+              </div>
+            </li>
+          </ul>
         </div>
         <div class="field">
           <label class="field-label" for="join_url">Joining link</label>
@@ -465,7 +520,7 @@ textarea { min-height:88px; resize:vertical; }
       <div class="card-head">
         <div>
           <h2>Scheduled meetings</h2>
-          <p class="sub">Active meetings nudge attendees by email and WhatsApp on your interval.</p>
+          <p class="sub">Smart slots: twice daily from 2 days before, then 1 hour and 10 minutes before.</p>
         </div>
         <span class="stat-pill"><?= count($meetings) ?> meeting<?= count($meetings) === 1 ? '' : 's' ?></span>
       </div>
@@ -475,7 +530,12 @@ textarea { min-height:88px; resize:vertical; }
       <?php endif; ?>
 
       <?php foreach ($meetings as $meeting): ?>
-        <?php $isActive = (int) ($meeting['active'] ?? 0) === 1; ?>
+        <?php
+          $isActive = (int) ($meeting['active'] ?? 0) === 1;
+          $nextSlot = meeting_attend_next_slot($meeting);
+          $sentSlots = meeting_attend_slots_sent_map($meeting);
+          $sentCount = count($sentSlots);
+        ?>
         <article class="meeting">
           <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
             <div>
@@ -487,9 +547,14 @@ textarea { min-height:88px; resize:vertical; }
           </div>
           <div class="chips">
             <span class="chip"><?= (int) ($meeting['attendee_count'] ?? 0) ?> attendee(s)</span>
-            <span class="chip">Every <?= (int) ($meeting['remind_every_minutes'] ?? 120) ?> min</span>
+            <span class="chip"><?= (int) $sentCount ?> slot(s) sent</span>
+            <?php if ($nextSlot): ?>
+              <span class="chip">Next: <?= meeting_attend_h((string) $nextSlot['label']) ?> · <?= meeting_attend_h($nextSlot['at']->format('D M j, g:i A')) ?></span>
+            <?php else: ?>
+              <span class="chip">All smart slots done</span>
+            <?php endif; ?>
             <?php if (!empty($meeting['last_reminder_at'])): ?>
-              <span class="chip">Last reminder UTC <?= meeting_attend_h((string) $meeting['last_reminder_at']) ?></span>
+              <span class="chip">Last UTC <?= meeting_attend_h((string) $meeting['last_reminder_at']) ?></span>
             <?php endif; ?>
           </div>
           <div class="actions" style="justify-content:flex-start;margin-top:12px">

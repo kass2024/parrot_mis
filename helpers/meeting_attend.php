@@ -68,6 +68,14 @@ function meeting_attend_ensure_schema(mysqli $conn): void
             KEY idx_meeting_attend_log_meeting (meeting_id, sent_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
     );
+    // JSON map of reminder slot keys already delivered (smart schedule).
+    $col = @$conn->query("SHOW COLUMNS FROM meeting_attend_meetings LIKE 'reminder_slots_sent'");
+    if ($col && $col->num_rows === 0) {
+        @$conn->query('ALTER TABLE meeting_attend_meetings ADD COLUMN reminder_slots_sent JSON NULL AFTER last_reminder_at');
+    }
+    if ($col instanceof mysqli_result) {
+        $col->free();
+    }
 }
 
 function meeting_attend_h(string $value): string
@@ -346,7 +354,143 @@ function meeting_attend_delete(mysqli $conn, int $id): bool
     return (bool) $ok;
 }
 
-function meeting_attend_message_body(array $meeting, string $attendeeName): string
+/**
+ * Smart reminder slots (Kigali):
+ * - Twice a day (09:00 & 17:00) on the two calendar days before the meeting
+ * - 1 hour before start
+ * - 10 minutes before start
+ *
+ * @return list<array{key:string,label:string,at:DateTime,window_minutes:int}>
+ */
+function meeting_attend_build_slots(DateTime $meetingDt): array
+{
+    $tz = $meetingDt->getTimezone();
+    $slots = [];
+
+    $meetingDay = (clone $meetingDt)->setTime(0, 0, 0);
+    for ($dayOffset = 2; $dayOffset >= 1; $dayOffset--) {
+        $day = (clone $meetingDay)->modify('-' . $dayOffset . ' days');
+        foreach ([9 => 'morning', 17 => 'evening'] as $hour => $part) {
+            $at = (clone $day)->setTime($hour, 0, 0);
+            if ($at >= $meetingDt) {
+                continue;
+            }
+            $slots[] = [
+                'key' => sprintf('day_%s_%s', $at->format('Ymd'), $part),
+                'label' => $dayOffset === 2
+                    ? ($hour === 9 ? '2 days before · morning' : '2 days before · evening')
+                    : ($hour === 9 ? '1 day before · morning' : '1 day before · evening'),
+                'at' => $at,
+                'window_minutes' => 90,
+            ];
+        }
+    }
+
+    $hourBefore = (clone $meetingDt)->modify('-60 minutes');
+    $slots[] = [
+        'key' => 'h1_' . $meetingDt->format('YmdHi'),
+        'label' => '1 hour before',
+        'at' => $hourBefore,
+        'window_minutes' => 20,
+    ];
+
+    $tenBefore = (clone $meetingDt)->modify('-10 minutes');
+    $slots[] = [
+        'key' => 'm10_' . $meetingDt->format('YmdHi'),
+        'label' => '10 minutes before',
+        'at' => $tenBefore,
+        'window_minutes' => 8,
+    ];
+
+    usort($slots, static fn ($a, $b) => $a['at'] <=> $b['at']);
+
+    return $slots;
+}
+
+/**
+ * @return array<string,bool>
+ */
+function meeting_attend_slots_sent_map(array $meeting): array
+{
+    $raw = $meeting['reminder_slots_sent'] ?? null;
+    if (is_string($raw) && $raw !== '') {
+        $decoded = json_decode($raw, true);
+        if (is_array($decoded)) {
+            $out = [];
+            foreach ($decoded as $k => $v) {
+                if ($v) {
+                    $out[(string) $k] = true;
+                }
+            }
+
+            return $out;
+        }
+    }
+    if (is_array($raw)) {
+        $out = [];
+        foreach ($raw as $k => $v) {
+            if ($v) {
+                $out[(string) $k] = true;
+            }
+        }
+
+        return $out;
+    }
+
+    return [];
+}
+
+function meeting_attend_mark_slot_sent(mysqli $conn, int $meetingId, string $slotKey, array $existing): void
+{
+    $existing[$slotKey] = true;
+    $json = json_encode($existing, JSON_UNESCAPED_UNICODE);
+    $st = $conn->prepare(
+        'UPDATE meeting_attend_meetings
+         SET reminder_slots_sent = ?, last_reminder_at = UTC_TIMESTAMP()
+         WHERE id = ? LIMIT 1'
+    );
+    if ($st) {
+        $st->bind_param('si', $json, $meetingId);
+        $st->execute();
+        $st->close();
+    }
+}
+
+/**
+ * Next upcoming unsent slot for display (or null).
+ *
+ * @return array{key:string,label:string,at:DateTime}|null
+ */
+function meeting_attend_next_slot(array $meeting): ?array
+{
+    try {
+        $meetingDt = new DateTime(
+            (string) $meeting['meeting_at'],
+            new DateTimeZone((string) ($meeting['timezone'] ?? MEETING_ATTEND_TZ))
+        );
+    } catch (Throwable $e) {
+        return null;
+    }
+    $now = new DateTime('now', $meetingDt->getTimezone());
+    $sent = meeting_attend_slots_sent_map($meeting);
+    foreach (meeting_attend_build_slots($meetingDt) as $slot) {
+        if (!empty($sent[$slot['key']])) {
+            continue;
+        }
+        if ($slot['at'] > $now) {
+            return $slot;
+        }
+        // Still show overdue unsent slots as "due now"
+        $windowEnd = (clone $slot['at'])->modify('+' . (int) $slot['window_minutes'] . ' minutes');
+        if ($now <= $windowEnd) {
+            return $slot;
+        }
+    }
+
+    return null;
+}
+
+function meeting_attend_message_body(array $meeting, string $attendeeName, string $slotLabel = ''): string
 {
     $company = meeting_attend_company_name();
     $when = meeting_attend_format_kigali((string) ($meeting['meeting_at'] ?? ''));
@@ -361,6 +505,9 @@ function meeting_attend_message_body(array $meeting, string $attendeeName): stri
         '• When: ' . $when,
         '• Join: ' . $url,
     ];
+    if ($slotLabel !== '') {
+        $lines[] = '• Reminder: ' . $slotLabel;
+    }
     if ($notes !== '') {
         $lines[] = '• Note: ' . $notes;
     }
@@ -371,7 +518,7 @@ function meeting_attend_message_body(array $meeting, string $attendeeName): stri
     return implode("\n", $lines);
 }
 
-function meeting_attend_email_html(array $meeting, string $attendeeName): string
+function meeting_attend_email_html(array $meeting, string $attendeeName, string $slotLabel = ''): string
 {
     $company = meeting_attend_h(meeting_attend_company_name());
     $when = meeting_attend_h(meeting_attend_format_kigali((string) ($meeting['meeting_at'] ?? '')));
@@ -382,6 +529,10 @@ function meeting_attend_email_html(array $meeting, string $attendeeName): string
     $html = '<div style="font-family:Arial,sans-serif;color:#111;line-height:1.5;max-width:560px">';
     $html .= '<p>Hello ' . $name . ',</p>';
     $html .= '<p>This is a meeting reminder from <strong>' . $company . '</strong>.</p>';
+    if ($slotLabel !== '') {
+        $html .= '<p style="display:inline-block;background:#ecfdf3;color:#166534;border:1px solid #bbf7d0;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:700">'
+            . meeting_attend_h($slotLabel) . '</p>';
+    }
     $html .= '<p style="font-size:18px;font-weight:700;margin:0 0 8px">' . $title . '</p>';
     $html .= '<p style="margin:0 0 6px"><strong>When (Kigali):</strong> ' . $when . '</p>';
     $html .= '<p style="margin:0 0 12px"><strong>Join link:</strong><br><a href="' . $url . '">' . $url . '</a></p>';
@@ -389,7 +540,7 @@ function meeting_attend_email_html(array $meeting, string $attendeeName): string
         $html .= '<p><strong>Note:</strong> ' . meeting_attend_h($notes) . '</p>';
     }
     $html .= '<p><a href="' . $url . '" style="display:inline-block;background:#15803d;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:700">Join meeting</a></p>';
-    $html .= '<p style="color:#64748b;font-size:13px">You will keep receiving reminders until the meeting time.</p>';
+    $html .= '<p style="color:#64748b;font-size:13px">Reminders: twice a day starting 2 days before, then 1 hour and 10 minutes before the meeting.</p>';
     $html .= '<p>' . $company . '</p></div>';
 
     return $html;
@@ -457,26 +608,28 @@ function meeting_attend_log(
 
 /**
  * Send reminders for one meeting (email + WhatsApp).
+ * Uses smart slots unless $force (manual "Remind now").
  *
- * @return array{emails:int,whatsapp:int,skipped:bool,reason:string}
+ * @return array{emails:int,whatsapp:int,skipped:bool,reason:string,slot?:string}
  */
 function meeting_attend_send_meeting_reminders(mysqli $conn, array $meeting, bool $force = false): array
 {
-    $out = ['emails' => 0, 'whatsapp' => 0, 'skipped' => false, 'reason' => ''];
+    $out = ['emails' => 0, 'whatsapp' => 0, 'skipped' => false, 'reason' => '', 'slot' => ''];
     $meetingId = (int) ($meeting['id'] ?? 0);
     if ($meetingId < 1 || (int) ($meeting['active'] ?? 0) !== 1) {
         $out['skipped'] = true;
         $out['reason'] = 'inactive';
         return $out;
     }
+    $tzName = (string) ($meeting['timezone'] ?? MEETING_ATTEND_TZ);
     try {
-        $meetingDt = new DateTime((string) $meeting['meeting_at'], new DateTimeZone((string) ($meeting['timezone'] ?? MEETING_ATTEND_TZ)));
+        $meetingDt = new DateTime((string) $meeting['meeting_at'], new DateTimeZone($tzName));
     } catch (Throwable $e) {
         $out['skipped'] = true;
         $out['reason'] = 'bad_time';
         return $out;
     }
-    $now = new DateTime('now', new DateTimeZone((string) ($meeting['timezone'] ?? MEETING_ATTEND_TZ)));
+    $now = new DateTime('now', new DateTimeZone($tzName));
     // Stop reminding 30 minutes after start.
     $stopAt = (clone $meetingDt)->modify('+30 minutes');
     if (!$force && $now > $stopAt) {
@@ -484,21 +637,42 @@ function meeting_attend_send_meeting_reminders(mysqli $conn, array $meeting, boo
         $out['reason'] = 'ended';
         return $out;
     }
-    $every = max(15, (int) ($meeting['remind_every_minutes'] ?? 120));
-    $last = (string) ($meeting['last_reminder_at'] ?? '');
-    if (!$force && $last !== '') {
-        try {
-            $lastDt = new DateTime($last, new DateTimeZone('UTC'));
-            $lastLocal = $lastDt->setTimezone(new DateTimeZone((string) ($meeting['timezone'] ?? MEETING_ATTEND_TZ)));
-            $diffMin = (int) floor(($now->getTimestamp() - $lastLocal->getTimestamp()) / 60);
-            if ($diffMin < $every) {
-                $out['skipped'] = true;
-                $out['reason'] = 'too_soon';
-                return $out;
+
+    $sentMap = meeting_attend_slots_sent_map($meeting);
+    $slotLabel = 'Manual reminder';
+    $slotKey = 'manual_' . $now->format('YmdHis');
+
+    if (!$force) {
+        $dueSlot = null;
+        foreach (meeting_attend_build_slots($meetingDt) as $slot) {
+            if (!empty($sentMap[$slot['key']])) {
+                continue;
             }
-        } catch (Throwable $e) {
-            // continue
+            $windowEnd = (clone $slot['at'])->modify('+' . max(1, (int) $slot['window_minutes']) . ' minutes');
+            // Due when we are at/after the slot time and still inside the delivery window.
+            if ($now >= $slot['at'] && $now <= $windowEnd) {
+                $dueSlot = $slot;
+                break;
+            }
+            // Catch up: if we missed the window but never sent and meeting not started yet,
+            // allow a late catch-up until meeting start for day slots only.
+            if (
+                $now > $windowEnd
+                && $now < $meetingDt
+                && str_starts_with((string) $slot['key'], 'day_')
+            ) {
+                $dueSlot = $slot;
+                break;
+            }
         }
+        if ($dueSlot === null) {
+            $out['skipped'] = true;
+            $out['reason'] = 'no_slot_due';
+            return $out;
+        }
+        $slotKey = (string) $dueSlot['key'];
+        $slotLabel = (string) $dueSlot['label'];
+        $out['slot'] = $slotLabel;
     }
 
     $attendees = meeting_attend_attendees($conn, $meetingId);
@@ -509,9 +683,18 @@ function meeting_attend_send_meeting_reminders(mysqli $conn, array $meeting, boo
         $phone = trim((string) ($attendee['phone'] ?? ''));
 
         if ((int) ($attendee['remind_email'] ?? 1) === 1 && $email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            $subject = 'Meeting reminder: ' . (string) ($meeting['title'] ?? 'Meeting') . ' — ' . meeting_attend_format_kigali((string) $meeting['meeting_at']);
-            $ok = @sendSMTPMail($email, $subject, meeting_attend_email_html($meeting, $name));
-            meeting_attend_log($conn, $meetingId, $attendeeId, 'email', $ok ? 'sent' : 'failed', $ok ? '' : 'send failed');
+            $subject = 'Meeting reminder (' . $slotLabel . '): '
+                . (string) ($meeting['title'] ?? 'Meeting') . ' — '
+                . meeting_attend_format_kigali((string) $meeting['meeting_at']);
+            $ok = @sendSMTPMail($email, $subject, meeting_attend_email_html($meeting, $name, $slotLabel));
+            meeting_attend_log(
+                $conn,
+                $meetingId,
+                $attendeeId,
+                'email',
+                $ok ? 'sent' : 'failed',
+                $ok ? ('slot:' . $slotKey) : 'send failed'
+            );
             if ($ok) {
                 $out['emails']++;
                 $conn->query('UPDATE meeting_attend_attendees SET last_email_at = UTC_TIMESTAMP() WHERE id = ' . $attendeeId);
@@ -519,14 +702,14 @@ function meeting_attend_send_meeting_reminders(mysqli $conn, array $meeting, boo
         }
 
         if ((int) ($attendee['remind_whatsapp'] ?? 1) === 1 && $phone !== '') {
-            $wa = meeting_attend_send_whatsapp($phone, meeting_attend_message_body($meeting, $name));
+            $wa = meeting_attend_send_whatsapp($phone, meeting_attend_message_body($meeting, $name, $slotLabel));
             meeting_attend_log(
                 $conn,
                 $meetingId,
                 $attendeeId,
                 'whatsapp',
                 !empty($wa['sent']) ? 'sent' : 'failed',
-                (string) ($wa['error'] ?? '')
+                !empty($wa['sent']) ? ('slot:' . $slotKey) : (string) ($wa['error'] ?? '')
             );
             if (!empty($wa['sent'])) {
                 $out['whatsapp']++;
@@ -535,11 +718,15 @@ function meeting_attend_send_meeting_reminders(mysqli $conn, array $meeting, boo
         }
     }
 
-    $upd = $conn->prepare('UPDATE meeting_attend_meetings SET last_reminder_at = UTC_TIMESTAMP() WHERE id = ?');
-    if ($upd) {
-        $upd->bind_param('i', $meetingId);
-        $upd->execute();
-        $upd->close();
+    if (!$force) {
+        meeting_attend_mark_slot_sent($conn, $meetingId, $slotKey, $sentMap);
+    } else {
+        $upd = $conn->prepare('UPDATE meeting_attend_meetings SET last_reminder_at = UTC_TIMESTAMP() WHERE id = ?');
+        if ($upd) {
+            $upd->bind_param('i', $meetingId);
+            $upd->execute();
+            $upd->close();
+        }
     }
 
     return $out;
