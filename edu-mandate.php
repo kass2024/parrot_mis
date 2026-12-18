@@ -112,6 +112,7 @@ h2 { font-size: 1.15rem; margin: 0 0 12px; }
 form, .receipt { padding: 24px 28px; background: #fff; border: 1px solid #d9e4d8; border-radius: 0 0 14px 14px; }
 section + section { margin-top: 24px; padding-top: 20px; border-top: 1px solid #d9e4d8; }
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
+.fields [hidden] { display: none; }
 .wide { grid-column: 1 / -1; }
 label { display: block; font-weight: 600; }
 input, select { display: block; width: 100%; min-height: 42px; margin-top: 4px; padding: 8px; border: 1px solid #9aaa9e; border-radius: 5px; background: white; color: inherit; font: inherit; }
@@ -237,9 +238,10 @@ button:disabled { opacity: .65; cursor: default; }
             const result = await response.json();
             if (requestNumber !== activeRequest) return;
             programs = result;
-            setOptions(program, 'Choose a program', programs.map(item =>
-                [item.id, [item.title, item.study_level, item.campus].filter(Boolean).join(' · ')]
-            ), selectedProgram);
+            setOptions(program, 'Choose a program', programs.map(item => {
+                const level = item.study_level === 'Not specified' ? '' : item.study_level;
+                return [item.id, [item.title, level, item.campus].filter(Boolean).join(' · ')];
+            }), selectedProgram);
             status.textContent = programs.length ? '' : 'No programs listed for this institution.';
             updateSpecializations(selectedSpecialization);
         } catch {
