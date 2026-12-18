@@ -32,9 +32,15 @@ input, select {
 input::placeholder { color: #596b62; }
 select:disabled { color: #52665e; background: #f4f7f5; }
 :focus-visible { outline: 2px solid #23755e; outline-offset: 2px; }
-.option-search { background: #f3f8f5; }
-.option-search:disabled { background: #f4f7f5; }
-.searchable-field small { display: block; }
+.study-fields .select2-container { margin-top: 5px; }
+.study-fields .select2-selection--single { display: flex; align-items: center; min-height: 44px; height: auto; border-color: #aebfb4; border-radius: 7px; }
+.study-fields .select2-container .select2-selection__rendered { width: 100%; padding-left: 11px; padding-right: 28px; color: var(--ink); }
+.study-fields .select2-container .select2-selection__placeholder { color: var(--muted); }
+.study-fields .select2-container--disabled .select2-selection--single { background: #f4f7f5; }
+.study-fields .select2-container .select2-selection__arrow { height: 42px; right: 5px; }
+.study-fields .select2-selection:focus-visible { outline: 2px solid #23755e; outline-offset: 2px; }
+.mandate-public .select2-search--dropdown .select2-search__field { min-height: 38px; margin: 0; border-color: #aebfb4; }
+.mandate-public .select2-results__option--highlighted.select2-results__option--selectable { background: var(--green); }
 .required-label { margin-left: 4px; color: #1d624b; font-size: .79rem; font-weight: 700; }
 .hint { margin: 5px 0 0; color: var(--muted); font-size: .88rem; }
 .hint:empty { display: none; }

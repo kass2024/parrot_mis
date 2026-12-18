@@ -141,7 +141,8 @@ $jsonFlags = JSON_THROW_ON_ERROR | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS |
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= edu_mandate_html(EDU_MANDATE_TITLE) ?></title>
-<link rel="stylesheet" href="assets/edu-mandate/form.css?v=3">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css">
+<link rel="stylesheet" href="assets/edu-mandate/form.css?v=4">
 </head>
 <body>
 <main class="mandate-shell mandate-public">
@@ -174,31 +175,22 @@ $jsonFlags = JSON_THROW_ON_ERROR | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS |
             <section class="panel" aria-labelledby="study-title">
                 <h2 id="study-title">Study choice</h2>
                 <div class="fields study-fields">
-                    <div class="searchable-field">
+                    <div>
                         <label for="country">Study destination</label>
-                        <input type="search" id="country-search" class="option-search" aria-label="Search study destinations"
-                            aria-controls="country" aria-describedby="country-search-status" placeholder="Search countries" autocomplete="off" disabled>
                         <select id="country" name="country" required>
                             <option value="">Choose a country</option>
                             <?php foreach ($countries as $country): ?>
                                 <option value="<?= edu_mandate_html($country) ?>" <?= ($values['country'] ?? '') === $country ? 'selected' : '' ?>><?= edu_mandate_html($country) ?></option>
                             <?php endforeach; ?>
                         </select>
-                        <small id="country-search-status" class="hint" role="status"></small>
                     </div>
-                    <div class="searchable-field">
+                    <div>
                         <label for="institution">University or institution</label>
-                        <input type="search" id="institution-search" class="option-search" aria-label="Search universities or institutions"
-                            aria-controls="institution" aria-describedby="institution-search-status" placeholder="Search institutions" autocomplete="off" disabled>
                         <select id="institution" name="institution" required disabled><option value="">Choose an institution</option></select>
-                        <small id="institution-search-status" class="hint" role="status"></small>
                     </div>
-                    <div class="searchable-field wide">
+                    <div class="wide">
                         <label for="program">Program</label>
-                        <input type="search" id="program-search" class="option-search" aria-label="Search programs"
-                            aria-controls="program" aria-describedby="program-search-status" placeholder="Search programs" autocomplete="off" disabled>
                         <select id="program" name="program" required disabled><option value="">Choose a program</option></select>
-                        <small id="program-search-status" class="hint" role="status"></small>
                     </div>
                     <label class="wide" id="specialization-label" for="specialization" hidden>Specialization <span class="optional">Optional</span>
                         <select id="specialization" name="specialization" disabled><option value="">Choose a specialization</option></select>
@@ -235,7 +227,9 @@ $jsonFlags = JSON_THROW_ON_ERROR | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS |
         'program' => $values['program'] ?? '',
         'specialization' => $values['specialization'] ?? '',
     ], $jsonFlags) ?></script>
-    <script src="assets/edu-mandate/form.js?v=3" defer></script>
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js" defer></script>
+    <script src="assets/edu-mandate/form.js?v=4" defer></script>
     <?php endif; ?>
 </main>
 </body>

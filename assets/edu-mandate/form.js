@@ -6,68 +6,29 @@ const specialization = document.getElementById('specialization');
 const specializationLabel = document.getElementById('specialization-label');
 const status = document.getElementById('catalog-status');
 const submit = document.getElementById('submit-mandate');
-const allOptions = new Map();
+const select2 = window.jQuery?.fn?.select2 ? window.jQuery : null;
 let requestNumber = 0;
 let programs = [];
 
-function renderOptions(select, prompt, options, selected) {
-    select.replaceChildren(new Option(prompt, ''), ...options.map(([id, text]) => new Option(text, id)));
-    select.value = options.some(([id]) => String(id) === String(selected)) ? selected : '';
-}
-
 function setOptions(select, prompt, options, selected = '') {
-    renderOptions(select, prompt, options, selected);
+    select.replaceChildren(new Option(prompt, ''), ...options.map(([id, text, keywords = '']) => {
+        const option = new Option(text, id);
+        if (keywords) option.dataset.search = keywords;
+        return option;
+    }));
+    select.value = options.some(([id]) => String(id) === String(selected)) ? selected : '';
     select.disabled = options.length === 0;
-    const search = document.getElementById(select.id + '-search');
-    if (!search) return;
-    allOptions.set(select, {prompt, options});
-    search.value = '';
-    search.disabled = select.disabled;
-    document.getElementById(select.id + '-search-status').textContent = '';
+    if (select2 && select !== specialization) select2(select).trigger('change.select2');
 }
 
 function normalize(value) {
     return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 }
 
-function matchingOptions(select, query) {
-    const words = normalize(query).match(/[\p{L}\p{N}]+/gu) ?? [];
-    return allOptions.get(select).options.filter(([, label, keywords = '']) => {
-        const text = normalize(label + ' ' + keywords);
-        return words.every(word => text.includes(word));
-    });
-}
-
-function bindSearch(select) {
-    const input = document.getElementById(select.id + '-search');
-    const feedback = document.getElementById(select.id + '-search-status');
-    input.addEventListener('input', () => {
-        const {prompt, options} = allOptions.get(select);
-        const selected = select.value;
-        const matching = matchingOptions(select, input.value);
-        const filtered = new Set(matching);
-        // Keep the current selection when a different choice is being searched.
-        const visible = options.filter(option => filtered.has(option) || String(option[0]) === selected);
-        renderOptions(select, matching.length ? prompt : 'No matching options', visible, selected);
-        feedback.textContent = !input.value.trim() ? '' : matching.length
-            ? matching.length + (matching.length === 1 ? ' match' : ' matches') : 'No matches';
-    });
-    input.addEventListener('keydown', event => {
-        if (!['Enter', 'ArrowDown', 'Escape'].includes(event.key)) return;
-        event.preventDefault();
-        if (event.key === 'Escape') {
-            input.value = '';
-            input.dispatchEvent(new Event('input'));
-            return;
-        }
-        const matches = matchingOptions(select, input.value);
-        if (!matches.length) return;
-        if (event.key === 'Enter' && matches.length === 1) {
-            select.value = matches[0][0];
-            select.dispatchEvent(new Event('change'));
-        }
-        select.focus();
-    });
+function matchChoice(params, choice) {
+    const words = normalize(params.term ?? '').match(/[\p{L}\p{N}]+/gu) ?? [];
+    const searchable = normalize(choice.text + ' ' + (choice.element?.dataset.search ?? ''));
+    return words.every(word => searchable.includes(word)) ? choice : null;
 }
 
 function programDetails(program) {
@@ -106,6 +67,7 @@ async function loadPrograms(selectedProgram = '', selectedSpecialization = '') {
     } catch {
         if (requestNumber !== activeRequest) return;
         institution.value = '';
+        if (select2) select2(institution).trigger('change.select2');
         status.textContent = 'Could not load programs. Choose the institution again to retry.';
     }
 }
@@ -116,10 +78,23 @@ function updateInstitutions(selected = '') {
         .map(item => [item.id, item.name]), selected);
 }
 
-for (const select of [country, institution, program]) bindSearch(select);
-country.addEventListener('change', () => { updateInstitutions(); loadPrograms(); });
-institution.addEventListener('change', () => loadPrograms());
-program.addEventListener('change', () => updateSpecializations());
+for (const [select, onChange] of [
+    [country, () => { updateInstitutions(); loadPrograms(); }],
+    [institution, () => loadPrograms()],
+    [program, () => updateSpecializations()],
+]) {
+    if (select2) {
+        select2(select).select2({
+            width: '100%',
+            placeholder: select.options[0].text,
+            dropdownParent: select2('.mandate-public'),
+            minimumResultsForSearch: 0,
+            matcher: matchChoice,
+        }).on('change.eduMandate', onChange);
+    } else {
+        select.addEventListener('change', onChange);
+    }
+}
 document.querySelectorAll('input[type="file"]').forEach(field => {
     field.addEventListener('change', () => {
         const oversize = [...field.files].some(file => file.size > 8 * 1024 * 1024);
@@ -127,7 +102,5 @@ document.querySelectorAll('input[type="file"]').forEach(field => {
         if (oversize) field.reportValidity();
     });
 });
-setOptions(country, 'Choose a country', [...country.options].filter(option => option.value)
-    .map(option => [option.value, option.text]), country.value);
 updateInstitutions(initial.institution);
 loadPrograms(initial.program, initial.specialization);
