@@ -60,6 +60,10 @@ function pcvc_staff_level_clearance_catalog(): array
             'canada-short-courses-applications.php?status=received' => 'Received',
             'canada-short-courses-applications.php?status=under_review' => 'Under review',
         ]],
+        'edu_mandate' => ['group' => 'Study Abroad', 'label' => 'EDU MANDATE', 'items' => [
+            'edu-mandate.php' => 'Open student form',
+            'edu-mandate-applications.php' => 'View applications',
+        ]],
         'turkish_aviation' => ['group' => 'Study Abroad', 'label' => 'Turkish Aviation Training by UK Company', 'items' => [
             'turkish-aviation-share-link.php' => 'Issue private link',
             'turkish-aviation-application.php?staff=1' => 'Add student',
@@ -560,6 +564,7 @@ function pcvc_agent_allowed_menu_keys(): array
         'malta_courses',
         'eci_malta',
         'canada_short_courses',
+        'edu_mandate',
         'turkish_aviation',
         'rotman_applications',
         'korea_language_applications',

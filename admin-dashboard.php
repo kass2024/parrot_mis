@@ -578,6 +578,13 @@ $cards = [
       'canada-short-courses-applications.php' => 'View applications',
     ]
   ],
+  'edu_mandate' => [
+    'title' => 'EDU MANDATE',
+    'icon' => 'bi-mortarboard',
+    'links' => [
+      'edu-mandate-applications.php' => 'View applications',
+    ]
+  ],
   'turkish_aviation' => [
     'title' => 'Turkish Aviation Training by UK Company',
     'icon' => 'bi-journal-richtext',
@@ -709,6 +716,9 @@ $sidebarAccess = [
 // Get current role's allowed sidebar items (normalized — DB role may contain stray newlines)
 $dashboardRoleKey = pcvc_resolve_dashboard_role_key($role, $sidebarAccess, 'standard');
 $allowedSidebarItems = $sidebarAccess[$dashboardRoleKey] ?? $sidebarAccess['standard'];
+if (in_array('canada_short_courses', $allowedSidebarItems, true)) {
+    $allowedSidebarItems[] = 'edu_mandate';
+}
 if (in_array('eci_malta', $allowedSidebarItems, true)) {
     $allowedSidebarItems[] = 'rotman_applications';
     $allowedSidebarItems[] = 'korea_language_applications';
@@ -2503,7 +2513,7 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
 
     <?php
     $pcvcSidebarGroups = [
-      'study' => ['all_admissions', 'loan_applications', 'I-20_applications', 'credit_transfer', 'german_language_contracts', 'noble_education', 'malta_courses', 'eci_malta', 'canada_short_courses', 'turkish_aviation', 'rotman_applications', 'korea_language_applications', 'korea_graduate_applications', 'contracts', 'student_consent'],
+      'study' => ['all_admissions', 'loan_applications', 'I-20_applications', 'credit_transfer', 'german_language_contracts', 'noble_education', 'malta_courses', 'eci_malta', 'canada_short_courses', 'edu_mandate', 'turkish_aviation', 'rotman_applications', 'korea_language_applications', 'korea_graduate_applications', 'contracts', 'student_consent'],
       'work' => ['jobsabrod', 'francophonie_mobility', 'bbls_c16', 'canada_workers', 'employment_opportunities', 'employment_agreement', 'country_work_contract'],
       'visit' => ['visit_study_visa', 'canada_medical', 'korea_event_participation', 'korea_invitation_contracts', 'client_consent', 'immigration_records'],
       'partners' => ['staff_reporting', 'staff_attendance', 'commission_request', 'marketing', 'smart_brochure', 'meeting_invitation', 'refund_requests'],
@@ -2776,6 +2786,23 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
             <i class="bi bi-hourglass-split"></i>
             Under review
           </a>
+        </div>
+        <?php endif; ?>
+  <?php if (in_array('edu_mandate', $allowedSidebarItems, true)): ?>
+        <a href="#edu_mandate" class="sidebar-link" onclick="toggleSidebarMenu('edu_mandate'); return false;">
+          <i class="bi bi-mortarboard"></i>
+          <span>EDU MANDATE</span>
+          <i class="bi bi-chevron-down arrow"></i>
+        </a>
+        <div class="sidebar-submenu" id="submenu_edu_mandate">
+          <a href="edu-mandate.php" target="_blank" rel="noopener">
+            <i class="bi bi-box-arrow-up-right"></i> Open student form
+          </a>
+          <?php if (!$isCompanyScopedHome && ($isSuperExecutive || pcvc_is_staff_role($role) || pcvc_is_admission_manager_role($role))): ?>
+          <a href="#" onclick="return loadInFrame('edu-mandate-applications.php', 'EDU Mandate Applications')">
+            <i class="bi bi-list-ul"></i> View applications
+          </a>
+          <?php endif; ?>
         </div>
         <?php endif; ?>
   <?php if (in_array('turkish_aviation', $allowedSidebarItems, true)): ?>
