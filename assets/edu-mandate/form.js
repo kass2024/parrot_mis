@@ -95,12 +95,5 @@ for (const [select, onChange] of [
         select.addEventListener('change', onChange);
     }
 }
-document.querySelectorAll('input[type="file"]').forEach(field => {
-    field.addEventListener('change', () => {
-        const oversize = [...field.files].some(file => file.size > 8 * 1024 * 1024);
-        field.setCustomValidity(oversize ? 'Each document must be 8 MB or less.' : '');
-        if (oversize) field.reportValidity();
-    });
-});
 updateInstitutions(initial.institution);
 loadPrograms(initial.program, initial.specialization);

@@ -7,11 +7,11 @@ const EDU_MANDATE_APPROVAL_EMAIL = 'ukipi2023@gmail.com';
 const EDU_MANDATE_APPROVAL_CC = 'infos@visaconsultantcanada.com';
 const EDU_MANDATE_MAIL_PART_BYTES = 15 * 1024 * 1024;
 
-function edu_mandate_recipients(string $value): array
+function edu_mandate_recipients(string $value, bool $allowEmpty = false): array
 {
     $list = preg_split('/[\s,;]+/', strtolower(trim($value)), -1, PREG_SPLIT_NO_EMPTY) ?: [];
     $list = array_values(array_unique($list));
-    if ($list === [] || count($list) > 5) {
+    if ((!$allowEmpty && $list === []) || count($list) > 5) {
         throw new InvalidArgumentException('Enter one to five approval email addresses.');
     }
     foreach ($list as $email) {
@@ -217,6 +217,9 @@ function edu_mandate_review(mysqli $conn, int $id, int $reviewer, string $action
             return $stmt->affected_rows ? 'Application rejected.' : 'This application has already been reviewed.';
         }
         if ($action === 'approve' && $application['status'] === 'pending') {
+            if ($recipients === []) {
+                throw new InvalidArgumentException('Enter an approval email for this application or save a default recipient.');
+            }
             $json = json_encode($recipients, JSON_THROW_ON_ERROR);
             $stmt = $conn->prepare("UPDATE edu_mandate_applications SET status = 'approved', reviewed_by = ?, reviewed_at = NOW(), approval_recipients = ? WHERE id = ?");
             $stmt->execute([$reviewer, $json, $id]);

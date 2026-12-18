@@ -45,10 +45,20 @@ select:disabled { color: #52665e; background: #f4f7f5; }
 .hint { margin: 5px 0 0; color: var(--muted); font-size: .88rem; }
 .hint:empty { display: none; }
 .document-list { margin-top: 13px; }
-.document-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); }
+.document-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; padding: 14px 0; border-top: 1px solid var(--line); }
 .document-row:last-child { padding-bottom: 0; }
 input[type=file] { margin-top: 0; font-size: .85rem; padding: 4px; }
 input::file-selector-button { border: 0; padding: 7px 10px; border-radius: 5px; background: #e8f2eb; color: var(--green-dark); font: inherit; font-weight: 650; cursor: pointer; }
+.live-uploads input[type=file] { color: transparent; }
+.uploaded-files { display: grid; gap: 6px; list-style: none; padding: 0; margin: 8px 0 0; }
+.uploaded-files:empty { display: none; }
+.uploaded-files li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 7px; border: 1px solid var(--line); border-radius: 7px; padding: 8px; min-width: 0; }
+.uploaded-files li > div:first-child { flex: 1 1 125px; min-width: 0; overflow-wrap: anywhere; }
+.uploaded-files strong, .uploaded-files small { display: block; }
+.uploaded-files small { color: var(--muted); }
+.uploaded-files progress { display: block; width: 100%; height: 9px; accent-color: var(--green); }
+.upload-controls { display: flex; flex-wrap: wrap; gap: 5px; }
+.button.upload-action { min-height: 40px; padding: 5px 8px; font-size: .83rem; }
 .button { display: inline-block; padding: 11px 20px; background: var(--green); color: #fff; border: 1px solid var(--green); border-radius: 8px; font: inherit; font-weight: 700; cursor: pointer; text-decoration: none; }
 .button:hover { background: var(--green-dark); }
 .button:disabled { opacity: .63; cursor: default; }
@@ -63,4 +73,5 @@ input::file-selector-button { border: 0; padding: 7px 10px; border-radius: 5px; 
     .fields, .document-row { grid-template-columns: 1fr; }
     .document-row { gap: 8px; }
     .submit-panel .button { width: 100%; }
+    .study-fields .select2-selection__rendered, .select2-search__field { font-size: 1rem; }
 }

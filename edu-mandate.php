@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/helpers/edu_mandate_review.php';
+require_once __DIR__ . '/helpers/edu_mandate_uploads.php';
 session_name('EDU_MANDATE_FORM');
 session_start();
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
@@ -18,6 +19,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['programs'])) {
 header('Cache-Control: private, no-store');
 $_SESSION['edu_mandate_token'] ??= bin2hex(random_bytes(32));
 $token = $_SESSION['edu_mandate_token'];
+$batch = bin2hex(random_bytes(16));
+$uploadIds = [];
+$staged = [];
 $values = [];
 $error = '';
 $fields = [
@@ -37,6 +41,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!is_string($postedToken) || !hash_equals($token, $postedToken)) {
             throw new InvalidArgumentException('Reload the form and try again. Attachments must be 8 MB or less each.');
         }
+        $postedIds = $_POST['upload_ids'] ?? [];
+        $postedBatch = $_POST['upload_batch'] ?? null;
+        if (!is_array($postedIds) || count($postedIds) > EDU_MANDATE_UPLOAD_LIMIT
+            || count(array_filter($postedIds, 'edu_mandate_upload_key')) !== count($postedIds)
+            || ($postedIds !== [] && !edu_mandate_upload_key($postedBatch))) {
+            throw new InvalidArgumentException('Reload the form and reattach your documents.');
+        }
+        if (edu_mandate_upload_key($postedBatch)) {
+            $batch = $postedBatch;
+        }
+        $uploadIds = array_values(array_unique($postedIds));
         foreach (array_merge(array_keys($fields), ['country', 'institution', 'program', 'specialization']) as $name) {
             $value = $_POST[$name] ?? '';
             $values[$name] = is_string($value) ? trim($value) : '';
@@ -65,8 +80,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($specialization !== '' && !in_array($specialization, edu_mandate_specializations($program['specializations']), true)) {
             throw new InvalidArgumentException('Choose a specialization listed for your program.');
         }
+        $owner = edu_mandate_upload_owner($token, $batch);
+        $conn->begin_transaction();
+        $transactionOpen = true;
+        $staged = edu_mandate_pending_uploads($conn, $owner, $uploadIds, true);
+        if (count($staged) !== count($uploadIds)) {
+            throw new InvalidArgumentException('One of the uploads has expired or was removed. Reattach it before submitting.');
+        }
+        foreach ($staged as $uploaded) {
+            if (edu_mandate_document_path($uploaded['filename']) === null) {
+                throw new InvalidArgumentException('An uploaded file is unavailable. Remove it and reattach the file.');
+            }
+        }
+        $stagedKinds = array_column($staged, 'kind');
         foreach (EDU_MANDATE_DOCUMENTS as $field => [$label, $required]) {
-            $uploaded = false;
+            $uploaded = in_array($field, $stagedKinds, true);
             foreach (edu_mandate_uploads($field) as $file) {
                 $name = edu_mandate_store_document($field, $file);
                 if ($name !== '') {
@@ -79,8 +107,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
         $reference = 'EDU-' . strtoupper(bin2hex(random_bytes(6)));
-        $conn->begin_transaction();
-        $transactionOpen = true;
         $stmt = $conn->prepare(
             'INSERT INTO edu_mandate_applications
                 (reference_id, full_name, email, phone, residence, highest_qualification, program_id, specialization, receipt_queued_at)
@@ -91,10 +117,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $values['highest_qualification'], $programId, $specialization,
         ]);
         $applicationId = (int) $conn->insert_id;
-        if ($documents !== []) {
+        if ($documents !== [] || $staged !== []) {
             $stmt = $conn->prepare('INSERT INTO edu_mandate_documents (application_id, kind, filename) VALUES (?, ?, ?)');
             foreach ($documents as [$kind, $name]) {
                 $stmt->execute([$applicationId, $kind, $name]);
+            }
+            $delete = $conn->prepare('DELETE FROM edu_mandate_pending_uploads WHERE owner = ? AND id = ?');
+            foreach ($staged as $uploaded) {
+                $stmt->execute([$applicationId, $uploaded['kind'], $uploaded['filename']]);
+                $delete->execute([$owner, $uploaded['id']]);
             }
         }
         $conn->commit();
@@ -116,6 +147,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             http_response_code(503);
             error_log('EDU Mandate submission failed (' . $failure->getCode() . ')');
             $error = 'The application could not be saved. Please try again.';
+        }
+        if ($uploadIds !== []) {
+            $staged = edu_mandate_pending_uploads($conn, edu_mandate_upload_owner($token, $batch), $uploadIds);
         }
     }
     if ($applicationId > 0) {
@@ -142,7 +176,7 @@ $jsonFlags = JSON_THROW_ON_ERROR | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS |
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= edu_mandate_html(EDU_MANDATE_TITLE) ?></title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css">
-<link rel="stylesheet" href="assets/edu-mandate/form.css?v=4">
+<link rel="stylesheet" href="assets/edu-mandate/form.css?v=5">
 </head>
 <body>
 <main class="mandate-shell mandate-public">
@@ -160,6 +194,7 @@ $jsonFlags = JSON_THROW_ON_ERROR | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS |
     <div class="mandate-layout">
         <form id="mandate-form" method="post" action="edu-mandate.php" enctype="multipart/form-data">
             <input type="hidden" name="token" value="<?= edu_mandate_html($token) ?>">
+            <input type="hidden" name="upload_batch" value="<?= edu_mandate_html($batch) ?>">
             <?php if ($error !== ''): ?><p class="error" role="alert"><?= edu_mandate_html($error) ?></p><?php endif; ?>
             <section class="panel" aria-labelledby="student-title">
                 <h2 id="student-title">Student information</h2>
@@ -208,9 +243,13 @@ $jsonFlags = JSON_THROW_ON_ERROR | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS |
                             <label for="<?= $field ?>"><?= edu_mandate_html($label) ?>
                                 <span class="<?= $required ? 'required-label' : 'optional' ?>"><?= $required ? 'Required' : 'Optional' ?></span>
                             </label>
-                            <input type="file" id="<?= $field ?>" name="<?= $field ?><?= $field === 'academic_file' ? '[]' : '' ?>"
-                                <?= $field === 'academic_file' ? 'multiple' : '' ?> <?= $required ? 'required' : '' ?>
-                                accept=".pdf,.jpg,.jpeg,.png,.doc,.docx">
+                            <div class="document-control">
+                                <input type="file" id="<?= $field ?>" name="<?= $field ?><?= $field === 'academic_file' ? '[]' : '' ?>"
+                                    aria-describedby="<?= $field ?>-uploads" data-document-kind="<?= $field ?>"
+                                    <?= $field === 'academic_file' ? 'multiple' : '' ?> <?= $required ? 'required' : '' ?>
+                                    accept=".pdf,.jpg,.jpeg,.png,.doc,.docx">
+                                <ul id="<?= $field ?>-uploads" class="uploaded-files" aria-live="polite"></ul>
+                            </div>
                         </div>
                     <?php endforeach; ?>
                 </div>
@@ -227,9 +266,14 @@ $jsonFlags = JSON_THROW_ON_ERROR | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS |
         'program' => $values['program'] ?? '',
         'specialization' => $values['specialization'] ?? '',
     ], $jsonFlags) ?></script>
+    <script type="application/json" id="mandate-uploads"><?= json_encode(array_map(
+        static fn(array $file): array => ['id' => $file['id'], 'kind' => $file['kind'], 'name' => $file['display_name']],
+        $staged
+    ), $jsonFlags) ?></script>
     <script src="https://code.jquery.com/jquery-3.6.0.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js" defer></script>
-    <script src="assets/edu-mandate/form.js?v=4" defer></script>
+    <script src="assets/edu-mandate/form.js?v=5" defer></script>
+    <script src="assets/edu-mandate/upload.js?v=1" defer></script>
     <?php endif; ?>
 </main>
 </body>

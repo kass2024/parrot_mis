@@ -3,6 +3,10 @@
 .review-header h1 { margin: 0; font-size: clamp(1.75rem, 4vw, 2.45rem); }
 .review-settings { margin-bottom: 14px; }
 .review-settings h2 { margin-bottom: 8px; }
+.recipient-list { display: grid; gap: 8px; margin-top: 10px; max-width: 680px; }
+.recipient-row, .recipient-actions { display: flex; gap: 8px; align-items: stretch; }
+.recipient-row input { margin: 0; min-width: 0; }
+.recipient-actions { flex-wrap: wrap; margin-top: 12px; }
 .inline-controls { display: flex; gap: 8px; align-items: stretch; }
 .inline-controls input { margin: 0; }
 .inline-controls .button { white-space: nowrap; }
@@ -31,4 +35,11 @@ td small, .delivery { color: var(--muted); }
 .paging { display: flex; gap: 6px; margin-top: 12px; }
 @media (max-width: 570px) {
     .review-settings .inline-controls { flex-wrap: wrap; }
+    .recipient-row button { padding-left: 12px; padding-right: 12px; }
+    .review-tools > form { width: 100%; }
+    .review-table table, .review-table tbody, .review-table tr, .review-table td { display: block; }
+    .review-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .review-table tr + tr { border-top: 2px solid var(--line); }
+    .review-table td { border-top: 0; padding: 8px 12px; overflow-wrap: anywhere; }
+    .review-table td[data-label]::before { content: attr(data-label); display: block; font-weight: 650; font-size: .78rem; color: var(--muted); }
 }

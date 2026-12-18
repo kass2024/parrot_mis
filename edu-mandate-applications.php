@@ -39,11 +39,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $action = $_POST['action'] ?? '';
     $id = filter_var($_POST['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-    $entered = is_string($_POST['recipients'] ?? null) ? trim($_POST['recipients']) : '';
+    $entered = $_POST['recipients'] ?? '';
     session_write_close();
     try {
         if ($action === 'save_recipients') {
-            $recipients = edu_mandate_recipients($entered);
+            if (is_array($entered) && count(array_filter($entered, 'is_string')) === count($entered)) {
+                $entered = implode(',', $entered);
+            }
+            if (!is_string($entered)) {
+                throw new InvalidArgumentException('Enter valid approval recipient addresses.');
+            }
+            $recipients = edu_mandate_recipients($entered, true);
             $stmt = $conn->prepare(
                 'INSERT INTO edu_mandate_settings (id, approval_recipients) VALUES (1, ?)
                  ON DUPLICATE KEY UPDATE approval_recipients = VALUES(approval_recipients)'
@@ -51,6 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->execute([json_encode($recipients, JSON_THROW_ON_ERROR)]);
             $notice = 'Approval email defaults saved.';
         } elseif ($id && in_array($action, ['approve', 'reject', 'retry'], true)) {
+            $entered = is_string($entered) ? trim($entered) : '';
             $recipients = $action === 'approve'
                 ? ($entered === '' ? edu_mandate_approval_defaults($conn) : edu_mandate_recipients($entered)) : [];
             $notice = edu_mandate_review($conn, $id, $viewer['id'], $action, $recipients);
@@ -148,8 +155,8 @@ $h = 'edu_mandate_html';
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EDU Mandate Applications</title>
-<link rel="stylesheet" href="assets/edu-mandate/form.css">
-<link rel="stylesheet" href="assets/edu-mandate/review.css">
+<link rel="stylesheet" href="assets/edu-mandate/form.css?v=5">
+<link rel="stylesheet" href="assets/edu-mandate/review.css?v=2">
 </head>
 <body>
 <main class="mandate-shell review-shell">
@@ -168,16 +175,30 @@ $h = 'edu_mandate_html';
     <?php if ($canApprove): ?>
     <section class="panel review-settings" aria-labelledby="approval-label">
         <h2 id="approval-label">Approval email defaults</h2>
-        <form method="post" action="<?= $h($pageUrl($status, $page)) ?>">
+        <form id="recipient-defaults" method="post" action="<?= $h($pageUrl($status, $page)) ?>">
             <input type="hidden" name="token" value="<?= $h($token) ?>">
             <input type="hidden" name="action" value="save_recipients">
-            <label for="recipients">Recipients of the approved PDF and documents</label>
-            <div class="inline-controls">
-                <input id="recipients" name="recipients" maxlength="1280" value="<?= $h(implode(', ', $defaultRecipients)) ?>" required>
+            <p class="hint" id="recipient-description">Recipients of the approved PDF and documents. <?= $h(EDU_MANDATE_APPROVAL_CC) ?> receives a copy.</p>
+            <div id="recipient-list" class="recipient-list" aria-describedby="recipient-description">
+                <?php foreach ($defaultRecipients as $email): ?>
+                    <div class="recipient-row">
+                        <input type="email" name="recipients[]" maxlength="254" aria-label="Default approval recipient" value="<?= $h($email) ?>" required>
+                        <button type="button" class="button secondary" data-remove-email>Remove</button>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+            <p class="hint" id="no-default-recipients" role="status" <?= $defaultRecipients !== [] ? 'hidden' : '' ?>>Enter a recipient when you approve an application.</p>
+            <div class="recipient-actions">
+                <button type="button" id="add-recipient" class="button secondary">Add email</button>
                 <button class="button" type="submit">Save defaults</button>
             </div>
-            <p class="hint">Separate addresses with commas. The approval email includes <?= $h(EDU_MANDATE_APPROVAL_CC) ?> in CC.</p>
         </form>
+        <template id="recipient-template">
+            <div class="recipient-row">
+                <input type="email" name="recipients[]" maxlength="254" aria-label="Default approval recipient" placeholder="name@example.com" required>
+                <button type="button" class="button secondary" data-remove-email>Remove</button>
+            </div>
+        </template>
     </section>
     <?php endif; ?>
     <?php if ($notice !== ''): ?><p class="panel review-notice" role="status"><?= $h($notice) ?></p><?php endif; ?>
@@ -200,15 +221,15 @@ $h = 'edu_mandate_html';
         <?php if ($rows === []): ?><tr><td colspan="<?= $canApprove ? 5 : 4 ?>">No applications found.</td></tr><?php endif; ?>
         <?php foreach ($rows as $row): $id = (int) $row['id']; $documents = $documentGroups[$id] ?? []; ?>
             <tr>
-                <td><strong><?= $h($row['full_name']) ?></strong><br>
+                <td data-label="Student"><strong><?= $h($row['full_name']) ?></strong><br>
                     <?= $h($row['email']) ?><br><?= $h($row['phone']) ?><br>
                     <small><?= $h($row['reference_id']) ?><br><?= $h($row['created_at']) ?> UTC</small>
                 </td>
-                <td><strong><?= $h($row['title']) ?></strong><br>
+                <td data-label="Study choice"><strong><?= $h($row['title']) ?></strong><br>
                     <?= $h(implode(' · ', array_filter([$row['institution'], $row['country'], $row['campus']]))) ?>
                     <?php if ($row['specialization'] !== ''): ?><br><?= $h($row['specialization']) ?><?php endif; ?>
                 </td>
-                <td>
+                <td data-label="Documents">
                     <a class="document-link" href="?pdf=<?= $id ?>" target="_blank" rel="noopener">View application PDF</a>
                     <?php $documentCounts = []; foreach ($documents as $document):
                         $kind = $document['kind'];
@@ -218,14 +239,14 @@ $h = 'edu_mandate_html';
                         <a class="document-link" href="<?= $h($url) ?>"><?= $h(EDU_MANDATE_DOCUMENTS[$kind][0]) ?><?= $documentCounts[$kind] > 1 ? ' ' . $documentCounts[$kind] : '' ?></a>
                     <?php endforeach; ?>
                 </td>
-                <td><span class="review-status <?= $h($row['status']) ?>"><?= $h($statuses[$row['status']]) ?></span>
+                <td data-label="Status"><span class="review-status <?= $h($row['status']) ?>"><?= $h($statuses[$row['status']]) ?></span>
                     <?php if ($row['status'] === 'approved'): ?>
                         <small class="delivery"><?= $row['emailed_at'] ? 'Email sent' : 'Delivery pending' ?></small>
                         <?php if ($canApprove): ?><small class="delivery-address"><?= $h(implode(', ', json_decode($row['approval_recipients'], true, 512, JSON_THROW_ON_ERROR))) ?></small><?php endif; ?>
                     <?php endif; ?>
                 </td>
                 <?php if ($canApprove): ?>
-                <td>
+                <td data-label="Actions">
                     <?php if ($row['status'] === 'pending' || ($row['status'] === 'approved' && !$row['emailed_at'])): ?>
                         <form method="post" action="<?= $h($pageUrl($status, $page)) ?>" class="review-actions">
                             <input type="hidden" name="token" value="<?= $h($token) ?>">
@@ -268,6 +289,31 @@ document.getElementById('copy-link').addEventListener('click', async () => {
         copyStatus.textContent = 'Select and copy the link.';
     }
 });
+const recipients = document.getElementById('recipient-list');
+if (recipients) {
+    const add = document.getElementById('add-recipient');
+    const empty = document.getElementById('no-default-recipients');
+    function updateRecipientControls() {
+        add.disabled = recipients.children.length >= 5;
+        empty.hidden = recipients.children.length > 0;
+    }
+    add.addEventListener('click', () => {
+        const row = document.getElementById('recipient-template').content.firstElementChild.cloneNode(true);
+        recipients.append(row);
+        row.querySelector('input').focus();
+        updateRecipientControls();
+    });
+    recipients.addEventListener('click', event => {
+        const button = event.target.closest('[data-remove-email]');
+        if (!button) return;
+        const row = button.closest('.recipient-row');
+        const next = row.nextElementSibling || row.previousElementSibling;
+        row.remove();
+        updateRecipientControls();
+        (next?.querySelector('input') || add).focus();
+    });
+    updateRecipientControls();
+}
 </script>
 </body>
 </html>

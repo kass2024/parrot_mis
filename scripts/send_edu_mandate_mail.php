@@ -8,6 +8,13 @@ if (PHP_SAPI !== 'cli') {
 
 require_once dirname(__DIR__) . '/db.php';
 require_once dirname(__DIR__) . '/helpers/edu_mandate_review.php';
+require_once dirname(__DIR__) . '/helpers/edu_mandate_uploads.php';
+
+try {
+    edu_mandate_remove_pending_uploads($conn);
+} catch (Throwable $error) {
+    error_log('EDU Mandate upload cleanup failed (' . $error->getCode() . ')');
+}
 
 $receipts = $conn->query(
     'SELECT id FROM edu_mandate_applications
