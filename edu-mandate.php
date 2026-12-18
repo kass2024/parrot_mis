@@ -7,19 +7,11 @@ session_start();
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 require_once __DIR__ . '/db.php';
 
-if ($_SERVER['REQUEST_METHOD'] === 'GET' && (isset($_GET['programs']) || isset($_GET['search']))) {
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['programs'])) {
     session_write_close();
     header('Content-Type: application/json; charset=utf-8');
-    if (isset($_GET['search'])) {
-        $search = is_string($_GET['search']) ? mb_substr(trim($_GET['search']), 0, 120) : '';
-        $country = is_string($_GET['country'] ?? null) ? mb_substr($_GET['country'], 0, 100) : '';
-        $institutionId = filter_var($_GET['institution'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 0;
-        $result = mb_strlen($search) >= 2 ? edu_mandate_search_programs($conn, $search, $country, $institutionId) : [];
-    } else {
-        $institutionId = filter_var($_GET['programs'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-        $result = $institutionId ? edu_mandate_programs($conn, $institutionId) : [];
-    }
-    echo json_encode($result, JSON_THROW_ON_ERROR);
+    $institutionId = filter_var($_GET['programs'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    echo json_encode($institutionId ? edu_mandate_programs($conn, $institutionId) : [], JSON_THROW_ON_ERROR);
     exit;
 }
 
@@ -73,12 +65,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($specialization !== '' && !in_array($specialization, edu_mandate_specializations($program['specializations']), true)) {
             throw new InvalidArgumentException('Choose a specialization listed for your program.');
         }
-        foreach (array_keys(EDU_MANDATE_DOCUMENTS) as $field) {
+        foreach (EDU_MANDATE_DOCUMENTS as $field => [$label, $required]) {
+            $uploaded = false;
             foreach (edu_mandate_uploads($field) as $file) {
                 $name = edu_mandate_store_document($field, $file);
                 if ($name !== '') {
                     $documents[] = [$field, $name];
+                    $uploaded = true;
                 }
+            }
+            if ($required && !$uploaded) {
+                throw new InvalidArgumentException('The ' . $label . ' upload is required.');
             }
         }
         $reference = 'EDU-' . strtoupper(bin2hex(random_bytes(6)));
@@ -144,7 +141,7 @@ $jsonFlags = JSON_THROW_ON_ERROR | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS |
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= edu_mandate_html(EDU_MANDATE_TITLE) ?></title>
-<link rel="stylesheet" href="assets/edu-mandate/form.css?v=2">
+<link rel="stylesheet" href="assets/edu-mandate/form.css?v=3">
 </head>
 <body>
 <main class="mandate-shell mandate-public">
@@ -176,29 +173,33 @@ $jsonFlags = JSON_THROW_ON_ERROR | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS |
             </section>
             <section class="panel" aria-labelledby="study-title">
                 <h2 id="study-title">Study choice</h2>
-                <div class="catalog-search">
-                    <label for="program-search">Search the program catalog</label>
-                    <input type="search" id="program-search" maxlength="120" placeholder="Try Early Childhood Education Vanier" autocomplete="off"
-                        aria-controls="program-results" aria-describedby="search-hint">
-                    <p class="hint" id="search-hint">Search by program, institution, country, campus, or specialization.</p>
-                    <p id="search-status" class="hint" role="status"></p>
-                    <ul id="program-results" class="program-results" hidden></ul>
-                </div>
                 <div class="fields study-fields">
-                    <label for="country">Study destination
+                    <div class="searchable-field">
+                        <label for="country">Study destination</label>
+                        <input type="search" id="country-search" class="option-search" aria-label="Search study destinations"
+                            aria-controls="country" aria-describedby="country-search-status" placeholder="Search countries" autocomplete="off" disabled>
                         <select id="country" name="country" required>
                             <option value="">Choose a country</option>
                             <?php foreach ($countries as $country): ?>
                                 <option value="<?= edu_mandate_html($country) ?>" <?= ($values['country'] ?? '') === $country ? 'selected' : '' ?>><?= edu_mandate_html($country) ?></option>
                             <?php endforeach; ?>
                         </select>
-                    </label>
-                    <label for="institution">University or institution
+                        <small id="country-search-status" class="hint" role="status"></small>
+                    </div>
+                    <div class="searchable-field">
+                        <label for="institution">University or institution</label>
+                        <input type="search" id="institution-search" class="option-search" aria-label="Search universities or institutions"
+                            aria-controls="institution" aria-describedby="institution-search-status" placeholder="Search institutions" autocomplete="off" disabled>
                         <select id="institution" name="institution" required disabled><option value="">Choose an institution</option></select>
-                    </label>
-                    <label class="wide" for="program">Program
+                        <small id="institution-search-status" class="hint" role="status"></small>
+                    </div>
+                    <div class="searchable-field wide">
+                        <label for="program">Program</label>
+                        <input type="search" id="program-search" class="option-search" aria-label="Search programs"
+                            aria-controls="program" aria-describedby="program-search-status" placeholder="Search programs" autocomplete="off" disabled>
                         <select id="program" name="program" required disabled><option value="">Choose a program</option></select>
-                    </label>
+                        <small id="program-search-status" class="hint" role="status"></small>
+                    </div>
                     <label class="wide" id="specialization-label" for="specialization" hidden>Specialization <span class="optional">Optional</span>
                         <select id="specialization" name="specialization" disabled><option value="">Choose a specialization</option></select>
                     </label>
@@ -208,16 +209,15 @@ $jsonFlags = JSON_THROW_ON_ERROR | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS |
             </section>
             <section class="panel" aria-labelledby="documents-title">
                 <h2 id="documents-title">Supporting documents</h2>
-                <p class="hint">Optional. PDF, JPG, PNG, DOC, or DOCX. Up to 8 MB per file.</p>
+                <p class="hint">PDF, JPG, PNG, DOC, or DOCX. Up to 8 MB per file.</p>
                 <div class="document-list">
-                    <?php foreach (EDU_MANDATE_DOCUMENTS as $field => [$label, $description]): ?>
+                    <?php foreach (EDU_MANDATE_DOCUMENTS as $field => [$label, $required]): ?>
                         <div class="document-row">
-                            <div>
-                                <label for="<?= $field ?>"><?= edu_mandate_html($label) ?></label>
-                                <p class="hint" id="<?= $field ?>-hint"><?= edu_mandate_html($description) ?></p>
-                            </div>
+                            <label for="<?= $field ?>"><?= edu_mandate_html($label) ?>
+                                <span class="<?= $required ? 'required-label' : 'optional' ?>"><?= $required ? 'Required' : 'Optional' ?></span>
+                            </label>
                             <input type="file" id="<?= $field ?>" name="<?= $field ?><?= $field === 'academic_file' ? '[]' : '' ?>"
-                                aria-describedby="<?= $field ?>-hint" <?= $field === 'academic_file' ? 'multiple' : '' ?>
+                                <?= $field === 'academic_file' ? 'multiple' : '' ?> <?= $required ? 'required' : '' ?>
                                 accept=".pdf,.jpg,.jpeg,.png,.doc,.docx">
                         </div>
                     <?php endforeach; ?>
@@ -235,7 +235,7 @@ $jsonFlags = JSON_THROW_ON_ERROR | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS |
         'program' => $values['program'] ?? '',
         'specialization' => $values['specialization'] ?? '',
     ], $jsonFlags) ?></script>
-    <script src="assets/edu-mandate/form.js?v=2" defer></script>
+    <script src="assets/edu-mandate/form.js?v=3" defer></script>
     <?php endif; ?>
 </main>
 </body>

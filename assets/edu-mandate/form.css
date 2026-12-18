@@ -32,14 +32,12 @@ input, select {
 input::placeholder { color: #596b62; }
 select:disabled { color: #52665e; background: #f4f7f5; }
 :focus-visible { outline: 2px solid #23755e; outline-offset: 2px; }
-.catalog-search { position: relative; margin-bottom: 18px; padding: 14px; border-radius: 9px; background: #edf5f0; }
+.option-search { background: #f3f8f5; }
+.option-search:disabled { background: #f4f7f5; }
+.searchable-field small { display: block; }
+.required-label { margin-left: 4px; color: #1d624b; font-size: .79rem; font-weight: 700; }
 .hint { margin: 5px 0 0; color: var(--muted); font-size: .88rem; }
 .hint:empty { display: none; }
-.program-results { max-height: 300px; overflow: auto; margin: 9px 0 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 7px; background: white; }
-.program-results li + li { border-top: 1px solid var(--line); }
-.program-result { display: block; width: 100%; padding: 10px 12px; border: 0; background: #fff; color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
-.program-result:hover, .program-result:focus-visible { background: #e2f2e9; }
-.program-result span { display: block; color: var(--muted); font-size: .84rem; }
 .document-list { margin-top: 13px; }
 .document-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); }
 .document-row:last-child { padding-bottom: 0; }

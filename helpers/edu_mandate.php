@@ -3,11 +3,11 @@ declare(strict_types=1);
 
 const EDU_MANDATE_TITLE = 'EDU MANDATE-PARROT CANADA VISA CONSULTANT CO. LTD';
 const EDU_MANDATE_DOCUMENTS = [
-    'identity_file' => ['Passport or ID', 'A copy of your current passport or ID.'],
-    'academic_file' => ['Academic transcripts', 'Transcripts, certificates, and degrees from age 16 onward.'],
-    'cv_file' => ['Work experience or CV', 'Your CV or work history since age 18.'],
-    'english_file' => ['English language evidence', 'IELTS or an equivalent certificate, if available.'],
-    'photo_file' => ['Passport photo', 'A recent passport-sized photograph.'],
+    'identity_file' => ['Passport or ID', true],
+    'academic_file' => ['Academic transcripts', true],
+    'cv_file' => ['Work experience or CV', false],
+    'english_file' => ['English language evidence', false],
+    'photo_file' => ['Passport photo', false],
 ];
 const EDU_MANDATE_MAX_FILE_BYTES = 8 * 1024 * 1024;
 const EDU_MANDATE_FILE_TYPES = [
@@ -46,28 +46,6 @@ function edu_mandate_programs(mysqli $conn, int $institutionId): array
          WHERE institution_id = ? ORDER BY title, study_level, campus, id'
     );
     $stmt->execute([$institutionId]);
-    return $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-}
-
-function edu_mandate_search_programs(mysqli $conn, string $search, string $country, int $institution): array
-{
-    $words = preg_split('/[^\p{L}\p{N}]+/u', trim($search), -1, PREG_SPLIT_NO_EMPTY) ?: [];
-    if ($words === []) {
-        return [];
-    }
-    $conditions = ["(? = '' OR i.country = ?)", '(? = 0 OR i.id = ?)'];
-    $params = [$country, $country, $institution, $institution];
-    foreach (array_slice($words, 0, 8) as $word) {
-        $conditions[] = "CONCAT_WS(' ', p.title, i.name, i.country, p.campus, p.study_level, p.specializations) LIKE ?";
-        $params[] = '%' . $word . '%';
-    }
-    $params[] = str_replace(['%', '_', '\\'], '', trim($search)) . '%';
-    $stmt = $conn->prepare(
-        'SELECT p.id, p.title, p.study_level, p.campus, i.id AS institution_id, i.name AS institution, i.country
-         FROM edu_mandate_programs p JOIN edu_mandate_institutions i ON i.id = p.institution_id
-         WHERE ' . implode(' AND ', $conditions) . ' ORDER BY (p.title LIKE ?) DESC, p.title, i.name, p.id LIMIT 18'
-    );
-    $stmt->execute($params);
     return $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 }
 
