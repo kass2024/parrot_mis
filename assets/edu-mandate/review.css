@@ -1,0 +1,34 @@
+.review-shell { max-width: 1380px; }
+.review-header, .review-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+.review-header h1 { margin: 0; font-size: clamp(1.75rem, 4vw, 2.45rem); }
+.review-settings { margin-bottom: 14px; }
+.review-settings h2 { margin-bottom: 8px; }
+.inline-controls { display: flex; gap: 8px; align-items: stretch; }
+.inline-controls input { margin: 0; }
+.inline-controls .button { white-space: nowrap; }
+.review-tools { margin-top: 16px; }
+.review-tools nav { display: flex; gap: 6px; flex-wrap: wrap; }
+.filter { padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); text-decoration: none; }
+.filter.active { background: var(--green-dark); border-color: var(--green-dark); color: #fff; }
+.review-table { overflow: auto; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+table { width: 100%; border-collapse: collapse; text-align: left; font-size: .9rem; }
+th, td { padding: 12px; vertical-align: top; }
+th { background: #e9f2ed; white-space: nowrap; }
+td { border-top: 1px solid var(--line); }
+td small, .delivery { color: var(--muted); }
+.document-link { display: block; color: var(--green-dark); }
+.review-status { display: inline-block; padding: 3px 8px; border-radius: 5px; font-weight: 650; white-space: nowrap; }
+.review-status.pending { background: #fff2c9; color: #654b00; }
+.review-status.approved { background: #dcefe2; color: #19492f; }
+.review-status.rejected { background: #f9e3e2; color: #742724; }
+.delivery, .delivery-address { display: block; margin-top: 4px; }
+.delivery-address { overflow-wrap: anywhere; }
+.review-actions { min-width: 180px; }
+.review-actions details { margin-bottom: 7px; }
+.review-actions summary { cursor: pointer; font-weight: 600; }
+.review-actions input { font-size: .85rem; }
+.small { padding: 6px 9px; font-size: .83rem; }
+.paging { display: flex; gap: 6px; margin-top: 12px; }
+@media (max-width: 570px) {
+    .review-settings .inline-controls { flex-wrap: wrap; }
+}

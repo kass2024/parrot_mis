@@ -1,0 +1,38 @@
+<?php
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+
+require_once dirname(__DIR__) . '/db.php';
+require_once dirname(__DIR__) . '/helpers/edu_mandate_review.php';
+
+$receipts = $conn->query(
+    'SELECT id FROM edu_mandate_applications
+     WHERE receipt_queued_at IS NOT NULL AND receipt_sent_at IS NULL
+       AND (receipt_attempted_at IS NULL OR receipt_attempted_at < NOW() - INTERVAL 10 MINUTE)
+     ORDER BY receipt_attempted_at, id LIMIT 10'
+)->fetch_all(MYSQLI_ASSOC);
+foreach ($receipts as $row) {
+    try {
+        edu_mandate_send_receipt($conn, (int) $row['id']);
+    } catch (Throwable $error) {
+        error_log('EDU Mandate receipt retry failed for application ' . $row['id'] . ' (' . $error->getCode() . ')');
+    }
+}
+
+$approvals = $conn->query(
+    "SELECT id FROM edu_mandate_applications
+     WHERE status = 'approved' AND emailed_at IS NULL
+       AND (email_attempted_at IS NULL OR email_attempted_at < NOW() - INTERVAL 10 MINUTE)
+     ORDER BY email_attempted_at, id LIMIT 10"
+)->fetch_all(MYSQLI_ASSOC);
+foreach ($approvals as $row) {
+    try {
+        edu_mandate_review($conn, (int) $row['id'], 0, 'retry');
+    } catch (Throwable $error) {
+        error_log('EDU Mandate approval retry failed for application ' . $row['id'] . ' (' . $error->getCode() . ')');
+    }
+}
