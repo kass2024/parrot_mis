@@ -25,24 +25,12 @@ function programDetails(program) {
     return [level, program.campus].filter(Boolean);
 }
 
-function updateSummary(choice) {
-    document.getElementById('selection-empty').hidden = Boolean(choice);
-    document.getElementById('selection-details').hidden = !choice;
-    if (!choice) return;
-    document.getElementById('summary-program').textContent = choice.title;
-    document.getElementById('summary-institution').textContent = institution.selectedOptions[0].textContent;
-    document.getElementById('summary-country').textContent = country.value;
-    document.getElementById('summary-specialization-row').hidden = !specialization.value;
-    document.getElementById('summary-specialization').textContent = specialization.value;
-}
-
 function updateSpecializations(selected = '') {
     const choice = programs.find(item => String(item.id) === program.value);
     const options = choice?.specializations.split(/\s*;\s*/).filter(Boolean) ?? [];
     setOptions(specialization, 'Choose a specialization', options.map(value => [value, value]), selected);
     specializationLabel.hidden = options.length === 0;
     submit.disabled = !choice;
-    updateSummary(choice);
 }
 
 async function loadPrograms(selectedProgram = '', selectedSpecialization = '') {
@@ -147,7 +135,6 @@ document.querySelector('.catalog-search').addEventListener('keydown', event => {
 country.addEventListener('change', () => { updateInstitutions(); loadPrograms(); });
 institution.addEventListener('change', () => loadPrograms());
 program.addEventListener('change', () => updateSpecializations());
-specialization.addEventListener('change', () => updateSummary(programs.find(item => String(item.id) === program.value)));
 document.querySelectorAll('input[type="file"]').forEach(field => {
     field.addEventListener('change', () => {
         const oversize = [...field.files].some(file => file.size > 8 * 1024 * 1024);

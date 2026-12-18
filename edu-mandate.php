@@ -144,13 +144,12 @@ $jsonFlags = JSON_THROW_ON_ERROR | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS |
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= edu_mandate_html(EDU_MANDATE_TITLE) ?></title>
-<link rel="stylesheet" href="assets/edu-mandate/form.css">
+<link rel="stylesheet" href="assets/edu-mandate/form.css?v=2">
 </head>
 <body>
-<main class="mandate-shell">
+<main class="mandate-shell mandate-public">
     <header class="mandate-header">
-        <div class="brand"><img src="assets/brand/parrot-canada-logo.png" alt="" width="44" height="44"><span>Parrot Canada Visa Consultant Co. Ltd</span></div>
-        <h1>EDU Mandate</h1>
+        <h1><?= edu_mandate_html(EDU_MANDATE_TITLE) ?></h1>
         <p>International study application</p>
     </header>
     <?php if ($receipt !== ''): ?>
@@ -229,16 +228,6 @@ $jsonFlags = JSON_THROW_ON_ERROR | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS |
                 <button type="submit" id="submit-mandate" class="button" disabled>Submit application</button>
             </div>
         </form>
-        <aside class="selection panel" aria-labelledby="selection-title">
-            <h2 id="selection-title">Your selection</h2>
-            <p id="selection-empty" class="hint">Choose a program to review your study choice.</p>
-            <dl id="selection-details" hidden>
-                <dt>Program</dt><dd id="summary-program"></dd>
-                <dt>Institution</dt><dd id="summary-institution"></dd>
-                <dt>Destination</dt><dd id="summary-country"></dd>
-                <div id="summary-specialization-row" hidden><dt>Specialization</dt><dd id="summary-specialization"></dd></div>
-            </dl>
-        </aside>
     </div>
     <script type="application/json" id="mandate-catalog"><?= json_encode([
         'institutions' => $institutions,
@@ -246,7 +235,7 @@ $jsonFlags = JSON_THROW_ON_ERROR | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS |
         'program' => $values['program'] ?? '',
         'specialization' => $values['specialization'] ?? '',
     ], $jsonFlags) ?></script>
-    <script src="assets/edu-mandate/form.js" defer></script>
+    <script src="assets/edu-mandate/form.js?v=2" defer></script>
     <?php endif; ?>
 </main>
 </body>
