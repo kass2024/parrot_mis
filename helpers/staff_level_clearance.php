@@ -172,6 +172,9 @@ function pcvc_staff_level_clearance_catalog(): array
             'admin-generate-sponsored-netherlands-contract.php' => 'Issue Sponsored Netherlands work contract',
             'admin-sponsored-netherlands-contracts.php' => 'View Sponsored Netherlands work contracts',
             'work-contract-record-invoice.php?country=sponsored_netherlands' => 'Record Sponsored Netherlands invoice',
+            'admin-portugal-contracts.php?issue=1' => 'Issue Portugal recruitment agreement',
+            'admin-portugal-contracts.php' => 'View signed Portugal agreements',
+            'work-contract-record-invoice.php?country=portugal' => 'Record Portugal invoice',
         ]],
         'visit_study_visa' => ['group' => 'Visit & Immigration', 'label' => 'Visitor & Study Visa Applications', 'items' => [
             'visa-report.php' => 'Visa Applicant List',
@@ -829,6 +832,7 @@ function pcvc_staff_clearance_guard_request(mysqli $conn): void
         'netherlands-work-contract.php',
         'admin-generate-netherlands-contract.php',
         'admin-generate-sponsored-netherlands-contract.php',
+        'portugal-work-contract.php',
     ], true)) {
         return;
     }

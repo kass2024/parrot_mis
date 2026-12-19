@@ -16,6 +16,10 @@ if (!$cfg) {
     http_response_code(400);
     exit('Invalid work contract country.');
 }
+if ($countryKey === 'portugal') {
+    require_once __DIR__ . '/helpers/portugal_work_contract.php';
+    portugal_contract_staff($conn);
+}
 
 wc_invoice_ensure_schema($conn);
 wc_invoice_ensure_contract_table($conn, $cfg);

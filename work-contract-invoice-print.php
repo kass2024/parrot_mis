@@ -17,6 +17,11 @@ if (!$invoice) {
     http_response_code(404);
     exit('Invoice not found');
 }
+if ($invoice['country_key'] === 'portugal') {
+    require_once __DIR__ . '/helpers/portugal_work_contract.php';
+    portugal_contract_staff($conn);
+    header('Cache-Control: private, no-store');
+}
 
 header('Content-Type: text/html; charset=utf-8');
 echo pcvc_render_receipt_html(wc_invoice_receipt_data($invoice), [

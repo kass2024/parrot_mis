@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /**
- * Shared work-contract invoicing engine for Qatar, Poland, Sponsored Netherlands, and Netherlands.
+ * Shared invoicing engine for work contracts.
  * Records installment payments, generates official PDF receipts, and emails them to clients.
  */
 
@@ -136,6 +136,43 @@ function wc_invoice_countries(): array
                     'name' => 'Netherlands company fee',
                     'amount' => 2000.00,
                     'when' => 'Netherlands company — Over 12 months after arrival in the Netherlands.',
+                ],
+            ],
+        ],
+        'portugal' => [
+            'key' => 'portugal',
+            'label' => 'Portugal – Warehouse Recruitment',
+            'program_title' => 'Portugal Warehouse Worker Recruitment Service Agreement',
+            'email_title' => 'Portugal warehouse recruitment receipt',
+            'prefix' => 'INV-PT-',
+            'currency' => 'GBP',
+            'total_words' => 'Two Thousand Four Hundred British Pounds',
+            'table' => 'portugal_work_contracts',
+            'variant' => null,
+            'contracts_url' => 'admin-portugal-contracts.php',
+            'ensure_helper' => __DIR__ . '/portugal_work_contract.php',
+            'ensure_fn' => 'portugal_contract_ensure_schema',
+            'items' => [
+                [
+                    'code' => 'pt_inst_1',
+                    'name' => 'First installment',
+                    'amount' => 700.00,
+                    'original_amount' => 1400.00,
+                    'when' => 'Paid before the agreed process and services begin',
+                ],
+                [
+                    'code' => 'pt_inst_2',
+                    'name' => 'Second installment',
+                    'amount' => 1000.00,
+                    'original_amount' => 2000.00,
+                    'when' => 'Paid once official work-permit or employment-authorization documentation is approved and available for verification',
+                ],
+                [
+                    'code' => 'pt_inst_3',
+                    'name' => 'Third installment',
+                    'amount' => 700.00,
+                    'original_amount' => 1400.00,
+                    'when' => 'Paid once the Portugal visa is approved',
                 ],
             ],
         ],

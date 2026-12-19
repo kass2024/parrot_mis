@@ -83,6 +83,18 @@ $countries = [
             ['label' => 'Record Invoice', 'url' => 'work-contract-record-invoice.php?country=sponsored_netherlands', 'style' => 'outline'],
         ],
     ],
+    [
+        'key' => 'portugal',
+        'country' => 'Portugal',
+        'title' => 'Portugal – Warehouse Recruitment',
+        'badge' => 'Europe',
+        'desc' => 'Warehouse Worker Recruitment Service Agreement with a 50% discount. The GBP 2,400 package is split into GBP 700, GBP 1,000, and GBP 700.',
+        'actions' => [
+            ['label' => 'Issue Contract Link', 'url' => 'admin-portugal-contracts.php?issue=1', 'style' => 'primary'],
+            ['label' => 'View Signed Contracts', 'url' => 'admin-portugal-contracts.php', 'style' => 'secondary'],
+            ['label' => 'Record Invoice', 'url' => 'work-contract-record-invoice.php?country=portugal', 'style' => 'outline'],
+        ],
+    ],
 ];
 ?>
 <!DOCTYPE html>

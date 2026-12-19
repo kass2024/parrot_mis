@@ -1,0 +1,59 @@
+* { box-sizing: border-box; }
+body { margin: 0; background: #eef5ec; color: #231f20; }
+.pt-shell { max-width: 870px; margin: 24px auto; padding: 0 14px 32px; font-family: "Segoe UI", sans-serif; }
+.pt-shell.pt-admin { max-width: 1100px; }
+.pt-card, .pt-agreement { background: #fff; border: 1px solid #d7e4d3; border-radius: 12px; }
+.pt-card { padding: 24px; margin: 0 0 16px; }
+.pt-card h1, .pt-card h2 { color: #264c27; margin-top: 0; }
+.pt-agreement { font: 12pt/1.35 "Times New Roman", Times, serif; }
+.pt-letterhead img, .pt-footer img { display: block; width: 100%; height: auto; }
+.pt-footer { order: 2; }
+.pt-agreement { display: flex; flex-direction: column; overflow: hidden; }
+.pt-content { padding: 14px 38px 24px; }
+.pt-content h1, .pt-content .pt-company { text-align: center; }
+.pt-content h1, .pt-content h2, .pt-content h3 { font-size: 12pt; margin: 14px 0 6px; }
+.pt-content p { margin: 6px 0 8px; }
+.pt-content .pt-indent { margin-left: 18px; }
+.pt-client { display: grid; gap: 10px 18px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 10px; }
+.pt-wide { grid-column: 1 / -1; }
+.pt-content label, .pt-card label { display: block; font-weight: bold; }
+.pt-content input:not([type=hidden]), .pt-content textarea, .pt-card input:not([type=checkbox]):not([type=hidden]) {
+    display: block; width: 100%; margin: 4px 0 8px; border: 1px solid #a6b6a2; border-radius: 5px; padding: 8px; font: inherit;
+}
+.pt-value { border-bottom: 1px solid #888; overflow-wrap: anywhere; }
+.pt-table-wrap, .pt-list-wrap { overflow-x: auto; }
+.pt-terms, .pt-list { border-collapse: collapse; width: 100%; }
+.pt-terms td, .pt-terms th { border: 1px solid #777; padding: 6px; text-align: left; vertical-align: top; }
+.pt-terms { font-size: 11pt; }
+.pt-position th { width: 28%; }
+.pt-payments thead th, .pt-total { background: #edf3eb; }
+.pt-payments td:nth-child(n+3), .pt-payments th:nth-child(n+3) { white-space: nowrap; }
+.pt-signatures { margin-top: 16px; }
+.pt-signature, .pt-stamp { vertical-align: middle; width: auto; height: 46px; }
+.pt-signature { max-width: 200px; }
+.pt-pad { display: block; width: 100%; max-width: 560px; height: 132px; border: 1px solid #7d9379; background: #fff; border-radius: 6px; touch-action: none; }
+.pt-controls { padding-top: 14px; }
+.pt-controls label { display: block; margin-bottom: 12px; }
+.pt-button { display: inline-block; padding: 9px 14px; margin: 4px 4px 4px 0; border: 1px solid #2f5d28; border-radius: 7px; background: #2f5d28; color: #fff; text-decoration: none; font: inherit; font-weight: 650; cursor: pointer; }
+.pt-secondary { background: #fff; color: #2f5d28; }
+.pt-error { padding: 10px 12px; border: 1px solid #d9a5a0; border-radius: 7px; background: #fff1ef; color: #852620; }
+.pt-list td, .pt-list th { padding: 8px 9px; border-bottom: 1px solid #d7e4d3; text-align: left; vertical-align: top; }
+.pt-list form { display: inline; }
+.pt-check { margin: 12px 0; }
+.pt-pdf { background: #fff; }
+.pt-pdf .pt-agreement { display: block; border: 0; border-radius: 0; overflow: visible; }
+.pt-pdf .pt-content { padding: 0; }
+.pt-pdf .pt-letterhead { position: fixed; top: -104pt; left: -70pt; right: -70pt; height: 100pt; }
+.pt-pdf .pt-footer { position: fixed; bottom: -77pt; left: -70pt; right: -70pt; height: 75pt; }
+.pt-pdf .pt-client { display: block; }
+.pt-pdf .pt-client-field { margin: 4px 0; }
+.pt-pdf .pt-signatures { page-break-inside: avoid; }
+.pt-pdf .pt-table-wrap { overflow: visible; }
+.pt-pdf .pt-signature, .pt-pdf .pt-stamp { height: 34pt; }
+@page { size: A4; margin: 113pt 71pt 80pt; }
+@media screen and (max-width: 570px) {
+    .pt-shell { margin: 10px auto; padding: 0 9px 20px; }
+    .pt-card, .pt-content { padding-left: 14px; padding-right: 14px; }
+    .pt-client { grid-template-columns: 1fr; }
+    .pt-payments { min-width: 460px; }
+}
