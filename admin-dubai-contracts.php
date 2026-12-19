@@ -11,7 +11,7 @@ if (!isset($_SESSION['admin_id'])) {
 }
 
 dubai_work_contract_ensure_schema($conn);
-$result = $conn->query('SELECT id, contract_token, reference_number, status, client_name, email, position, created_at, signed_at FROM dubai_work_contracts ORDER BY id DESC');
+$result = $conn->query("SELECT id, contract_token, reference_number, status, client_name, email, position, created_at, signed_at FROM dubai_work_contracts WHERE status = 'signed' ORDER BY id DESC");
 $https = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
 $base = ($https ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'mis.visaconsultantcanada.com')
     . rtrim(dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '')), '/\\');
@@ -20,7 +20,7 @@ $base = ($https ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'mis.vis
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>Dubai work contracts</title>
+<title>Signed Dubai work contracts</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 body { margin: 0; padding: 28px 16px; background: #f6f1e7; font-family: "Segoe UI", sans-serif; color: #1c1917; }
@@ -35,12 +35,12 @@ a.btn { display: inline-block; margin: 0 6px 6px 0; background: #1c1917; color: 
 </head>
 <body>
 <div class="wrap">
-  <h1>Dubai work contracts</h1>
+  <h1>Signed Dubai work contracts</h1>
   <table>
     <thead><tr><th>Reference</th><th>Client</th><th>Position</th><th>Status</th><th></th></tr></thead>
     <tbody>
     <?php if (!$result || $result->num_rows === 0): ?>
-      <tr><td colspan="5" class="empty">No Dubai contracts yet. Create a sign link first.</td></tr>
+      <tr><td colspan="5" class="empty">No signed Dubai contracts yet. They appear here after the client signs.</td></tr>
     <?php endif; ?>
     <?php if ($result): while ($row = $result->fetch_assoc()): ?>
       <?php $url = $base . '/dubai-work-contract.php?token=' . rawurlencode((string) $row['contract_token']); ?>
@@ -52,9 +52,7 @@ a.btn { display: inline-block; margin: 0 6px 6px 0; background: #1c1917; color: 
         <td>
           <a class="btn" href="dubai-record-invoice.php?contract_id=<?= (int) $row['id'] ?>">Invoice</a>
           <a class="btn" href="<?= htmlspecialchars($url, ENT_QUOTES, 'UTF-8') ?>" target="_blank">Open</a>
-          <?php if (($row['status'] ?? '') === 'signed'): ?>
-            <a class="btn" href="admin-download-dubai-contract.php?id=<?= (int) $row['id'] ?>">PDF</a>
-          <?php endif; ?>
+          <a class="btn" href="admin-download-dubai-contract.php?id=<?= (int) $row['id'] ?>">PDF</a>
         </td>
       </tr>
     <?php endwhile; endif; ?>
