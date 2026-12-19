@@ -36,7 +36,7 @@ $footer = $editable ? 'assets/work-contract/letter-footer.png' : portugal_contra
         <p><strong>AND</strong></p>
         <h2>CLIENT INFORMATION</h2>
         <div class="pt-client">
-            <?php foreach ($fields as $key => [$label, , , $required]): if ($key === 'signing_place') continue; ?>
+            <?php foreach ($fields as $key => [$label, , , $required]): ?>
                 <div class="pt-client-field<?= $key === 'address' ? ' pt-wide' : '' ?>">
                     <?php if ($editable): ?><label for="<?= $key ?>"><?= $h($label) ?><?= $required ? '' : ' (optional)' ?></label><?php else: ?><?= $h($label) ?>: <?php endif; ?>
                     <?php $field($key); ?>
@@ -64,14 +64,16 @@ $footer = $editable ? 'assets/work-contract/letter-footer.png' : portugal_contra
                 <button type="button" class="pt-button pt-secondary" id="portugal-clear">Clear signature</button>
                 <input type="hidden" name="signature" id="portugal-signature-value">
                 <p>Date: <span class="pt-value">Completed when you sign</span></p>
-                <label for="signing_place">Place</label>
-                <?php $field('signing_place'); ?>
+                <div class="pt-controls">
+                    <label><input type="checkbox" name="confirm_signing" value="1" required> I have read the agreement and agree to sign electronically.</label>
+                    <button type="submit" class="pt-button">Sign agreement</button>
+                    <p id="portugal-sign-message" role="status"></p>
+                </div>
             <?php else: ?>
                 <p>Full Name: <span class="pt-value"><?= $h($contract['client_name']) ?></span></p>
                 <p>Passport Number: <span class="pt-value"><?= $h($contract['passport_number']) ?></span></p>
                 <p>Signature: <img class="pt-signature" src="<?= $h($contract['signature_image']) ?>" alt="Client signature"></p>
                 <p>Date: <span class="pt-value"><?= $h(portugal_contract_date_label((string) ($contract['signing_date'] ?? ($contract['signed_at'] ?? '')))) ?></span></p>
-                <p>Place: <?php $field('signing_place'); ?></p>
             <?php endif; ?>
         </section>
     </div>

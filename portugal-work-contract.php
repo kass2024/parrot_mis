@@ -50,7 +50,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 $stmt = $conn->prepare(
                     "UPDATE portugal_work_contracts SET client_name=?, passport_number=?, nationality=?, date_of_birth=?,
-                        address=?, phone=?, email=?, application_reference=?, signing_place=?, signature_image=?,
+                        address=?, phone=?, email=?, application_reference=?, signature_image=?,
                         signed_pdf=?, status='signed', signed_at=NOW() WHERE id=?"
                 );
                 $stmt->execute([...array_values($input), $pdf, $contract['id']]);
@@ -100,11 +100,6 @@ $h = 'portugal_contract_h';
         <form id="portugal-contract-form" method="post" action="portugal-work-contract.php">
             <input type="hidden" name="token" value="<?= $h($token) ?>">
             <?php $editable = true; require __DIR__ . '/templates/portugal-work-document.php'; ?>
-            <div class="pt-controls pt-card">
-                <label><input type="checkbox" name="confirm_signing" value="1" required> I have read the agreement and agree to sign electronically.</label>
-                <button type="submit" class="pt-button">Sign agreement</button>
-                <p id="portugal-sign-message" role="status"></p>
-            </div>
         </form>
         <script src="assets/work-contract/portugal-sign.js" defer></script>
     <?php endif; ?>

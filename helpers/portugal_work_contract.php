@@ -82,7 +82,6 @@ function portugal_contract_fields(): array
         'phone' => ['Telephone', 'tel', 64, true],
         'email' => ['Email', 'email', 254, true],
         'application_reference' => ['Application Ref', 'text', 100, false],
-        'signing_place' => ['Place', 'text', 100, true],
     ];
 }
 
