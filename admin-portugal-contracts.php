@@ -89,13 +89,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'The action could not be completed. Please try again.';
     }
 }
-$rows = [];
-if (!$issue) {
-    $rows = $conn->query(
-        "SELECT id, contract_token, reference_number, client_name, email, signed_at, sent_at
-         FROM portugal_work_contracts WHERE status = 'signed' ORDER BY signed_at DESC, id DESC LIMIT 100"
-    )->fetch_all(MYSQLI_ASSOC);
-}
+$rows = $conn->query(
+    "SELECT id, contract_token, reference_number, client_name, email, signed_at, sent_at
+     FROM portugal_work_contracts WHERE status = 'signed' ORDER BY signed_at DESC, id DESC LIMIT 100"
+)->fetch_all(MYSQLI_ASSOC);
 $h = 'portugal_contract_h';
 ?>
 <!doctype html>
@@ -143,33 +140,33 @@ $h = 'portugal_contract_h';
                 <button class="pt-button" type="submit">Create signing link</button>
             </form>
         </section>
-    <?php else: ?>
-        <section class="pt-card pt-list-wrap">
-            <?php if ($rows === []): ?><p>No signed Portugal agreements yet.</p><?php else: ?>
-            <table class="pt-list">
-                <thead><tr><th>Reference</th><th>Client</th><th>Signed</th><th>Actions</th></tr></thead>
-                <tbody>
-                <?php foreach ($rows as $row): ?>
-                    <tr>
-                        <td><?= $h($row['reference_number']) ?></td>
-                        <td><?= $h($row['client_name']) ?><br><?= $h($row['email']) ?></td>
-                        <td><?= $h($row['signed_at']) ?> UTC<?php if ($row['sent_at']): ?><br>Email sent<?php endif; ?></td>
-                        <td>
-                            <a class="pt-button pt-secondary" href="?pdf=<?= (int) $row['id'] ?>">Download PDF</a>
-                            <a class="pt-button pt-secondary" href="work-contract-record-invoice.php?country=portugal&amp;contract_id=<?= (int) $row['id'] ?>">Record invoice</a>
-                            <form method="post">
-                                <input type="hidden" name="csrf" value="<?= $h($csrf) ?>">
-                                <input type="hidden" name="contract_id" value="<?= (int) $row['id'] ?>">
-                                <button class="pt-button" name="action" value="send"><?= $row['sent_at'] ? 'Resend email' : 'Email signed copy' ?></button>
-                            </form>
-                        </td>
-                    </tr>
-                <?php endforeach; ?>
-                </tbody>
-            </table>
-            <?php endif; ?>
-        </section>
     <?php endif; ?>
+    <section class="pt-card pt-list-wrap">
+        <?php if ($issue): ?><h2>Signed Portugal agreements</h2><?php endif; ?>
+        <?php if ($rows === []): ?><p>No signed Portugal agreements yet.</p><?php else: ?>
+        <table class="pt-list">
+            <thead><tr><th>Reference</th><th>Client</th><th>Signed</th><th>Actions</th></tr></thead>
+            <tbody>
+            <?php foreach ($rows as $row): ?>
+                <tr>
+                    <td><?= $h($row['reference_number']) ?></td>
+                    <td><?= $h($row['client_name']) ?><br><?= $h($row['email']) ?></td>
+                    <td><?= $h($row['signed_at']) ?> UTC<?php if ($row['sent_at']): ?><br>Email sent<?php endif; ?></td>
+                    <td>
+                        <a class="pt-button pt-secondary" href="?pdf=<?= (int) $row['id'] ?>">Download PDF</a>
+                        <a class="pt-button pt-secondary" href="work-contract-record-invoice.php?country=portugal&amp;contract_id=<?= (int) $row['id'] ?>">Record invoice</a>
+                        <form method="post">
+                            <input type="hidden" name="csrf" value="<?= $h($csrf) ?>">
+                            <input type="hidden" name="contract_id" value="<?= (int) $row['id'] ?>">
+                            <button class="pt-button" name="action" value="send"><?= $row['sent_at'] ? 'Resend email' : 'Email signed copy' ?></button>
+                        </form>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+        <?php endif; ?>
+    </section>
 </main>
 <?php if ($issue && isset($notice['link'])): ?>
 <script>
