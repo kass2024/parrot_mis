@@ -16,7 +16,7 @@ unset($_SESSION['portugal_contract_notice']);
 $issue = isset($_GET['issue']);
 $representative = PORTUGAL_CONTRACT_REPRESENTATIVE;
 $position = PORTUGAL_CONTRACT_REPRESENTATIVE_TITLE;
-$companySignature = false;
+$companySignature = true;
 $error = '';
 
 if (isset($_GET['pdf'])) {
@@ -42,7 +42,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $issue = true;
             $representative = is_string($_POST['representative_name'] ?? null) ? trim($_POST['representative_name']) : '';
             $position = is_string($_POST['representative_title'] ?? null) ? trim($_POST['representative_title']) : '';
-            $companySignature = ($_POST['include_company_signature'] ?? '') === '1';
             if ($representative === '' || mb_strlen($representative) > 180 || $position === '' || mb_strlen($position) > 120
                 || !mb_check_encoding($representative . $position, 'UTF-8')) {
                 throw new InvalidArgumentException('Enter the company representative’s name and position.');
@@ -58,7 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     (contract_token, reference_number, agreement_date, representative_name, representative_title, include_company_signature, created_by)
                  VALUES (?, ?, ?, ?, ?, ?, ?)'
             );
-            $stmt->execute([$token, $reference, $date, $representative, $position, (int) $companySignature, $viewer['id']]);
+            $stmt->execute([$token, $reference, $date, $representative, $position, 1, $viewer['id']]);
             $_SESSION['portugal_contract_notice'] = ['link' => 'portugal-work-contract.php?token=' . $token];
             header('Location: admin-portugal-contracts.php?issue=1', true, 303);
             exit;
@@ -141,9 +140,6 @@ $h = 'portugal_contract_h';
                 <input id="portugal-representative" name="representative_name" required maxlength="180" value="<?= $h($representative) ?>">
                 <label for="portugal-position">Position or title</label>
                 <input id="portugal-position" name="representative_title" required maxlength="120" value="<?= $h($position) ?>">
-                <label class="pt-check"><input type="checkbox" name="include_company_signature" value="1" <?= $companySignature ? 'checked' : '' ?>>
-                    Include the authorized company signature and stamp for <?= $h(PORTUGAL_CONTRACT_REPRESENTATIVE) ?>
-                </label>
                 <button class="pt-button" type="submit">Create signing link</button>
             </form>
         </section>

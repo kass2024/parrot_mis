@@ -4,7 +4,6 @@ declare(strict_types=1);
 $h = 'portugal_contract_h';
 $fees = wc_invoice_country('portugal');
 $fields = portugal_contract_fields();
-$companySigned = (bool) $contract['include_company_signature'];
 $company = 'PARROT CANADA VISA CONSULTANT CO.LTD';
 $field = static function (string $key) use ($fields, $contract, $editable, $h): void {
     [$label, $type, $limit, $required] = $fields[$key];
@@ -53,15 +52,9 @@ $footer = $editable ? 'assets/work-contract/letter-footer.png' : portugal_contra
             <h2>SIGNED FOR <?= $h($company) ?></h2>
             <p>Representative Name: <span class="pt-value"><?= $h($contract['representative_name']) ?></span></p>
             <p>Position/Title: <span class="pt-value"><?= $h($contract['representative_title']) ?></span></p>
-            <p>Signature:
-                <?php if ($companySigned): ?><img class="pt-signature" src="<?= $h(portugal_contract_asset('admin/signature-manager.png')) ?>" alt="Authorized company signature">
-                <?php else: ?><span class="pt-value">__________________</span><?php endif; ?>
-            </p>
-            <p>Date: <span class="pt-value"><?= $companySigned ? $h(portugal_contract_date_label($contract['agreement_date'])) : '__________________' ?></span></p>
-            <p>Company Stamp:
-                <?php if ($companySigned): ?><img class="pt-stamp" src="<?= $h(portugal_contract_asset('admin/employer-signature.png')) ?>" alt="Company stamp">
-                <?php else: ?><span class="pt-value">__________________</span><?php endif; ?>
-            </p>
+            <p>Signature: <img class="pt-signature" src="<?= $h(portugal_contract_asset('admin/signature-manager.png')) ?>" alt="Authorized company signature"></p>
+            <p>Date: <span class="pt-value"><?= $h(portugal_contract_date_label($contract['agreement_date'])) ?></span></p>
+            <p>Company Stamp: <img class="pt-stamp" src="<?= $h(portugal_contract_asset('admin/employer-signature.png')) ?>" alt="Company stamp"></p>
         </section>
         <section class="pt-signatures">
             <h2>SIGNED BY THE CLIENT</h2>
