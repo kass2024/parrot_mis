@@ -2,7 +2,9 @@
 declare(strict_types=1);
 
 session_start();
-header('Cache-Control: private, no-store');
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Pragma: no-cache');
+header('Expires: 0');
 header('Referrer-Policy: no-referrer');
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 require_once __DIR__ . '/db.php';
@@ -111,7 +113,7 @@ $h = 'portugal_contract_h';
         <nav aria-label="Portugal work contract">
             <a class="pt-button pt-secondary" href="admin-work-contracts-hub.php">Work Contracts</a>
             <?php if ($issue): ?>
-                <a class="pt-button pt-secondary" href="admin-portugal-contracts.php">View signed agreements</a>
+                <a class="pt-button pt-secondary" href="admin-portugal-contracts.php?view=signed">View signed agreements</a>
             <?php else: ?>
                 <a class="pt-button" href="admin-portugal-contracts.php?issue=1">Issue contract link</a>
             <?php endif; ?>

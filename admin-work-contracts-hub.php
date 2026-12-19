@@ -2,6 +2,9 @@
 declare(strict_types=1);
 
 session_start();
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Pragma: no-cache');
+header('Expires: 0');
 require_once __DIR__ . '/db.php';
 
 if (!isset($_SESSION['admin_id']) && empty($_SESSION['id'])) {
@@ -18,7 +21,7 @@ $countries = [
         'desc' => 'Issue signing links, review signed contracts, and record Dubai work invoices.',
         'actions' => [
             ['label' => 'Issue Contract Link', 'url' => 'admin-generate-dubai-contract.php', 'style' => 'primary'],
-            ['label' => 'View Signed Contracts', 'url' => 'admin-dubai-contracts.php', 'style' => 'secondary'],
+            ['label' => 'View Signed Contracts', 'url' => 'admin-dubai-contracts.php?view=signed', 'style' => 'secondary'],
             ['label' => 'Record Invoice', 'url' => 'dubai-record-invoice.php', 'style' => 'outline'],
         ],
     ],
@@ -30,7 +33,7 @@ $countries = [
         'desc' => 'Issue Czech work permit agreements, view signed contracts, and record invoices.',
         'actions' => [
             ['label' => 'Issue Contract Link', 'url' => 'admin-generate-czech-contract.php', 'style' => 'primary'],
-            ['label' => 'View Signed Contracts', 'url' => 'admin-czech-contracts.php', 'style' => 'secondary'],
+            ['label' => 'View Signed Contracts', 'url' => 'admin-czech-contracts.php?view=signed', 'style' => 'secondary'],
             ['label' => 'Record Invoice', 'url' => 'czech-record-invoice.php', 'style' => 'outline'],
         ],
     ],
@@ -43,7 +46,7 @@ $countries = [
         'actions' => [
             ['label' => 'Issue Link (English)', 'url' => 'admin-generate-qatar-contract.php', 'style' => 'primary'],
             ['label' => 'Issue Link (French)', 'url' => 'admin-generate-qatar-contract-french.php', 'style' => 'primary'],
-            ['label' => 'View Signed Contracts', 'url' => 'admin-qatar-contracts.php', 'style' => 'secondary'],
+            ['label' => 'View Signed Contracts', 'url' => 'admin-qatar-contracts.php?view=signed', 'style' => 'secondary'],
             ['label' => 'Record Invoice', 'url' => 'work-contract-record-invoice.php?country=qatar', 'style' => 'outline'],
         ],
     ],
@@ -55,7 +58,7 @@ $countries = [
         'desc' => 'Poland Work Client Service Agreement (EUR 3,500 package: 1,000 + 1,500 + 1,000).',
         'actions' => [
             ['label' => 'Issue Contract Link', 'url' => 'admin-generate-poland-contract.php', 'style' => 'primary'],
-            ['label' => 'View Signed Contracts', 'url' => 'admin-poland-contracts.php', 'style' => 'secondary'],
+            ['label' => 'View Signed Contracts', 'url' => 'admin-poland-contracts.php?view=signed', 'style' => 'secondary'],
             ['label' => 'Record Invoice', 'url' => 'work-contract-record-invoice.php?country=poland', 'style' => 'outline'],
         ],
     ],
@@ -67,7 +70,7 @@ $countries = [
         'desc' => 'Sponsored Recruitment Service Agreement (EUR 3,500 in 3 installments: 1,000 + 1,500 + 1,000).',
         'actions' => [
             ['label' => 'Issue Contract Link', 'url' => 'admin-generate-poland-contract.php', 'style' => 'primary'],
-            ['label' => 'View Signed Contracts', 'url' => 'admin-poland-contracts.php', 'style' => 'secondary'],
+            ['label' => 'View Signed Contracts', 'url' => 'admin-poland-contracts.php?view=signed', 'style' => 'secondary'],
             ['label' => 'Record Invoice', 'url' => 'work-contract-record-invoice.php?country=poland', 'style' => 'outline'],
         ],
     ],
@@ -79,7 +82,7 @@ $countries = [
         'desc' => 'Sponsored Recruitment Service Agreement (EUR 3,500 package: 1,000 + 1,500 + 1,000).',
         'actions' => [
             ['label' => 'Issue Contract Link', 'url' => 'admin-generate-sponsored-netherlands-contract.php', 'style' => 'primary'],
-            ['label' => 'View Signed Contracts', 'url' => 'admin-sponsored-netherlands-contracts.php', 'style' => 'secondary'],
+            ['label' => 'View Signed Contracts', 'url' => 'admin-sponsored-netherlands-contracts.php?view=signed', 'style' => 'secondary'],
             ['label' => 'Record Invoice', 'url' => 'work-contract-record-invoice.php?country=sponsored_netherlands', 'style' => 'outline'],
         ],
     ],
@@ -91,7 +94,7 @@ $countries = [
         'desc' => 'Warehouse Worker Recruitment Service Agreement with a 50% discount. The GBP 2,400 package is split into GBP 700, GBP 1,000, and GBP 700.',
         'actions' => [
             ['label' => 'Issue Contract Link', 'url' => 'admin-portugal-contracts.php?issue=1', 'style' => 'primary'],
-            ['label' => 'View Signed Contracts', 'url' => 'admin-portugal-contracts.php', 'style' => 'secondary'],
+            ['label' => 'View Signed Contracts', 'url' => 'admin-portugal-contracts.php?view=signed', 'style' => 'secondary'],
             ['label' => 'Record Invoice', 'url' => 'work-contract-record-invoice.php?country=portugal', 'style' => 'outline'],
         ],
     ],
