@@ -230,6 +230,7 @@ async function loadFilterOptions() {
 let studentListReqSeq = 0;
 let listedApplications = null;
 let mayGroupApplications = false;
+let requestedApplication = Number(new URLSearchParams(location.search).get("application"));
 
 function renderApplicationList() {
     studentListEl.replaceChildren();
@@ -244,6 +245,13 @@ function renderApplicationList() {
     }
     if (currentViewApplicationId) {
         studentListEl.querySelector(`li[data-id="${Number(currentViewApplicationId)}"]`)?.classList.add("active");
+    }
+    if (Number.isSafeInteger(requestedApplication) && requestedApplication > 0) {
+        const row = studentListEl.querySelector(`li[data-id="${requestedApplication}"]`);
+        if (row) {
+            requestedApplication = 0;
+            row.click();
+        }
     }
     refreshTimeAgoLabels();
 }
@@ -1977,7 +1985,7 @@ function updateMissingDocsNotifyButton() {
     if (bar) bar.classList.remove("hidden");
     btn.disabled = false;
 
-    const missing = (currentDocumentItems || []).filter((it) => !it.present && !(Array.isArray(it.paths) && it.paths.length));
+    const missing = (currentDocumentItems || []).filter((it) => !it.optional && !it.present && !(Array.isArray(it.paths) && it.paths.length));
     if (hint) {
         if (missing.length > 0) {
             const names = missing.slice(0, 2).map((it) => it.label || it.key).join(", ");
@@ -2013,31 +2021,24 @@ function buildDocumentAdminCard(item) {
     const paths = Array.isArray(item.paths) ? item.paths.filter(Boolean) : [];
     const urls = Array.isArray(item.urls) ? item.urls.filter(Boolean) : [];
     const present = paths.length > 0 || item.present === true;
-    const primaryPath = paths[0] || "";
-    const primaryUrl = urls[0] || (primaryPath ? pcvcSecureFileUrl(primaryPath, true) : "");
-    const fileName = item.filename || (primaryPath ? primaryPath.split("/").pop() : "");
+    const cardFiles = paths.length ? paths : urls.map(() => "");
 
     const div = document.createElement("div");
-    div.className = present
+    div.className = present || item.optional
         ? "flex flex-col gap-2 p-3 border border-slate-200 rounded-lg bg-slate-50"
         : "flex flex-col gap-2 p-3 border border-amber-200 rounded-lg bg-amber-50";
+    if (item.optional) div.classList.add("sm:col-span-2");
+    div.dataset.documentKey = key;
 
     const statusBadge = present
         ? `<span class="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">On file</span>`
-        : `<span class="text-[10px] font-semibold uppercase tracking-wide text-amber-800">Missing</span>`;
+        : (item.optional ? "" : `<span class="text-[10px] font-semibold uppercase tracking-wide text-amber-800">Missing</span>`);
 
-    const fileLine = paths.length > 1
-        ? paths.map((path, index) => {
-            const url = urls[index] || pcvcSecureFileUrl(path, true);
-            return `<a href="${escapeAttr(url)}" target="_blank" rel="noopener" class="block text-xs text-blue-600 hover:underline">View document ${index + 1}</a>`;
-        }).join("")
-        : present
-        ? `<span class="text-xs text-slate-500 truncate max-w-full" title="${escapeAttr(fileName)}">${escapeHTML(fileName)}</span>`
-        : `<span class="text-xs text-amber-700">Not uploaded yet</span>`;
-
-    const viewBtn = present && paths.length <= 1
-        ? `<a href="${escapeAttr(primaryUrl)}" target="_blank" rel="noopener" class="text-blue-600 text-xs font-semibold hover:underline shrink-0">View</a>`
-        : "";
+    const fileLine = cardFiles.length ? cardFiles.map((path, index) => {
+        const fileName = item.filenames?.[index] || item.filename || path.split("/").pop() || `Document ${index + 1}`;
+        const url = urls[index] || pcvcSecureFileUrl(path, true);
+        return `<a href="${escapeAttr(url)}" target="_blank" rel="noopener" class="block mt-1 break-all text-xs text-blue-700 hover:underline">${escapeHTML(fileName)}</a>`;
+    }).join("") : `<span class="text-xs text-slate-600">${item.optional ? "No other documents on file" : "Not uploaded yet"}</span>`;
 
     const actionLabel = present ? "Replace" : "Upload";
 
@@ -2050,7 +2051,6 @@ function buildDocumentAdminCard(item) {
                 </div>
                 ${fileLine}
             </div>
-            ${viewBtn}
         </div>
         ${item.read_only ? "" : `<div class="flex justify-end">
             <button type="button" class="pcvc-doc-upload-btn rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100" data-doc-key="${escapeAttr(key)}">${escapeHTML(actionLabel)}</button>
@@ -2199,7 +2199,7 @@ function openMissingDocsModal() {
         ? currentDocumentItems
         : normalizeDocumentItems([], {});
 
-    items.forEach((item) => {
+    items.filter(item => !item.optional).forEach((item) => {
         const row = document.createElement("label");
         row.className = "flex items-start gap-2 text-sm cursor-pointer";
         const onFile = item.present === true || (Array.isArray(item.paths) && item.paths.length > 0);

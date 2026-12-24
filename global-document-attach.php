@@ -19,9 +19,7 @@ $escape = static fn($value) => htmlspecialchars((string)$value, ENT_QUOTES | ENT
 
 if (isset($_GET['file'])) {
     $row = $adminId > 0 ? $conn->execute_query('SELECT * FROM global_document_files WHERE id = ?', [(int)$_GET['file']])->fetch_assoc() : null;
-    $allowed = $row && ($manage || ($row['state'] === 'attached' && pcvc_viewer_can_see_application(
-        $conn, (int)$row['application_id'], pcvc_application_report_viewer($conn)
-    )));
+    $allowed = $row && ($manage || pcvc_global_can_download($conn, (int)$row['id'], pcvc_application_report_viewer($conn)));
     $path = $allowed ? pcvc_secure_file_resolve($row['file_path']) : null;
     if (!$path) {
         http_response_code(404);
@@ -36,16 +34,32 @@ if (isset($_GET['file'])) {
 }
 
 $link = preg_match('/^[a-f0-9]{64}$/D', $token) ? $conn->execute_query(
-    'SELECT id FROM global_document_links WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > NOW()',
+    'SELECT id, created_by FROM global_document_links WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > NOW()',
     [hash('sha256', $token)]
 )->fetch_assoc() : null;
 $public = $token !== '';
 $batch = (string)($_GET['batch'] ?? '');
+$batchMatchesLink = $link && ($_SESSION['global_upload_batches'][$batch] ?? null) === (int)$link['id'];
+$reapply = ($_GET['reapply'] ?? '') === '1';
 $error = '';
+
+if (($_GET['action'] ?? '') === 'status') {
+    header('Content-Type: application/json; charset=utf-8');
+    if (!$batchMatchesLink) {
+        http_response_code(403);
+        exit(json_encode(['error' => 'The upload session expired.']));
+    }
+    session_write_close();
+    $items = $conn->execute_query('SELECT f.*, f.uploaded_at >= NOW() - INTERVAL 10 MINUTE AS in_progress,
+        EXISTS(SELECT 1 FROM global_document_attachments a WHERE a.file_id = f.id AND a.created_application = 1) AS created_application
+        FROM global_document_files f WHERE f.link_id = ? AND f.batch = ? ORDER BY f.id', [(int)$link['id'], $batch]);
+    echo json_encode(['files' => array_map('pcvc_global_document_status', $items->fetch_all(MYSQLI_ASSOC))], JSON_THROW_ON_ERROR);
+    exit;
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string)($_POST['action'] ?? '');
-    if ($action === 'upload') {
+    if (in_array($action, ['upload', 'file_batch'], true)) {
         header('Content-Type: application/json; charset=utf-8');
         $batch = (string)($_POST['batch'] ?? '');
         if (!$link || !hash_equals($csrf, (string)($_POST['csrf'] ?? ''))
@@ -56,8 +70,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         session_write_close();
         try {
             set_time_limit(150);
-            $id = pcvc_global_store_upload($conn, (int)$link['id'], $batch, $_FILES['document'] ?? []);
-            echo json_encode(['ok' => true, 'duplicate' => $id === 0]);
+            if ($action === 'file_batch') {
+                pcvc_global_automatic_file($conn, (int)$link['id'], $batch, (int)$link['created_by']);
+                exit(json_encode(['ok' => true]));
+            }
+            [$id, $duplicate] = pcvc_global_store_upload($conn, (int)$link['id'], $batch, $_FILES['document'] ?? []);
+            $row = $conn->execute_query('SELECT * FROM global_document_files WHERE id = ?', [$id])->fetch_assoc();
+            echo json_encode(['ok' => true, 'duplicate' => $duplicate, 'file' => pcvc_global_document_status($row)], JSON_THROW_ON_ERROR);
         } catch (DomainException $exception) {
             http_response_code(422);
             echo json_encode(['error' => $exception->getMessage()]);
@@ -95,10 +114,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 $target = (string)$apps[0]['id'];
             }
-            [$appId, $count, $duplicates] = pcvc_global_attach($conn, (array)($_POST['ids'] ?? []), $batch,
+            [$appIds, $count, $duplicates, $created] = pcvc_global_attach($conn, (array)($_POST['ids'] ?? []), $batch,
                 $adminId, array_intersect_key((array)($_POST['names'] ?? []), array_flip(['first_name','middle_name','last_name'])),
-                $target, (array)($_POST['keys'] ?? []), isset($_POST['fill']));
-            $_SESSION['global_document_notice'] = "$count attached to MIS record #$appId. $duplicates already on file.";
+                $target, (array)($_POST['keys'] ?? []), isset($_POST['fill']), (array)($_POST['application_ids'] ?? []));
+            $destination = $created ? 'new application #' . $appIds[0] : count($appIds) . ' matching application(s)';
+            $_SESSION['global_document_notice'] = "$count file attachment(s) saved to $destination. $duplicates already on file.";
         } else {
             throw new DomainException('Choose a valid action.');
         }
@@ -120,7 +140,7 @@ if (!$public && !$manage) {
     http_response_code(403);
     exit('Superadmin access required.');
 }
-if ($public) {
+if ($public && !$batchMatchesLink) {
     $batch = bin2hex(random_bytes(16));
     $batches = $_SESSION['global_upload_batches'] ?? [];
     $_SESSION['global_upload_batches'] = array_slice($batches, -7, null, true) + [$batch => (int)$link['id']];
@@ -135,6 +155,7 @@ $shareUrl = $shareToken ? $base . '/global-document-attach.php?token=' . $shareT
 
 $links = $batches = $groups = $saved = [];
 $processing = 0;
+$destinations = [];
 if (!$public) {
     $links = $conn->query('SELECT id, expires_at FROM global_document_links WHERE revoked_at IS NULL AND expires_at > NOW() ORDER BY id DESC LIMIT 30')->fetch_all(MYSQLI_ASSOC);
     $batches = $conn->query("SELECT batch, COUNT(*) AS total, MAX(uploaded_at) AS latest,
@@ -145,6 +166,9 @@ if (!$public) {
         foreach ($conn->execute_query('SELECT *, uploaded_at >= NOW() - INTERVAL 10 MINUTE AS in_progress FROM global_document_files WHERE batch = ? ORDER BY id', [$batch]) as $file) {
             if (in_array($file['state'], ['attached', 'duplicate'], true)) {
                 $saved[] = $file;
+                if ($reapply) {
+                    $pending[] = $file;
+                }
             } elseif ($file['state'] === 'processing' && (int)$file['in_progress'] === 1) {
                 ++$processing;
             } else {
@@ -152,6 +176,11 @@ if (!$public) {
             }
         }
         $groups = pcvc_global_groups($pending);
+        foreach ($conn->execute_query('SELECT a.file_id, a.application_id, a.document_key, a.created_application
+            FROM global_document_attachments a JOIN global_document_files f ON f.id = a.file_id
+            WHERE f.batch = ? ORDER BY a.application_id', [$batch]) as $destination) {
+            $destinations[(int)$destination['file_id']][] = $destination;
+        }
     }
 }
 $types = pcvc_app_document_types();
@@ -162,21 +191,21 @@ $types = pcvc_app_document_types();
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Global Document Attach</title>
-    <link rel="stylesheet" href="assets/global-document-attach.css">
-    <script src="assets/js/global-document-attach.js" defer></script>
+    <link rel="stylesheet" href="assets/global-document-attach.css?v=<?= (int)filemtime(__DIR__ . '/assets/global-document-attach.css') ?>">
+    <script src="assets/js/global-document-attach.js?v=<?= (int)filemtime(__DIR__ . '/assets/js/global-document-attach.js') ?>" defer></script>
 </head>
 <body>
 <main>
     <header class="hero">
         <h1>Global Document Attach</h1>
-        <p><?= $public ? 'Upload documents for one or more applicants. The admissions team will review and attach them.' : 'Share one upload link, review applicant groups, and save documents to MIS.' ?></p>
+        <p><?= $public ? 'Upload documents for one or more applicants. MIS files verified matches and sends uncertain files for staff review.' : 'Share an upload link, check automatic matches, and review files that need attention.' ?></p>
     </header>
     <?php if ($error): ?><p class="message error" role="alert"><?= $escape($error) ?></p><?php endif; ?>
     <?php if ($notice && !$public): ?><p class="message" role="status"><?= $escape($notice) ?></p><?php endif; ?>
     <?php if ($public): ?>
         <section class="panel">
             <h2>Upload documents</h2>
-            <p>PDF, DOCX, JPG, PNG, or WEBP. Up to 8 MB per file. Gemini reads applicant details and document types.</p>
+            <p>PDF, DOCX, JPG, PNG, or WEBP. Up to 8 MB per file. Track each file here as it uploads, is analyzed by Gemini, and is attached to an application.</p>
             <form id="global-upload" method="post" enctype="multipart/form-data">
                 <input type="hidden" name="csrf" value="<?= $escape($csrf) ?>">
                 <input type="hidden" name="batch" value="<?= $escape($batch) ?>">
@@ -190,6 +219,7 @@ $types = pcvc_app_document_types();
                 <p id="upload-state" aria-live="polite"></p>
                 <button type="submit" disabled>Upload and analyze</button>
             </form>
+            <?php if ($manage): ?><p><a href="?batch=<?= $escape($batch) ?>" target="_blank" rel="noopener">Review this upload batch</a></p><?php endif; ?>
         </section>
     <?php else: ?>
         <section class="panel">
@@ -198,6 +228,7 @@ $types = pcvc_app_document_types();
             <?php if ($shareUrl): ?>
                 <label for="share-link">Upload link</label>
                 <div class="inline"><input id="share-link" readonly value="<?= $escape($shareUrl) ?>"><button type="button" id="copy-link">Copy link</button></div>
+                <a href="<?= $escape($shareUrl) ?>" target="_blank" rel="noopener">Open upload page</a>
                 <p id="copy-status" aria-live="polite"></p>
             <?php endif; ?>
             <form method="post">
@@ -232,6 +263,7 @@ $types = pcvc_app_document_types();
             $profile = $group['profile'];
             $name = pcvc_global_full_name($profile);
             $candidates = pcvc_global_candidates($conn, $profile);
+            $validCandidates = array_values(array_filter($candidates, static fn($row) => !pcvc_global_identity_conflicts($row, $profile)));
             $prefillNew = !$candidates && !empty($profile['first_name']) && !empty($profile['last_name']) && !$group['conflict'];
         ?>
             <section class="panel">
@@ -250,7 +282,7 @@ $types = pcvc_app_document_types();
                                 <a href="?file=<?= (int)$file['id'] ?>"><?= $escape($file['original_name']) ?></a>
                             </label>
                             <select name="keys[<?= (int)$file['id'] ?>]" aria-label="Document type for <?= $escape($file['original_name']) ?>">
-                                <option value="other">Supporting document</option>
+                                <option value="other" <?= $file['key'] === 'other' ? 'selected' : '' ?>>Other</option>
                                 <?php foreach ($types as $key => $type): ?>
                                     <option value="<?= $escape($key) ?>" <?= $file['key'] === $key ? 'selected' : '' ?>><?= $escape($type['label']) ?></option>
                                 <?php endforeach; ?>
@@ -261,17 +293,27 @@ $types = pcvc_app_document_types();
                     <label>Application
                         <select name="target" required>
                             <option value="">Choose an application</option>
-                            <?php foreach ($candidates as $candidate):
-                                $conflict = pcvc_global_identity_conflicts($candidate, $profile); ?>
-                                <option value="<?= (int)$candidate['id'] ?>" <?= $conflict ? 'disabled' : (count($candidates) === 1 && !$group['conflict'] ? 'selected' : '') ?>>
-                                    <?= $escape(pcvc_global_full_name($candidate) . ' · ' . ($candidate['application_id'] ?: '#' . $candidate['id'])
-                                        . ($candidate['email'] ? ' · ' . $candidate['email'] : '') . ($conflict ? ' · identity conflict' : '')) ?>
-                                </option>
-                            <?php endforeach; ?>
+                            <?php if ($validCandidates): ?><option value="existing" selected>Attach to matching applications</option><?php endif; ?>
                             <option value="manual">Use another application reference or record ID</option>
                             <option value="new" <?= $prefillNew ? 'selected' : '' ?>>Create an application and add study choices later</option>
                         </select>
                     </label>
+                    <?php if ($validCandidates): ?>
+                    <fieldset class="destinations" data-matches>
+                        <legend>Matching applications</legend>
+                        <?php foreach ($validCandidates as $candidate):
+                            $verified = pcvc_global_verified_match($candidate, $profile); ?>
+                            <label>
+                                <input type="checkbox" name="application_ids[]" value="<?= (int)$candidate['id'] ?>"
+                                    <?= !$group['conflict'] && ($verified || count($validCandidates) === 1) ? 'checked' : '' ?>>
+                                <?= $escape(pcvc_global_full_name($candidate) . ' · ' . ($candidate['application_id'] ?: '#' . $candidate['id'])
+                                    . ($candidate['email'] ? ' · ' . $candidate['email'] : '')
+                                    . ($verified ? ' · Verified match' : ' · Confirm match')) ?>
+                            </label>
+                        <?php endforeach; ?>
+                        <small>Verified duplicates of the selected applications also receive the files.</small>
+                    </fieldset>
+                    <?php endif; ?>
                     <label data-manual>Application reference or MIS record ID<input name="application_ref" maxlength="100"></label>
                     <div class="name-fields" data-new>
                         <?php foreach (['first_name' => 'Given name', 'middle_name' => 'Middle name', 'last_name' => 'Family name'] as $key => $label): ?>
@@ -281,13 +323,23 @@ $types = pcvc_app_document_types();
                     <label data-existing><input type="checkbox" name="fill" value="1" checked> Fill empty applicant fields from these documents</label>
                     <label><input type="checkbox" name="confirmed" value="1" required> I verified that the selected documents belong to this applicant.</label>
                     <button name="action" value="save">Save documents to MIS</button>
+                    <div class="attach-progress" data-attach-progress hidden><progress aria-label="Saving documents"></progress><span role="status">Attaching documents to MIS…</span></div>
                 </form>
             </section>
         <?php endforeach; ?>
         <?php if ($saved): ?>
             <section class="panel"><h2>Processed documents</h2>
-                <ul class="file-list"><?php foreach ($saved as $file): ?>
-                    <li><span><?= $escape($file['original_name']) ?></span><span><?= $file['state'] === 'duplicate' ? 'Already on file' : 'Attached' ?> · MIS #<?= (int)$file['application_id'] ?></span></li>
+                <?php if (!$reapply): ?><p><a href="?batch=<?= $escape($batch) ?>&amp;reapply=1">Check processed files for more matching applications</a></p><?php endif; ?>
+                <ul class="file-list"><?php foreach ($saved as $file):
+                    $placements = $destinations[(int)$file['id']] ?? [];
+                    $file['created_application'] = in_array(1, array_map('intval', array_column($placements, 'created_application')), true);
+                    $status = pcvc_global_document_status($file); ?>
+                    <li><a href="?file=<?= (int)$file['id'] ?>"><?= $escape($file['original_name']) ?></a>
+                        <span><?= $escape($status['type']) ?> · <?= $status['created'] ? 'Application created' : ($status['state'] === 'duplicate' ? 'Already on file' : 'Attached') ?></span>
+                        <?php foreach ($placements as $destination): ?>
+                            <a href="application-list.php?application=<?= (int)$destination['application_id'] ?>">MIS #<?= (int)$destination['application_id'] ?></a>
+                        <?php endforeach; ?>
+                    </li>
                 <?php endforeach; ?></ul>
             </section>
         <?php endif; ?>

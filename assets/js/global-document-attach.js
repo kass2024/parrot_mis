@@ -19,8 +19,24 @@ document.querySelectorAll(".review").forEach(form => {
         form.querySelector("[data-manual]").hidden = target.value !== "manual";
         form.querySelector("[data-new]").hidden = target.value !== "new";
         form.querySelector("[data-existing]").hidden = !target.value || target.value === "new";
+        const matches = form.querySelector("[data-matches]");
+        if (matches) matches.hidden = target.value !== "existing";
     };
     target.addEventListener("change", setFields);
+    form.addEventListener("submit", event => {
+        if (form.dataset.saving) {
+            event.preventDefault();
+            return;
+        }
+        if (!form.querySelector('[name="ids[]"]:checked') ||
+            (target.value === "existing" && !form.querySelector('[name="application_ids[]"]:checked'))) {
+            event.preventDefault();
+            alert("Select the documents and their matching applications.");
+            return;
+        }
+        form.dataset.saving = "1";
+        form.querySelector("[data-attach-progress]").hidden = false;
+    });
     setFields();
 });
 
@@ -31,34 +47,132 @@ if (uploadForm) {
     const queue = document.getElementById("upload-queue");
     const status = document.getElementById("upload-state");
     const submit = uploadForm.querySelector("button[type=submit]");
+    const batch = uploadForm.elements.batch.value;
     const files = [];
     let busy = false;
+    let pollTimer;
 
     function renderQueue() {
         queue.replaceChildren();
         for (const entry of files) {
             const row = document.createElement("li");
+            row.className = "upload-item";
+            const header = document.createElement("div");
+            header.className = "upload-item-header";
             const name = document.createElement("strong");
-            name.textContent = entry.file.name;
-            const state = document.createElement("span");
-            state.textContent = entry.message;
-            row.append(name, state);
-            if (!busy && entry.state !== "done") {
+            name.textContent = entry.name;
+            const type = document.createElement("span");
+            type.className = "type-tag";
+            type.textContent = entry.type || "Type pending";
+            header.append(name, type);
+            if (!busy && entry.file && !entry.id) {
                 const remove = document.createElement("button");
                 remove.type = "button";
                 remove.className = "secondary";
                 remove.textContent = "Remove";
-                remove.setAttribute("aria-label", "Remove " + entry.file.name);
+                remove.setAttribute("aria-label", "Remove " + entry.name);
                 remove.addEventListener("click", () => {
                     files.splice(files.indexOf(entry), 1);
                     renderQueue();
                 });
-                row.append(remove);
+                header.append(remove);
             }
+            const bar = document.createElement("progress");
+            bar.max = 100;
+            if (entry.progress !== null) bar.value = entry.progress;
+            bar.setAttribute("aria-label", "Progress for " + entry.name);
+            const stage = document.createElement("span");
+            stage.className = "upload-stage";
+            stage.textContent = entry.message;
+            row.append(header, bar, stage);
             queue.append(row);
         }
-        submit.disabled = busy || !files.some(entry => entry.state !== "done");
+        submit.disabled = busy || !files.some(entry => entry.file && !entry.id);
         input.disabled = busy;
+    }
+
+    function updateStatus(entry, result) {
+        entry.id = result.id;
+        entry.type = result.type;
+        entry.state = result.state;
+        entry.progress = result.state === "processing" ? null : (["attached", "duplicate"].includes(result.state) ? 100 : 80);
+        entry.message = ({
+            processing: "Analyzing with Gemini",
+            ready: "Analyzed · Waiting for attachment",
+            review: "Waiting for staff review",
+            attached: result.created ? "Attached · New application created" : "Attached to MIS",
+            duplicate: "Already on file in MIS",
+        })[result.state] || "Waiting for staff review";
+    }
+
+    async function refreshProgress() {
+        if (busy) {
+            scheduleProgress();
+            return;
+        }
+        const url = new URL(location.href);
+        url.searchParams.set("action", "status");
+        url.searchParams.set("batch", batch);
+        try {
+            const response = await fetch(url, { cache: "no-store" });
+            if (response.status === 403 || response.status === 404) return;
+            if (!response.ok) throw new Error("Status unavailable");
+            const result = await response.json();
+            for (const file of result.files) {
+                let entry = files.find(row => row.id === file.id);
+                if (!entry) {
+                    entry = { name: file.name };
+                    files.push(entry);
+                }
+                updateStatus(entry, file);
+            }
+            renderQueue();
+            if (files.length && !files.some(entry => entry.file && !entry.id)
+                && files.every(entry => ["attached", "duplicate"].includes(entry.state))) {
+                status.textContent = "All files are on file in MIS.";
+                return;
+            }
+        } catch {
+            // A later status check can recover from a temporary connection problem.
+        }
+        if (files.some(entry => entry.id && !["attached", "duplicate"].includes(entry.state))) scheduleProgress();
+    }
+
+    function scheduleProgress() {
+        clearTimeout(pollTimer);
+        pollTimer = setTimeout(refreshProgress, 6000);
+    }
+
+    function uploadFile(entry) {
+        const body = new FormData(uploadForm);
+        body.set("document", entry.file);
+        return new Promise((resolve, reject) => {
+            const xhr = new XMLHttpRequest();
+            xhr.open("POST", location.href);
+            xhr.timeout = 165000;
+            xhr.upload.onprogress = event => {
+                if (!event.lengthComputable) return;
+                const percent = Math.round(event.loaded / event.total * 100);
+                const message = "Uploading · " + percent + "%";
+                if (entry.message === message) return;
+                entry.message = message;
+                entry.progress = Math.round(percent * 0.6);
+                renderQueue();
+            };
+            xhr.upload.onload = () => {
+                entry.message = "Analyzing with Gemini";
+                entry.progress = null;
+                renderQueue();
+            };
+            xhr.onload = () => {
+                const result = xhr.response;
+                if (xhr.status >= 200 && xhr.status < 300 && result?.ok) resolve(result.file);
+                else reject(new Error(result?.error || "Processing interrupted. Retry this file."));
+            };
+            xhr.onerror = xhr.ontimeout = () => reject(new Error("Connection interrupted. Retry this file."));
+            xhr.responseType = "json";
+            xhr.send(body);
+        });
     }
 
     function addFiles(picked) {
@@ -69,11 +183,12 @@ if (uploadForm) {
                 skipped += 1;
                 continue;
             }
-            files.push({ file, state: "queued", message: "Ready" });
+            files.push({ file, name: file.name, progress: 0, message: "Ready to upload" });
         }
         status.textContent = skipped ? skipped + " skipped. Check the file type and 8 MB limit." : "";
         renderQueue();
     }
+
     input.addEventListener("change", () => {
         addFiles(input.files);
         input.value = "";
@@ -92,28 +207,47 @@ if (uploadForm) {
         event.preventDefault();
         if (busy) return;
         busy = true;
-        const pending = files.filter(entry => entry.state !== "done");
+        clearTimeout(pollTimer);
+        const pending = files.filter(entry => entry.file && !entry.id);
         renderQueue();
+        const url = new URL(location.href);
+        url.searchParams.set("batch", batch);
+        history.replaceState(null, "", url);
+        let failed = 0;
         for (const [index, entry] of pending.entries()) {
             status.textContent = "Processing file " + (index + 1) + " of " + pending.length;
-            entry.message = "Uploading and analyzing…";
+            entry.message = "Uploading";
+            entry.progress = 0;
             renderQueue();
             try {
-                const body = new FormData(uploadForm);
-                body.set("document", entry.file);
-                const response = await fetch(location.href, { method: "POST", body });
-                const result = await response.json();
-                if (!response.ok || !result.ok) throw new Error(result.error || "Please retry.");
-                entry.state = "done";
-                entry.message = result.duplicate ? "Already received" : "Received for review";
+                const result = await uploadFile(entry);
+                const existing = files.find(file => file !== entry && file.id === result.id);
+                if (existing) files.splice(files.indexOf(entry), 1);
+                updateStatus(existing || entry, result);
             } catch (error) {
-                entry.state = "failed";
-                entry.message = error instanceof SyntaxError ? "Processing interrupted. Retry this file." : (error.message || "Please retry.");
+                failed += 1;
+                entry.message = error.message;
+                entry.progress = 0;
+            }
+        }
+        let filingError = false;
+        if (pending.length > failed) {
+            status.textContent = "Matching applicants and attaching documents to MIS…";
+            const body = new FormData(uploadForm);
+            body.set("action", "file_batch");
+            try {
+                const response = await fetch(location.href, { method: "POST", body });
+                if (!response.ok || !(await response.json()).ok) filingError = true;
+            } catch {
+                filingError = true;
             }
         }
         busy = false;
-        const failed = pending.filter(entry => entry.state === "failed").length;
-        status.textContent = failed ? failed + " file(s) need a retry." : "Documents received for staff review.";
+        status.textContent = failed ? failed + " file(s) need a retry."
+            : filingError ? "Files received. Staff can review the remaining attachments."
+                : "Upload complete. Check each file’s attachment status below.";
         renderQueue();
+        void refreshProgress();
     });
+    void refreshProgress();
 }

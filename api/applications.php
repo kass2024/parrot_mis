@@ -622,7 +622,7 @@ if ($action === 'replace_document' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
     jsonResponse([
         'path'      => $result['path'] ?? '',
-        'documents' => array_merge($result['documents'] ?? [], pcvc_global_extra_documents($conn, $applicationId)),
+        'documents' => pcvc_global_report_documents($conn, $applicationId, $result['documents'] ?? []),
         'message'   => 'Document saved.',
     ]);
     exit;
@@ -1745,7 +1745,7 @@ if ($action === 'view' && !empty($_GET['id'])) {
      * ==================================================
      */
     $docPayload = pcvc_app_documents_for_view($app);
-    $docPayload['items'] = array_merge($docPayload['items'], pcvc_global_extra_documents($conn, (int)$app['id']));
+    $docPayload['items'] = pcvc_global_report_documents($conn, (int)$app['id'], $docPayload['items']);
     $documents  = [
         "masters_certificate"         => $app['masters_certificate'] ?? null,
         "masters_transcripts"         => json_decode($app['masters_transcripts'] ?? "[]", true),

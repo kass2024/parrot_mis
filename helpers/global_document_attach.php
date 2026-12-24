@@ -138,7 +138,7 @@ PROMPT;
     ];
 }
 
-function pcvc_global_store_upload(mysqli $conn, int $linkId, string $batch, array $file): int
+function pcvc_global_store_upload(mysqli $conn, int $linkId, string $batch, array $file): array
 {
     $path = (string)($file['tmp_name'] ?? '');
     if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file($path)
@@ -173,9 +173,10 @@ function pcvc_global_store_upload(mysqli $conn, int $linkId, string $batch, arra
         if (!$active) {
             throw new DomainException('This upload link has expired.');
         }
-        if ($conn->execute_query('SELECT id FROM global_document_files WHERE link_id = ? AND batch = ? AND content_hash = ?', [$linkId, $batch, $hash])->fetch_row()) {
+        $existing = $conn->execute_query('SELECT id FROM global_document_files WHERE link_id = ? AND batch = ? AND content_hash = ?', [$linkId, $batch, $hash])->fetch_row();
+        if ($existing) {
             $conn->commit();
-            return 0;
+            return [(int)$existing[0], true];
         }
         $count = (int)$conn->execute_query('SELECT COUNT(*) FROM global_document_files WHERE link_id = ?', [$linkId])->fetch_row()[0];
         if ($count >= 120) {
@@ -203,18 +204,71 @@ function pcvc_global_store_upload(mysqli $conn, int $linkId, string $batch, arra
     $state = pcvc_global_full_name($analysis['profile']) !== '' ? 'ready' : 'review';
     $conn->execute_query('UPDATE global_document_files SET analysis = ?, state = ? WHERE id = ? AND state = "processing"',
         [json_encode($analysis, JSON_THROW_ON_ERROR), $state, $id]);
-    return $id;
+    return [$id, false];
+}
+
+function pcvc_global_sorted_name(array $person, bool $includeMiddle = true): string
+{
+    $name = $includeMiddle ? pcvc_global_full_name($person) : trim(($person['first_name'] ?? '') . ' ' . ($person['last_name'] ?? ''));
+    $words = preg_split('/[^\p{L}\p{N}\p{M}]+/u', $name, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+    $words = array_map('pcvc_global_name_key', $words);
+    sort($words, SORT_STRING);
+    return implode(' ', $words);
+}
+
+function pcvc_global_identity_value(array $person, string $key): string
+{
+    $value = trim((string)($person[$key] ?? ''));
+    if (in_array($key, ['passport_number', 'student_national_id'], true)) {
+        $value = strtoupper(preg_replace('/[\s-]+/', '', $value) ?? '');
+        if (!preg_match('/^[A-Z0-9]{5,50}$/D', $value) || in_array($value, ['UNKNOWN', 'PENDING', 'NOTAVAILABLE'], true)
+            || preg_match('/^(.)\1{4,}$/D', $value)) {
+            return '';
+        }
+    }
+    return $value === '0000-00-00' && $key === 'dob' ? '' : $value;
+}
+
+function pcvc_global_shared_identity_value(array $left, array $right, string $key): bool
+{
+    $a = pcvc_global_identity_value($left, $key);
+    return $a !== '' && strcasecmp($a, pcvc_global_identity_value($right, $key)) === 0;
 }
 
 function pcvc_global_identity_conflicts(array $left, array $right): bool
 {
     foreach (['dob', 'passport_number', 'student_national_id'] as $key) {
-        if (!empty($left[$key]) && !empty($right[$key])
-            && strcasecmp(trim($left[$key]), trim($right[$key])) !== 0) {
+        $a = pcvc_global_identity_value($left, $key);
+        $b = pcvc_global_identity_value($right, $key);
+        if ($a !== '' && $b !== '' && strcasecmp($a, $b) !== 0) {
             return true;
         }
     }
     return false;
+}
+
+function pcvc_global_verified_match(array $left, array $right): bool
+{
+    if (pcvc_global_identity_conflicts($left, $right)) {
+        return false;
+    }
+    if (pcvc_global_shared_identity_value($left, $right, 'passport_number')
+        || pcvc_global_shared_identity_value($left, $right, 'student_national_id')) {
+        return true;
+    }
+    $leftName = pcvc_global_sorted_name($left);
+    $rightName = pcvc_global_sorted_name($right);
+    $matchesName = !empty($left['first_name']) && !empty($left['last_name'])
+        && !empty($right['first_name']) && !empty($right['last_name'])
+        && ($leftName === $rightName
+            || pcvc_global_sorted_name($left, false) === pcvc_global_sorted_name($right, false));
+    if (pcvc_global_shared_identity_value($left, $right, 'email')) {
+        $leftWords = array_unique(explode(' ', $leftName));
+        $rightWords = array_unique(explode(' ', $rightName));
+        return $matchesName || (min(count($leftWords), count($rightWords)) >= 2
+            && (!array_diff($leftWords, $rightWords) || !array_diff($rightWords, $leftWords)));
+    }
+    return $matchesName && pcvc_global_shared_identity_value($left, $right, 'dob');
 }
 
 function pcvc_global_groups(array $files): array
@@ -223,9 +277,9 @@ function pcvc_global_groups(array $files): array
     foreach ($files as $file) {
         $analysis = json_decode((string)$file['analysis'], true) ?: [];
         $file['profile'] = $analysis['profile'] ?? [];
-        $file['key'] = $analysis['key'] ?? 'other';
+        $file['key'] = $file['document_key'] ?? $analysis['key'] ?? 'other';
         $file['owner'] = $analysis['owner'] ?? 'unknown';
-        $name = pcvc_global_name_key(pcvc_global_full_name($file['profile']));
+        $name = pcvc_global_sorted_name($file['profile']);
         $completeName = !empty($file['profile']['first_name']) && !empty($file['profile']['last_name']);
         $byName[$completeName && $name !== '' ? $name : '#' . $file['id']][] = $file;
     }
@@ -233,7 +287,9 @@ function pcvc_global_groups(array $files): array
     foreach ($byName as $sameName) {
         $profile = [];
         foreach ($sameName as $file) {
-            if (pcvc_global_identity_conflicts($profile, $file['profile'])) {
+            if (pcvc_global_identity_conflicts($profile, $file['profile'])
+                || (!empty($profile['email']) && !empty($file['profile']['email'])
+                    && !pcvc_global_verified_match($profile, $file['profile']))) {
                 foreach ($sameName as $separate) {
                     $groups[] = ['profile' => $separate['profile'], 'files' => [$separate], 'conflict' => true];
                 }
@@ -257,16 +313,65 @@ function pcvc_global_candidates(mysqli $conn, array $profile): array
     return $conn->execute_query(
         "SELECT id, application_id, first_name, middle_name, last_name, email, dob, passport_number, student_national_id
          FROM student_applications
-         WHERE (? <> '' AND email = ?) OR (? <> '' AND passport_number = ?)
+         WHERE (? <> '' AND TRIM(email) = ?) OR (? <> '' AND TRIM(passport_number) = ?)
             OR (? <> '' AND student_national_id = ?)
             OR (? <> '' AND TRIM(CONCAT_WS(' ', NULLIF(TRIM(first_name), ''), NULLIF(TRIM(middle_name), ''), NULLIF(TRIM(last_name), ''))) = ?)
-            OR (? <> '' AND ? <> '' AND TRIM(first_name) = ? AND TRIM(last_name) = ?)
-         ORDER BY id DESC LIMIT 35",
-        [$email, $email, $passport, $passport, $nationalId, $nationalId, $full, $full, $first, $last, $first, $last]
+            OR (? <> '' AND ? <> '' AND ((TRIM(first_name) = ? AND TRIM(last_name) = ?)
+                                         OR (TRIM(first_name) = ? AND TRIM(last_name) = ?)))
+         ORDER BY id DESC",
+        [$email, $email, $passport, $passport, $nationalId, $nationalId, $full, $full, $first, $last, $first, $last, $last, $first]
     )->fetch_all(MYSQLI_ASSOC);
 }
 
-function pcvc_global_attach(mysqli $conn, array $ids, string $batch, int $adminId, array $names, string $target, array $keys, bool $fill): array
+/** Plan filing from stored Gemini results. A browser cannot supply an automatic destination. */
+function pcvc_global_automatic_targets(mysqli $conn, array $group): array
+{
+    $profile = pcvc_global_profile($group['profile']);
+    if ($group['conflict'] || empty($profile['first_name']) || empty($profile['last_name'])) {
+        return [];
+    }
+    $candidates = pcvc_global_candidates($conn, $profile);
+    $verified = array_values(array_filter($candidates, static fn($candidate) => pcvc_global_verified_match($candidate, $profile)));
+    if ($verified) {
+        $identity = $profile;
+        foreach ($verified as $candidate) {
+            if (pcvc_global_identity_conflicts($identity, $candidate)) {
+                return [];
+            }
+            $identity += pcvc_global_profile($candidate);
+        }
+        return ['target' => 'existing', 'ids' => array_map('intval', array_column($verified, 'id'))];
+    }
+    if (!$candidates && (!empty($profile['email']) || !empty($profile['dob'])
+        || pcvc_global_identity_value($profile, 'passport_number') !== ''
+        || pcvc_global_identity_value($profile, 'student_national_id') !== '')) {
+        return ['target' => 'new', 'ids' => []];
+    }
+    return [];
+}
+
+function pcvc_global_automatic_file(mysqli $conn, int $linkId, string $batch, int $adminId): void
+{
+    $files = $conn->execute_query("SELECT * FROM global_document_files
+        WHERE link_id = ? AND batch = ? AND state = 'ready' ORDER BY id", [$linkId, $batch])->fetch_all(MYSQLI_ASSOC);
+    foreach (pcvc_global_groups($files) as $group) {
+        $plan = pcvc_global_automatic_targets($conn, $group);
+        if (!$plan) {
+            foreach ($group['files'] as $file) {
+                $conn->execute_query("UPDATE global_document_files SET state = 'review' WHERE id = ? AND state = 'ready'", [(int)$file['id']]);
+            }
+            continue;
+        }
+        try {
+            pcvc_global_attach($conn, array_column($group['files'], 'id'), $batch, $adminId, [], $plan['target'], [], false, $plan['ids']);
+        } catch (DomainException $error) {
+            // Leave the files available for review when the matches changed during filing.
+            continue;
+        }
+    }
+}
+
+function pcvc_global_attach(mysqli $conn, array $ids, string $batch, int $adminId, array $names, string $target, array $keys, bool $fill, array $selected = []): array
 {
     $ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn($id) => $id > 0)));
     if (!$ids || count($ids) > 120 || !preg_match('/^[a-f0-9]{32}$/D', $batch)) {
@@ -280,17 +385,18 @@ function pcvc_global_attach(mysqli $conn, array $ids, string $batch, int $adminI
     try {
         $marks = implode(',', array_fill(0, count($ids), '?'));
         $files = $conn->execute_query("SELECT * FROM global_document_files WHERE batch = ? AND id IN ($marks)
-            AND (state IN ('ready','review') OR (state = 'processing' AND uploaded_at < NOW() - INTERVAL 10 MINUTE))
+            AND (state <> 'processing' OR uploaded_at < NOW() - INTERVAL 10 MINUTE)
             ORDER BY id FOR UPDATE", [$batch, ...$ids])->fetch_all(MYSQLI_ASSOC);
         if (count($files) !== count($ids)) {
-            throw new DomainException('A selected document is already saved or still processing. Reload the batch.');
+            throw new DomainException('A selected document is unavailable or still processing. Reload the batch.');
         }
         $groups = pcvc_global_groups($files);
         if (count($groups) !== 1) {
             throw new DomainException('Save documents belonging to one applicant at a time.');
         }
         $profile = pcvc_global_profile($groups[0]['profile']);
-        if ($target === 'new') {
+        $created = $target === 'new';
+        if ($created) {
             $profile = array_replace($profile, pcvc_global_profile($names));
             if (empty($profile['first_name']) || empty($profile['last_name'])) {
                 throw new DomainException('Enter the applicant’s given and family names.');
@@ -306,66 +412,51 @@ function pcvc_global_attach(mysqli $conn, array $ids, string $batch, int $adminI
             $conn->execute_query("INSERT INTO student_applications (user_id, application_id, application_date,
                 assigned_to_admin_id, submitted, incomplete_app, $columns) VALUES (?, ?, CURDATE(), ?, 0, 1, $values)",
                 [$code, $code, $adminId, ...array_values($profile)]);
-            $appId = (int)$conn->insert_id;
+            $appIds = [(int)$conn->insert_id];
+        } elseif ($target === 'existing') {
+            $appIds = array_values(array_unique(array_filter(array_map('intval', $selected), static fn($id) => $id > 0)));
         } elseif (ctype_digit($target) && (int)$target > 0) {
-            $appId = (int)$target;
+            $appIds = [(int)$target];
         } else {
             throw new DomainException('Choose an existing application or create a new one.');
         }
-        $application = $conn->execute_query('SELECT * FROM student_applications WHERE id = ? FOR UPDATE', [$appId])->fetch_assoc();
-        if (!$application) {
-            throw new DomainException('The chosen application does not exist.');
+        if (!$appIds) {
+            throw new DomainException('Select at least one application.');
         }
-        if (pcvc_global_identity_conflicts($application, $profile)) {
-            throw new DomainException('The selected application has conflicting identity details.');
-        }
-        if ($target !== 'new' && $fill) {
-            $updates = [];
-            $values = [];
-            foreach (array_diff_key($profile, array_flip(['first_name', 'middle_name', 'last_name'])) as $field => $value) {
-                if (array_key_exists($field, $application) && trim((string)$application[$field]) === '') {
-                    $updates[] = "$field = ?";
-                    $values[] = $value;
-                }
+        $applications = [];
+        $identity = $profile;
+        foreach ($appIds as $appId) {
+            $application = $conn->execute_query('SELECT * FROM student_applications WHERE id = ? FOR UPDATE', [$appId])->fetch_assoc();
+            if (!$application || pcvc_global_identity_conflicts($application, $identity)) {
+                throw new DomainException('A selected application was removed or has conflicting identity details.');
             }
-            if ($updates) {
-                $conn->execute_query('UPDATE student_applications SET ' . implode(', ', $updates) . ' WHERE id = ?', [...$values, $appId]);
+            $identity = pcvc_global_profile($identity) + pcvc_global_profile($application);
+            $applications[$appId] = $application;
+        }
+        if (!$created) {
+            foreach ($applications as $anchor) {
+                foreach (pcvc_global_candidates($conn, pcvc_global_profile($anchor)) as $candidate) {
+                    $id = (int)$candidate['id'];
+                    if (!isset($applications[$id]) && pcvc_global_verified_match($anchor, $candidate)
+                        && !pcvc_global_identity_conflicts($identity, $candidate)) {
+                        $row = $conn->execute_query('SELECT * FROM student_applications WHERE id = ? FOR UPDATE', [$id])->fetch_assoc();
+                        if ($row && pcvc_global_verified_match($anchor, $row) && !pcvc_global_identity_conflicts($identity, $row)) {
+                            $applications[$id] = $row;
+                            $identity += pcvc_global_profile($row);
+                        }
+                    }
+                }
             }
         }
         $attached = 0;
         $duplicates = 0;
-        foreach ($files as $file) {
-            $id = (int)$file['id'];
-            if ($conn->execute_query("SELECT id FROM global_document_files WHERE application_id = ? AND content_hash = ? AND state = 'attached' LIMIT 1", [$appId, $file['content_hash']])->fetch_row()) {
-                $conn->execute_query("UPDATE global_document_files SET state = 'duplicate', application_id = ? WHERE id = ?", [$appId, $id]);
-                ++$duplicates;
-                continue;
-            }
-            $key = is_string($keys[$id] ?? null) ? $keys[$id] : 'other';
-            $type = pcvc_app_document_type($key);
-            $extra = true;
-            if ($type && array_key_exists($type['column'], $application)) {
-                $column = $type['column'];
-                $old = trim((string)$application[$column]);
-                $path = $file['file_path'];
-                if ($type['multiple']) {
-                    $existing = json_decode($old, true);
-                    $existing = is_array($existing) ? $existing : ($old === '' ? [] : [$old]);
-                    $path = json_encode([...$existing, $path], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-                }
-                // The older degree_transcripts column can be VARCHAR(255).
-                if (($type['multiple'] || $old === '') && ($column !== 'degree_transcripts' || strlen($path) <= 255)) {
-                    $conn->execute_query("UPDATE student_applications SET $column = ? WHERE id = ?", [$path, $appId]);
-                    $application[$column] = $path;
-                    $extra = false;
-                }
-            }
-            $conn->execute_query("UPDATE global_document_files SET state = 'attached', application_id = ?, document_key = ?, is_extra = ? WHERE id = ?",
-                [$appId, $type ? $key : 'other', (int)$extra, $id]);
-            ++$attached;
+        foreach ($applications as $appId => $application) {
+            [$added, $seen] = pcvc_global_attach_to_application($conn, $application, $files, $profile, $keys, $created, $fill);
+            $attached += $added;
+            $duplicates += $seen;
         }
         $conn->commit();
-        return [$appId, $attached, $duplicates];
+        return [array_keys($applications), $attached, $duplicates, $created];
     } catch (Throwable $error) {
         $conn->rollback();
         throw $error;
@@ -374,18 +465,124 @@ function pcvc_global_attach(mysqli $conn, array $ids, string $batch, int $adminI
     }
 }
 
-function pcvc_global_extra_documents(mysqli $conn, int $appId): array
+function pcvc_global_attach_to_application(mysqli $conn, array $application, array $files, array $profile, array $keys, bool $created, bool $fill): array
 {
-    $rows = $conn->execute_query("SELECT id, original_name, document_key FROM global_document_files
-        WHERE application_id = ? AND state = 'attached' AND is_extra = 1 ORDER BY id", [$appId]);
-    $items = [];
-    foreach ($rows as $row) {
-        $items[] = [
-            'key' => 'global_' . $row['id'],
-            'label' => pcvc_app_document_type((string)$row['document_key'])['label'] ?? 'Supporting document',
-            'filename' => $row['original_name'], 'present' => true, 'read_only' => true,
-            'urls' => ['global-document-attach.php?file=' . $row['id']],
-        ];
+    $appId = (int)$application['id'];
+    if (!$created && $fill) {
+        $updates = [];
+        $values = [];
+        foreach (array_diff_key($profile, array_flip(['first_name', 'middle_name', 'last_name'])) as $field => $value) {
+            if (array_key_exists($field, $application) && trim((string)$application[$field]) === '') {
+                $updates[] = "$field = ?";
+                $values[] = $value;
+            }
+        }
+        if ($updates) {
+            $conn->execute_query('UPDATE student_applications SET ' . implode(', ', $updates) . ' WHERE id = ?', [...$values, $appId]);
+        }
     }
-    return $items;
+    $added = 0;
+    $seen = 0;
+    foreach ($files as $file) {
+        $fileId = (int)$file['id'];
+        if ($conn->execute_query('SELECT 1 FROM global_document_attachments WHERE file_id = ? AND application_id = ?', [$fileId, $appId])->fetch_row()) {
+            ++$seen;
+            continue;
+        }
+        $duplicate = (bool)$conn->execute_query('SELECT 1 FROM global_document_attachments a
+            JOIN global_document_files f ON f.id = a.file_id
+            WHERE a.application_id = ? AND a.is_duplicate = 0 AND f.content_hash = ? LIMIT 1', [$appId, $file['content_hash']])->fetch_row();
+        $analysis = json_decode((string)$file['analysis'], true) ?: [];
+        $key = $keys[$fileId] ?? $file['document_key'] ?? $analysis['key'] ?? 'other';
+        $type = is_string($key) ? pcvc_app_document_type($key) : null;
+        $key = $type ? $key : 'other';
+        $extra = true;
+        if (!$duplicate && $type && array_key_exists($type['column'], $application)) {
+            $column = $type['column'];
+            $old = trim((string)$application[$column]);
+            $value = $file['file_path'];
+            if ($type['multiple']) {
+                $existing = json_decode($old, true);
+                $existing = is_array($existing) ? $existing : ($old === '' ? [] : [$old]);
+                $value = json_encode(array_values(array_unique([...$existing, $value])), JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+            }
+            if (($type['multiple'] || $old === '') && ($column !== 'degree_transcripts' || strlen($value) <= 255)) {
+                $conn->execute_query("UPDATE student_applications SET $column = ? WHERE id = ?", [$value, $appId]);
+                $application[$column] = $value;
+                $extra = false;
+            }
+        }
+        $conn->execute_query('INSERT INTO global_document_attachments (file_id, application_id, document_key, is_duplicate, created_application)
+            VALUES (?, ?, ?, ?, ?)', [$fileId, $appId, $key, (int)$duplicate, (int)$created]);
+        $conn->execute_query("UPDATE global_document_files SET state = IF(state = 'attached' OR ? = 0, 'attached', 'duplicate'),
+            application_id = COALESCE(application_id, ?), document_key = COALESCE(document_key, ?), is_extra = ?
+            WHERE id = ?", [(int)$duplicate, $appId, $key, (int)$extra, $fileId]);
+        $added += (int)!$duplicate;
+        $seen += (int)$duplicate;
+    }
+    return [$added, $seen];
+}
+
+function pcvc_global_can_download(mysqli $conn, int $fileId, array $viewer): bool
+{
+    if ((int)($viewer['id'] ?? 0) < 1) {
+        return false;
+    }
+    $destinations = $conn->execute_query('SELECT application_id FROM global_document_attachments WHERE file_id = ? AND is_duplicate = 0', [$fileId]);
+    foreach ($destinations as $row) {
+        if (pcvc_viewer_can_see_application($conn, (int)$row['application_id'], $viewer)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function pcvc_global_document_status(array $row): array
+{
+    $analysis = json_decode((string)($row['analysis'] ?? ''), true) ?: [];
+    $label = pcvc_app_document_type((string)($row['document_key'] ?? $analysis['key'] ?? ''))['label'] ?? 'Other';
+    $state = $row['state'];
+    if ($state === 'processing' && isset($row['in_progress']) && !$row['in_progress']) {
+        $state = 'review';
+    }
+    return [
+        'id' => (int)$row['id'], 'name' => $row['original_name'],
+        'type' => $state === 'processing' ? null : $label, 'state' => $state,
+        'created' => !empty($row['created_application']),
+    ];
+}
+
+function pcvc_global_report_documents(mysqli $conn, int $appId, array $items): array
+{
+    $items = array_column($items, null, 'key');
+    $items['other'] = [
+        'key' => 'other', 'label' => 'Other', 'paths' => [], 'urls' => [], 'filenames' => [],
+        'present' => false, 'read_only' => true, 'optional' => true,
+    ];
+    $rows = $conn->execute_query('SELECT f.original_name, f.file_path, a.document_key FROM global_document_attachments a
+        JOIN global_document_files f ON f.id = a.file_id
+        WHERE a.application_id = ? AND a.is_duplicate = 0 ORDER BY f.id', [$appId]);
+    foreach ($rows as $row) {
+        $key = isset($items[$row['document_key']]) ? $row['document_key'] : 'other';
+        $item = &$items[$key];
+        $index = array_search($row['file_path'], $item['paths'], true);
+        if ($index === false) {
+            $index = count($item['paths']);
+            $item['paths'][] = $row['file_path'];
+        }
+        $item['urls'][$index] = pcvc_secure_file_url($row['file_path'], ['inline' => true, 'name' => $row['original_name']]);
+        $item['filenames'][$index] = $row['original_name'];
+        $item['present'] = true;
+        unset($item);
+    }
+    // Use a dense array so legacy files and new files share the same positions in JSON.
+    foreach ($items as &$item) {
+        $names = $item['filenames'] ?? [];
+        $item['filenames'] = array_map(
+            static fn($index, $path) => $names[$index] ?? basename($path),
+            array_keys($item['paths']), $item['paths']
+        );
+    }
+    unset($item);
+    return array_values($items);
 }
