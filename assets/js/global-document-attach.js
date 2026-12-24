@@ -47,6 +47,7 @@ if (uploadForm) {
     const queue = document.getElementById("upload-queue");
     const status = document.getElementById("upload-state");
     const submit = uploadForm.querySelector("button[type=submit]");
+    const report = document.getElementById("download-batch-report");
     const batch = uploadForm.elements.batch.value;
     const files = [];
     let busy = false;
@@ -89,6 +90,7 @@ if (uploadForm) {
         }
         submit.disabled = busy || !files.some(entry => entry.file && !entry.id);
         input.disabled = busy;
+        if (report) report.hidden = busy || !files.some(entry => entry.id);
     }
 
     function updateStatus(entry, result) {

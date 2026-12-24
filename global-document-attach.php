@@ -43,6 +43,35 @@ $batchMatchesLink = $link && ($_SESSION['global_upload_batches'][$batch] ?? null
 $reapply = ($_GET['reapply'] ?? '') === '1';
 $error = '';
 
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && ($_GET['action'] ?? '') === 'report') {
+    if ($public ? !$batchMatchesLink : !$manage) {
+        http_response_code(403);
+        exit('This batch report is unavailable in the current session.');
+    }
+    if (!preg_match('/^[a-f0-9]{32}$/D', $batch)) {
+        http_response_code(404);
+        exit('Upload batch not found.');
+    }
+    session_write_close();
+    require_once __DIR__ . '/helpers/global_document_batch_report.php';
+    try {
+        $pdf = pcvc_global_batch_report_pdf($conn, $batch, $public ? (int)$link['id'] : null);
+    } catch (Throwable $exception) {
+        error_log('Global Document Attach report failed: ' . get_class($exception));
+        http_response_code(500);
+        exit('The batch report could not be generated. Please retry.');
+    }
+    if ($pdf === null) {
+        http_response_code(404);
+        exit('No documents uploaded in this batch.');
+    }
+    header('Content-Type: application/pdf');
+    header('Content-Disposition: attachment; filename="upload-report-' . substr($batch, 0, 12) . '.pdf"');
+    header('Content-Length: ' . strlen($pdf));
+    echo $pdf;
+    exit;
+}
+
 if (($_GET['action'] ?? '') === 'status') {
     header('Content-Type: application/json; charset=utf-8');
     if (!$batchMatchesLink) {
@@ -217,7 +246,11 @@ $types = pcvc_app_document_types();
                 </label>
                 <ul id="upload-queue" class="file-list" aria-label="Upload queue"></ul>
                 <p id="upload-state" aria-live="polite"></p>
-                <button type="submit" disabled>Upload and analyze</button>
+                <div class="report-actions">
+                    <button type="submit" disabled>Upload and analyze</button>
+                    <a class="batch-report-link" id="download-batch-report"
+                        href="?<?= $escape(http_build_query(['token' => $token, 'batch' => $batch, 'action' => 'report'])) ?>" hidden>Download upload report (PDF)</a>
+                </div>
             </form>
             <?php if ($manage): ?><p><a href="?batch=<?= $escape($batch) ?>" target="_blank" rel="noopener">Review this upload batch</a></p><?php endif; ?>
         </section>
@@ -258,6 +291,11 @@ $types = pcvc_app_document_types();
             <?php endforeach; ?>
             </div>
         </section>
+        <?php if ($groups || $saved || $processing): ?>
+            <div class="report-actions batch-report-actions">
+                <a class="batch-report-link" href="?<?= $escape(http_build_query(['batch' => $batch, 'action' => 'report'])) ?>">Download upload report (PDF)</a>
+            </div>
+        <?php endif; ?>
         <?php if ($processing): ?><p class="message"><?= $processing ?> still processing. Refresh to check for updates.</p><?php endif; ?>
         <?php foreach ($groups as $group):
             $profile = $group['profile'];
