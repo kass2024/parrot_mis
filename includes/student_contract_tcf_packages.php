@@ -28,7 +28,7 @@ $tcfGroup = reset($tcfPackages);
     </label>
     <select id="tcf-package-tier" style="display:block;width:100%;min-height:44px;font:inherit"<?= $isSigned ? ' disabled' : '' ?>>
       <?php if (!$isSigned): ?>
-        <option value=""><?= $tcfFrench ? 'Choisir une formule' : 'Choose a tier' ?></option>
+        <option value=""><?= $tcfFrench ? 'Voir les deux formules' : 'Show both tiers' ?></option>
       <?php endif; ?>
       <?php foreach ($tcfPackages as $code => $coaching): ?>
         <option value="<?= $tcfEscape($code) ?>" data-package-label="<?= $tcfEscape($coaching['title']) ?>"<?= $selectedPackageCode === $code ? ' selected' : '' ?>>
@@ -37,8 +37,8 @@ $tcfGroup = reset($tcfPackages);
       <?php endforeach; ?>
     </select>
 
-    <?php foreach ($tcfPackages as $coaching): ?>
-    <div style="margin-top:12px;padding-top:10px;border-top:1px solid #dbe7df">
+    <?php foreach ($tcfPackages as $code => $coaching): ?>
+    <div data-coaching-tier="<?= $tcfEscape($code) ?>" style="margin-top:12px;padding-top:10px;border-top:1px solid #dbe7df">
       <strong><?= $tcfEscape($coaching['level']) ?></strong>
       <p style="margin:4px 0">
         <?= $tcfFrench ? 'Total de la formule' : 'Total package' ?>
@@ -54,9 +54,22 @@ $tcfGroup = reset($tcfPackages);
 
     <p style="margin:12px 0 0"><?= $tcfEscape($tcfGroup['objective']) ?></p>
     <p style="margin:4px 0 0">
-      <?= $isSigned
-          ? ($tcfFrench ? 'Formule payable en deux versements égaux.' : 'This package is payable in two equal installments.')
-          : ($tcfFrench ? 'Les deux formules sont payables en deux versements égaux.' : 'Both packages are payable in two equal installments.') ?>
+      <?= $tcfFrench ? 'Paiement en deux versements égaux.' : 'Payment is made in two equal installments.' ?>
     </p>
   </div>
 </div>
+<script>
+(() => {
+  const picker = document.getElementById('tcf-package-tier');
+  const details = document.querySelectorAll('#p7tcf [data-coaching-tier]');
+  const updateDetails = () => {
+    const selectedTier = picker.value;
+    details.forEach(panel => {
+      panel.hidden = selectedTier !== '' && panel.dataset.coachingTier !== selectedTier;
+    });
+  };
+
+  picker.addEventListener('change', updateDetails);
+  updateDetails();
+})();
+</script>
