@@ -15,7 +15,9 @@ $tcfGroup = reset($tcfPackages);
 <div class="package-item tcf-package-group">
   <label class="package-label">
     <input type="radio" name="package" value="p7tcf" onclick="showPkg('p7tcf')"<?= $isSigned ? ' checked disabled' : '' ?>>
-    <?= pcvc_country_flag('ca') ?> <?= $tcfEscape($tcfGroup['heading']) ?>
+    <span class="package-label-text">
+      <?= $tcfEscape($tcfGroup['section']) ?> <?= pcvc_country_flag('ca') ?> <?= $tcfEscape($tcfGroup['heading']) ?>
+    </span>
   </label>
 
   <div id="p7tcf" class="package-details" data-prices-highlighted="1">
@@ -37,7 +39,7 @@ $tcfGroup = reset($tcfPackages);
 
     <?php foreach ($tcfPackages as $coaching): ?>
     <div style="margin-top:12px;padding-top:10px;border-top:1px solid #dbe7df">
-      <strong><?= $tcfEscape($coaching['section'] . ' ' . $coaching['level']) ?></strong>
+      <strong><?= $tcfEscape($coaching['level']) ?></strong>
       <p style="margin:4px 0">
         <?= $tcfFrench ? 'Total de la formule' : 'Total package' ?>
         <span class="fee-price"><?= $tcfEscape($coaching['total']) ?></span>

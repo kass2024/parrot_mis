@@ -1,6 +1,16 @@
 <?php
 declare(strict_types=1);
 
+function pcvc_student_contract_pdf_package_title(string $title, ?string $signedLabel): string
+{
+    $sectionPattern = '/^7\.\d{1,2}[A-Z]?(?=\s)/u';
+    if (preg_match($sectionPattern, trim((string) $signedLabel), $section)) {
+        return preg_replace($sectionPattern, $section[0], $title) ?? $title;
+    }
+
+    return $title;
+}
+
 function pcvc_student_contract_language(mysqli $conn, int $contractId): string
 {
     $column = $conn->query("SHOW COLUMNS FROM student_contracts LIKE 'contract_language'");

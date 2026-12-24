@@ -15,12 +15,13 @@ function pcvc_tcf_coaching_packages(string $language = 'en'): array
         ? ['À payer avant le début du coaching.', 'À payer 72 heures avant de passer l’examen du TCF Canada.']
         : ['Payable before starting the coaching.', 'Payable 72 hours before taking the TCF Canada examination.'];
 
+    $section = '7.13';
     $options = [
-        'p7tcf1' => ['7.12A', 2250, $french ? 'Formule 1 : connaissances de base en français' : 'Package 1: Basic French knowledge'],
-        'p7tcf2' => ['7.12B', 3000, $french ? 'Formule 2 : débutants complets' : 'Package 2: Complete beginners'],
+        'p7tcf1' => [2250, $french ? 'Formule 1 : connaissances de base en français' : 'Package 1: Basic French knowledge'],
+        'p7tcf2' => [3000, $french ? 'Formule 2 : débutants complets' : 'Package 2: Complete beginners'],
     ];
     $packages = [];
-    foreach ($options as $code => [$section, $installment, $level]) {
+    foreach ($options as $code => [$installment, $level]) {
         $name = $heading . ' – ' . $level;
         $format = static fn(int $amount): string => 'CAD ' . number_format($amount, 0, '.', ',');
         $packages[$code] = [

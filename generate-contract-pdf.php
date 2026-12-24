@@ -9,6 +9,7 @@ require_once __DIR__ . '/helpers/contract_price_highlight.php';
 require_once __DIR__ . '/helpers/contract_signature_image.php';
 require_once __DIR__ . '/helpers/country_flag.php';
 require_once __DIR__ . '/helpers/tcf_coaching_packages.php';
+require_once __DIR__ . '/helpers/student_contract_pdf.php';
 require_once __DIR__ . '/helpers/canada_visa_consultant_notice.php';
 /* =====================================================
    SAFE ESCAPE
@@ -105,7 +106,7 @@ function getPackageDetails(string $code): array
            7.2 USA – Loan Based
         ========================== */
         'p71' => [
-            'title' => '7.15 Study in the USA (Loan-Based)',
+            'title' => '7.16 Study in the USA (Loan-Based)',
             'lines' => [
                 'Registration & Application Fee: USD 150 (Refundable if admission is not secured within 4 months)',
                 'After Loan Approval: USD 1,200',
@@ -119,7 +120,7 @@ function getPackageDetails(string $code): array
            7.2 USA – Without Loan
         ========================== */
         'p72' => [
-            'title' => '7.16 Study in the USA (Without Loan)',
+            'title' => '7.17 Study in the USA (Without Loan)',
             'lines' => [
                 'Registration & Application Fee: USD 150 (Refundable if admission is not secured within 4 months)',
                 'Mock Interview Preparation Fees: USD 150',
@@ -132,7 +133,7 @@ function getPackageDetails(string $code): array
            7.3 Europe – Without Loan
         ========================== */
         'p73' => [
-            'title' => '7.18 Study in Europe (Without Loan)',
+            'title' => '7.19 Study in Europe (Without Loan)',
             'lines' => [
                 'Registration & Application Fee: EUR 250 (Refundable if admission is not secured within 4 months)',
                 'Before Visa Application: EUR 250',
@@ -237,7 +238,7 @@ function getPackageDetails(string $code): array
            7.9 South Korea – Study
         ========================== */
         'p77' => [
-            'title' => '7.21 Study in South Korea (Self-Sponsored)',
+            'title' => '7.22 Study in South Korea (Self-Sponsored)',
             'lines' => [
                 'Registration and Application Follow-up fees: USD 500 (Must be paid before starting the admission process; refundable if admission letter is not secured)',
                 'Self-Sponsored Service Fees – Bachelor: USD 2,000 (Includes free Korean language training for 3 months & Pre-Departure Orientation)',
@@ -253,7 +254,7 @@ function getPackageDetails(string $code): array
            7.22 South Korea – Korean Language
         ========================== */
         'p721' => [
-            'title' => '7.22 Study Korean Language in South Korea (Self-Sponsored)',
+            'title' => '7.23 Study Korean Language in South Korea (Self-Sponsored)',
             'lines' => [
                 'Program duration: 6 months or 1 year.',
                 'Registration and Application Follow-up Fees: USD 500 (Must be paid before starting the admission process; refundable if an admission letter is not secured).',
@@ -266,7 +267,7 @@ function getPackageDetails(string $code): array
            7.23 South Korea – Visit
         ========================== */
         'p78' => [
-            'title' => '7.23 🇰🇷 South Korea Visitor Visa',
+            'title' => '7.24 🇰🇷 South Korea Visitor Visa',
             'lines' => [
                 'Registration & Application Fee: USD 500',
                 'Service Fee (Paid After Receiving the Invitation Letter and Guarantee Letter): USD 1,500',
@@ -279,7 +280,7 @@ function getPackageDetails(string $code): array
            7.25 Credit Transfer
         ========================== */
         'p79' => [
-            'title' => '7.25 Credit Transfer (Bachelor, Masters, PhD)',
+            'title' => '7.26 Credit Transfer (Bachelor, Masters, PhD)',
             'lines' => [
                 'Bachelor Program: USD 920',
                 'Masters Program: USD 1,220',
@@ -351,7 +352,7 @@ function getPackageDetails(string $code): array
            7.15 USA Visit Visa
         ========================== */
         'p711' => [
-            'title' => '7.17 USA Visit Visa',
+            'title' => '7.18 USA Visit Visa',
             'lines' => [
                 'Documents & Invitation Letter: USD 1,000',
                 'Visa Application Fees: USD 185',
@@ -364,7 +365,7 @@ function getPackageDetails(string $code): array
            7.16 Europe Visit Visa
         ========================== */
         'p712' => [
-            'title' => '7.19 Europe Visit Visa',
+            'title' => '7.20 Europe Visit Visa',
             'lines' => [
                 'Documents & Invitation Letter: €600',
                 'Visa Application Fees: €85 – €500 (depending on country)',
@@ -377,7 +378,7 @@ function getPackageDetails(string $code): array
            7.17 Asia Visit Visa
         ========================== */
         'p713' => [
-            'title' => '7.24 Asia Visit Visa',
+            'title' => '7.25 Asia Visit Visa',
             'lines' => [
                 'Documents & Invitation Letter: USD 800',
                 'Visa Application Fees: USD 85 – USD 500',
@@ -410,7 +411,7 @@ function getPackageDetails(string $code): array
            7.19 Study PhD in Multiple Destinations
         ========================== */
         'p715' => [
-            'title' => '7.26 STUDY PhD IN CANADA-USA-EUROPE & ASIA',
+            'title' => '7.27 STUDY PhD IN CANADA-USA-EUROPE & ASIA',
             'lines' => [
                 'Registration & Application Fee for Canada: CAD 500 (Refundable if admission is not secured within 9 months)',
                 'Registration & Application Fee for USA, Europe & Asia: USD 350 (Refundable if admission is not secured within 9 months)',
@@ -432,7 +433,7 @@ function getPackageDetails(string $code): array
            7.20 WES Evaluation – International Equivalence
         ========================== */
         'p716' => [
-            'title' => '7.13 WES EVALUATION – INTERNATIONAL EQUIVALENCE',
+            'title' => '7.14 WES EVALUATION – INTERNATIONAL EQUIVALENCE',
             'lines' => [
                 '1. Professional Service Fees: CAD 200 — The fee includes professional consultation, guidance, document preparation assistance, and personalized support throughout the WES evaluation process.',
                 '2. Application & Processing Costs: CAD 300 — The amount covers application-related expenses, communication with institutions, document handling, and processing follow-up during the evaluation procedure.',
@@ -447,7 +448,7 @@ function getPackageDetails(string $code): array
            7.21 Guaranteed Evaluation Support
         ========================== */
         'p717' => [
-            'title' => '7.14 GUARANTEED EVALUATION SUPPORT!',
+            'title' => '7.15 GUARANTEED EVALUATION SUPPORT!',
             'lines' => [
                 '1. Professional Service Fees: CAD 200 — The fee includes professional consultation, guidance, document preparation assistance, and personalized support throughout the all evaluation process.',
                 '2. Application & Processing Costs: CAD 300 — The amount covers application-related expenses, communication with institutions, document handling, and processing follow-up during the evaluation procedure.',
@@ -463,7 +464,7 @@ function getPackageDetails(string $code): array
            7.22 Malta – Professional courses
         ========================== */
         'p718' => [
-            'title' => '7.20 Study Professional Courses in Malta – European Schengen Country',
+            'title' => '7.21 Study Professional Courses in Malta – European Schengen Country',
             'lines' => [
                 'Registration & Application Fee: EUR 250',
                 'After Visa Approval: EUR 1,750',
@@ -624,6 +625,7 @@ $stmt = $conn->prepare("
     if (!$package) {
         throw new RuntimeException('Selected package not defined.');
     }
+    $package['title'] = pcvc_student_contract_pdf_package_title($package['title'], $data['selected_package_label']);
 
     /* =====================================================
        4. BUILD HTML (ALL ARTICLES INCLUDED)

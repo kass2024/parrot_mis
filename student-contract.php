@@ -1493,7 +1493,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p716')">
-    7.13 WES EVALUATION – INTERNATIONAL EQUIVALENCE
+    7.14 WES EVALUATION – INTERNATIONAL EQUIVALENCE
   </label>
   <div id="p716" class="package-details">
     <strong>1. Professional Service Fees: CAD 200</strong><br>
@@ -1513,7 +1513,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p717')">
-    7.14 GUARANTEED EVALUATION SUPPORT!
+    7.15 GUARANTEED EVALUATION SUPPORT!
   </label>
   <div id="p717" class="package-details">
     <strong>1. Professional Service Fees: CAD 200</strong><br>
@@ -1534,7 +1534,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p71')">
-    7.15 <?= pcvc_country_flag('us') ?>  Study in the USA (Loan-Based)
+    7.16 <?= pcvc_country_flag('us') ?>  Study in the USA (Loan-Based)
   </label>
   <div id="p71" class="package-details">
     ✔ Admission Support<br>
@@ -1550,7 +1550,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p72')">
-    7.16 <?= pcvc_country_flag('us') ?>  Study in the USA (Without Loan)
+    7.17 <?= pcvc_country_flag('us') ?>  Study in the USA (Without Loan)
   </label>
   <div id="p72" class="package-details">
     ✔ Admission Support<br>
@@ -1564,7 +1564,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p711')">
-    7.17 <?= pcvc_country_flag('us') ?>  USA Visit Visa
+    7.18 <?= pcvc_country_flag('us') ?>  USA Visit Visa
   </label>
   <div id="p711" class="package-details">
     ➤ Documents & Invitation Letter: USD 1,000<br>
@@ -1576,7 +1576,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p73')">
-    7.18 <?= pcvc_country_flag('eu') ?>  Study in Europe (Without Loan)
+    7.19 <?= pcvc_country_flag('eu') ?>  Study in Europe (Without Loan)
   </label>
   <div id="p73" class="package-details">
     ➤ Registration & Application Fee: EUR 250 (Refundable if admission is not secured within 4 months)<br>
@@ -1589,7 +1589,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p712')">
-    7.19 <?= pcvc_country_flag('eu') ?>  Europe Visit Visa
+    7.20 <?= pcvc_country_flag('eu') ?>  Europe Visit Visa
   </label>
   <div id="p712" class="package-details">
     ➤ Documents & Invitation Letter: €600<br>
@@ -1601,7 +1601,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p718')">
-    7.20 🇲🇹 Study Professional Courses in Malta – European Schengen Country
+    7.21 🇲🇹 Study Professional Courses in Malta – European Schengen Country
   </label>
   <div id="p718" class="package-details">
     ➤ Registration &amp; Application Fee: EUR 250<br>
@@ -1629,7 +1629,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p77')">
-    7.21 <?= pcvc_country_flag('kr') ?>  Study in South Korea (Self-Sponsored)
+    7.22 <?= pcvc_country_flag('kr') ?>  Study in South Korea (Self-Sponsored)
   </label>
   <div id="p77" class="package-details">
     ➤ Registration and Application Follow-up fees: USD 500 (Must be paid before starting the admission process; refundable if admission letter is not secured)<br>
@@ -1644,7 +1644,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p721')">
-    7.22 <?= pcvc_country_flag('kr') ?>  Study Korean Language in South Korea (Self-Sponsored)
+    7.23 <?= pcvc_country_flag('kr') ?>  Study Korean Language in South Korea (Self-Sponsored)
   </label>
   <div id="p721" class="package-details">
     Program duration: 6 months or 1 year.<br>
@@ -1657,7 +1657,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p78')">
-    7.23 <?= pcvc_country_flag('kr') ?>  South Korea Visitor Visa
+    7.24 <?= pcvc_country_flag('kr') ?>  South Korea Visitor Visa
   </label>
   <div id="p78" class="package-details">
     ➤ Registration & Application Fee: USD 500<br>
@@ -1669,7 +1669,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p713')">
-    7.24 Asia Visit Visa
+    7.25 Asia Visit Visa
   </label>
   <div id="p713" class="package-details">
     ➤ Documents & Invitation Letter: USD 800<br>
@@ -1681,7 +1681,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p79')">
-    7.25 Credit Transfer (Bachelor, Masters, PhD)
+    7.26 Credit Transfer (Bachelor, Masters, PhD)
   </label>
   <div id="p79" class="package-details">
     ➤ Bachelor: USD 920<br>
@@ -1693,7 +1693,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p715')">
-    7.26 STUDY PhD IN CANADA-USA-EUROPE & ASIA
+    7.27 STUDY PhD IN CANADA-USA-EUROPE & ASIA
   </label>
   <div id="p715" class="package-details">
     ➤ Registration & Application Fee for Canada: CAD 500 (Refundable if admission is not secured within 9 months)<br>
