@@ -2,12 +2,36 @@
 declare(strict_types=1);
 
 /**
- * Francophone Mobility invoices.
- * Payable items are the four installments in the service agreement (CAD 8,000).
+ * Invoice schedules for Francophone Mobility and Express Entry French coaching.
  */
+require_once __DIR__ . '/tcf_coaching_packages.php';
 
-function fm_invoice_fee_items(): array
+function fm_invoice_program_names(): array
 {
+    return ['mobility' => 'Francophone Mobility Program']
+        + array_map(static fn(array $package): string => $package['name'], pcvc_tcf_coaching_packages());
+}
+
+function fm_invoice_fee_items(string $program = 'mobility'): array
+{
+    if ($program !== 'mobility') {
+        $package = pcvc_tcf_coaching_packages()[$program] ?? null;
+        if ($package === null) {
+            throw new InvalidArgumentException('Choose an invoice package');
+        }
+        $items = [];
+        foreach ($package['deadlines'] as $index => $deadline) {
+            $items[] = [
+                'code' => $program . '_' . ($index + 1),
+                'name' => $index === 0 ? 'First Installment' : 'Second Installment',
+                'amount' => $package['installment'],
+                'when' => $deadline,
+                'includes' => [],
+            ];
+        }
+        return $items;
+    }
+
     return [
         [
             'code' => 'fm_inst_1',
@@ -43,18 +67,18 @@ function fm_invoice_fee_items(): array
     ];
 }
 
-function fm_invoice_program_total(): float
+function fm_invoice_program_total(string $program = 'mobility'): float
 {
     $total = 0.0;
-    foreach (fm_invoice_fee_items() as $item) {
+    foreach (fm_invoice_fee_items($program) as $item) {
         $total += (float) $item['amount'];
     }
     return round($total, 2);
 }
 
-function fm_invoice_item(string $code): ?array
+function fm_invoice_item(string $code, string $program = 'mobility'): ?array
 {
-    foreach (fm_invoice_fee_items() as $item) {
+    foreach (fm_invoice_fee_items($program) as $item) {
         if ($item['code'] === $code) {
             return $item;
         }
@@ -80,6 +104,7 @@ function fm_invoice_ensure_schema(mysqli $conn): void
           `id` int(11) NOT NULL AUTO_INCREMENT,
           `invoice_no` varchar(48) NOT NULL,
           `application_id` int(11) NOT NULL,
+          `program_code` varchar(20) NOT NULL DEFAULT 'mobility',
           `payment_method` varchar(40) NOT NULL,
           `comment` varchar(500) DEFAULT NULL,
           `currency` char(3) NOT NULL DEFAULT 'CAD',
@@ -110,11 +135,14 @@ function fm_invoice_ensure_schema(mysqli $conn): void
 }
 
 /** @return array<int, float> application id => total paid */
-function fm_invoice_paid_totals_map(mysqli $conn): array
+function fm_invoice_paid_totals_map(mysqli $conn, string $program = 'mobility'): array
 {
     fm_invoice_ensure_schema($conn);
     $map = [];
-    $res = $conn->query('SELECT application_id, SUM(total_amount) AS paid FROM fm_invoices GROUP BY application_id');
+    $res = $conn->execute_query(
+        'SELECT application_id, SUM(total_amount) AS paid FROM fm_invoices WHERE program_code = ? GROUP BY application_id',
+        [$program]
+    );
     if ($res) {
         while ($row = $res->fetch_assoc()) {
             $map[(int) $row['application_id']] = fm_invoice_money((float) $row['paid']);
@@ -125,10 +153,10 @@ function fm_invoice_paid_totals_map(mysqli $conn): array
 }
 
 /** @return array<string, float> item code => amount already paid */
-function fm_invoice_paid_by_code(mysqli $conn, int $applicationId): array
+function fm_invoice_paid_by_code(mysqli $conn, int $applicationId, string $program = 'mobility'): array
 {
     $paid = [];
-    foreach (fm_invoice_fee_items() as $item) {
+    foreach (fm_invoice_fee_items($program) as $item) {
         $paid[$item['code']] = 0.0;
     }
     if ($applicationId <= 0) {
@@ -139,13 +167,13 @@ function fm_invoice_paid_by_code(mysqli $conn, int $applicationId): array
         'SELECT l.item_code, COALESCE(SUM(l.amount), 0) AS paid
          FROM fm_invoice_lines l
          INNER JOIN fm_invoices i ON i.id = l.invoice_id
-         WHERE i.application_id = ?
+         WHERE i.application_id = ? AND i.program_code = ?
          GROUP BY l.item_code'
     );
     if (!$stmt) {
         return $paid;
     }
-    $stmt->bind_param('i', $applicationId);
+    $stmt->bind_param('is', $applicationId, $program);
     $stmt->execute();
     $res = $stmt->get_result();
     while ($row = $res->fetch_assoc()) {
@@ -158,12 +186,12 @@ function fm_invoice_paid_by_code(mysqli $conn, int $applicationId): array
     return $paid;
 }
 
-function fm_invoice_summary(mysqli $conn, int $applicationId): array
+function fm_invoice_summary(mysqli $conn, int $applicationId, string $program = 'mobility'): array
 {
-    $paidByCode = fm_invoice_paid_by_code($conn, $applicationId);
+    $paidByCode = fm_invoice_paid_by_code($conn, $applicationId, $program);
     $items = [];
     $paidTotal = 0.0;
-    foreach (fm_invoice_fee_items() as $item) {
+    foreach (fm_invoice_fee_items($program) as $item) {
         $due = fm_invoice_money((float) $item['amount']);
         $paid = $paidByCode[$item['code']] ?? 0.0;
         $remaining = fm_invoice_money(max(0, $due - $paid));
@@ -174,30 +202,30 @@ function fm_invoice_summary(mysqli $conn, int $applicationId): array
             'status' => $remaining <= 0 ? 'paid' : ($paid > 0 ? 'partial' : 'due'),
         ];
     }
-    $program = fm_invoice_program_total();
+    $total = fm_invoice_program_total($program);
     return [
         'currency' => 'CAD',
-        'program_total' => $program,
+        'program_total' => $total,
         'paid_total' => fm_invoice_money($paidTotal),
-        'remaining_total' => fm_invoice_money(max(0, $program - $paidTotal)),
+        'remaining_total' => fm_invoice_money(max(0, $total - $paidTotal)),
         'items' => $items,
     ];
 }
 
 /** @return list<array<string, mixed>> */
-function fm_invoice_history(mysqli $conn, int $applicationId): array
+function fm_invoice_history(mysqli $conn, int $applicationId, string $program = 'mobility'): array
 {
     $stmt = $conn->prepare(
         'SELECT id, invoice_no, payment_method, comment, total_amount, recorded_by_name, emailed_at, created_at
          FROM fm_invoices
-         WHERE application_id = ?
+         WHERE application_id = ? AND program_code = ?
          ORDER BY id DESC
          LIMIT 30'
     );
     if (!$stmt) {
         return [];
     }
-    $stmt->bind_param('i', $applicationId);
+    $stmt->bind_param('is', $applicationId, $program);
     $stmt->execute();
     $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
     $stmt->close();
@@ -263,6 +291,7 @@ function fm_invoice_load(mysqli $conn, string $invoiceNo): ?array
 
 function fm_invoice_receipt_data(array $invoice): array
 {
+    $program = (string) ($invoice['program_code'] ?? 'mobility');
     $name = trim((string) ($invoice['first_name'] ?? '') . ' ' . (string) ($invoice['last_name'] ?? ''));
     $method = (string) ($invoice['payment_method'] ?? 'Cash');
     $comment = trim((string) ($invoice['comment'] ?? ''));
@@ -272,7 +301,7 @@ function fm_invoice_receipt_data(array $invoice): array
 
     $items = [];
     foreach ($invoice['lines'] ?? [] as $line) {
-        $catalog = fm_invoice_item((string) ($line['item_code'] ?? ''));
+        $catalog = fm_invoice_item((string) ($line['item_code'] ?? ''), $program);
         $items[] = [
             'name' => (string) ($line['item_name'] ?? ''),
             'amount' => (float) ($line['amount'] ?? 0),
@@ -284,7 +313,7 @@ function fm_invoice_receipt_data(array $invoice): array
         'receipt_no' => (string) $invoice['invoice_no'],
         'application_id' => (string) ($invoice['reference_id'] ?? $invoice['application_id'] ?? ''),
         'customer_name' => $name !== '' ? $name : 'Customer',
-        'package_title' => 'Francophone Mobility Program',
+        'package_title' => fm_invoice_program_names()[$program],
         'currency' => 'CAD',
         'payment_method' => $method,
         'created_at' => (string) ($invoice['created_at'] ?? date('Y-m-d H:i:s')),
@@ -333,7 +362,8 @@ function fm_invoice_record(
     array $amounts,
     string $method,
     string $comment,
-    bool $sendEmail
+    bool $sendEmail,
+    string $program = 'mobility'
 ): array {
     fm_invoice_ensure_schema($conn);
 
@@ -345,7 +375,7 @@ function fm_invoice_record(
     $comment = function_exists('mb_substr') ? mb_substr($comment, 0, 500) : substr($comment, 0, 500);
 
     $lines = [];
-    foreach (fm_invoice_fee_items() as $item) {
+    foreach (fm_invoice_fee_items($program) as $item) {
         $amount = fm_invoice_money((float) ($amounts[$item['code']] ?? 0));
         if ($amount <= 0) {
             continue;
@@ -375,7 +405,7 @@ function fm_invoice_record(
             throw new InvalidArgumentException('Application not found');
         }
 
-        $already = fm_invoice_paid_by_code($conn, $applicationId);
+        $already = fm_invoice_paid_by_code($conn, $applicationId, $program);
         foreach ($lines as $line) {
             $paid = $already[$line['code']] ?? 0.0;
             if (($paid + $line['amount']) - $line['due'] > 0.009) {
@@ -398,16 +428,17 @@ function fm_invoice_record(
         $invoiceNo = '';
         $invoiceId = 0;
         for ($try = 0; $try < 5; $try++) {
-            $invoiceNo = 'INV-FM-' . date('Ymd-His') . '-' . random_int(100, 999);
+            $prefix = $program === 'mobility' ? 'INV-FM-' : 'INV-TCF-';
+            $invoiceNo = $prefix . date('Ymd-His') . '-' . random_int(100, 999);
             $ins = $conn->prepare(
                 'INSERT INTO fm_invoices
-                 (invoice_no, application_id, payment_method, comment, currency, total_amount, recorded_by, recorded_by_name)
-                 VALUES (?, ?, ?, ?, \'CAD\', ?, ?, ?)'
+                 (invoice_no, application_id, program_code, payment_method, comment, currency, total_amount, recorded_by, recorded_by_name)
+                 VALUES (?, ?, ?, ?, ?, \'CAD\', ?, ?, ?)'
             );
             if (!$ins) {
                 throw new RuntimeException('Could not save the invoice');
             }
-            $ins->bind_param('sissdis', $invoiceNo, $applicationId, $method, $comment, $total, $recordedBy, $recordedName);
+            $ins->bind_param('sisssdis', $invoiceNo, $applicationId, $program, $method, $comment, $total, $recordedBy, $recordedName);
             $ok = $ins->execute();
             $err = $ins->errno;
             $invoiceId = (int) $ins->insert_id;
@@ -502,6 +533,10 @@ function fm_invoice_email(array $invoice, string $pdfPath): array
     $method = htmlspecialchars((string) $invoice['payment_method'], ENT_QUOTES, 'UTF-8');
     $nameEsc = htmlspecialchars($name !== '' ? $name : 'Client', ENT_QUOTES, 'UTF-8');
     $noEsc = htmlspecialchars($no, ENT_QUOTES, 'UTF-8');
+    $program = (string) ($invoice['program_code'] ?? 'mobility');
+    $programName = fm_invoice_program_names()[$program];
+    $programEsc = htmlspecialchars($programName, ENT_QUOTES, 'UTF-8');
+    $receiptTitle = $program === 'mobility' ? 'Francophone Mobility receipt' : 'Express Entry French Coaching receipt';
 
     $lineRows = '';
     foreach ($invoice['lines'] ?? [] as $line) {
@@ -514,14 +549,14 @@ function fm_invoice_email(array $invoice, string $pdfPath): array
     <div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#1f2933;max-width:640px;margin:0 auto;">
       <div style="background:linear-gradient(135deg,#1e4d2b,#3661B9);color:#fff;padding:18px 22px;border-radius:10px 10px 0 0;">
         <div style="font-size:11px;letter-spacing:1.5px;text-transform:uppercase;opacity:.85;">Parrot Canada Visa Consultant</div>
-        <div style="font-size:20px;font-weight:800;margin-top:6px;">Francophone Mobility receipt</div>
+        <div style="font-size:20px;font-weight:800;margin-top:6px;">' . $receiptTitle . '</div>
       </div>
       <div style="border:1px solid #e5e7eb;border-top:0;padding:22px;border-radius:0 0 10px 10px;background:#fff;">
         <p>Dear <strong>' . $nameEsc . '</strong>,</p>
-        <p>Thank you for your payment toward the Francophone Mobility program. Your official receipt is attached.</p>
+        <p>Thank you for your payment. Your official receipt is attached.</p>
         <table style="width:100%;border-collapse:collapse;margin:16px 0;font-size:13px;">
           <tr><td style="padding:8px 0;color:#6b7280;width:140px;"><strong>Receipt No.</strong></td><td>' . $noEsc . '</td></tr>
-          <tr><td style="padding:8px 0;color:#6b7280;"><strong>Program</strong></td><td>Francophone Mobility Program</td></tr>
+          <tr><td style="padding:8px 0;color:#6b7280;"><strong>Program</strong></td><td>' . $programEsc . '</td></tr>
           <tr><td style="padding:8px 0;color:#6b7280;"><strong>Amount paid</strong></td><td style="font-weight:700;color:#1e4d2b;">CAD ' . $total . '</td></tr>
           <tr><td style="padding:8px 0;color:#6b7280;"><strong>Method</strong></td><td>' . $method . '</td></tr>
         </table>
@@ -532,7 +567,7 @@ function fm_invoice_email(array $invoice, string $pdfPath): array
 
     return sendSMTPMailDetailed(
         (string) $invoice['email'],
-        'Francophone Mobility receipt – ' . $no,
+        $receiptTitle . ' – ' . $no,
         $html,
         [['path' => $pdfPath, 'name' => $no . '.pdf']]
     );

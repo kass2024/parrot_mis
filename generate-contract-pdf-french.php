@@ -8,6 +8,7 @@ require_once __DIR__ . '/vendor/autoload.php';
 require_once __DIR__ . '/helpers/contract_price_highlight.php';
 require_once __DIR__ . '/helpers/contract_signature_image.php';
 require_once __DIR__ . '/helpers/country_flag.php';
+require_once __DIR__ . '/helpers/tcf_coaching_packages.php';
 require_once __DIR__ . '/helpers/canada_visa_consultant_notice.php';
 /* =====================================================
    SAFE ESCAPE
@@ -526,7 +527,7 @@ function getFrenchPackageDetails(string $code): array
             ],
     ];
 
-    return $packages[$code] ?? [];
+    return $packages[$code] ?? pcvc_tcf_coaching_packages('fr')[$code] ?? [];
 }
 
 /* =====================================================

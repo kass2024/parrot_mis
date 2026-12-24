@@ -33,7 +33,7 @@ if ($applicationId <= 0) {
 
 /*
 |--------------------------------------------------------------------------
-| Preferred contract package order (7.1 → 7.24)
+| Preferred contract package order
 |--------------------------------------------------------------------------
 */
 $contractPackageOrder = [
@@ -50,6 +50,8 @@ $contractPackageOrder = [
   'p710' => 10,
   'p710b' => 11,
   'p710promo' => 12,
+  'p7tcf1' => 12.1,
+  'p7tcf2' => 12.2,
   'p716' => 13,
   'p717' => 14,
   'p71' => 15,

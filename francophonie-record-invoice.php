@@ -1,7 +1,6 @@
 <?php
 /**
- * Record a Francophone Mobility invoice.
- * Fee items are the four installments from the service agreement.
+ * Record an invoice for Francophone Mobility or Express Entry French coaching.
  */
 declare(strict_types=1);
 
@@ -30,6 +29,12 @@ unset($_SESSION['fm_invoice_flash']);
 $error = '';
 $applicationId = (int) ($_GET['application_id'] ?? $_POST['application_id'] ?? 0);
 $search = trim((string) ($_GET['q'] ?? ''));
+$packageNames = fm_invoice_program_names();
+$program = (string) ($_POST['program_code'] ?? $_GET['program_code'] ?? 'mobility');
+if (!isset($packageNames[$program])) {
+    http_response_code(400);
+    exit('Choose a valid invoice package.');
+}
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     $token = (string) ($_POST['csrf_token'] ?? '');
@@ -50,10 +55,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 $amounts,
                 trim((string) ($_POST['payment_method'] ?? '')),
                 trim((string) ($_POST['comment'] ?? '')),
-                !empty($_POST['email_client'])
+                !empty($_POST['email_client']),
+                $program
             );
             $_SESSION['fm_invoice_flash'] = $result;
-            header('Location: francophonie-record-invoice.php?application_id=' . $applicationId);
+            header('Location: ' . fm_inv_record_url($program, $applicationId));
             exit;
         } catch (InvalidArgumentException $e) {
             $error = $e->getMessage();
@@ -79,8 +85,8 @@ if ($applicationId > 0) {
         $st->close();
     }
     if ($applicant) {
-        $summary = fm_invoice_summary($conn, $applicationId);
-        $history = fm_invoice_history($conn, $applicationId);
+        $summary = fm_invoice_summary($conn, $applicationId, $program);
+        $history = fm_invoice_history($conn, $applicationId, $program);
     }
 }
 
@@ -108,8 +114,17 @@ if (!$applicant) {
         $lst->close();
     }
 }
-$paidMap = fm_invoice_paid_totals_map($conn);
-$programTotal = fm_invoice_program_total();
+$paidMap = fm_invoice_paid_totals_map($conn, $program);
+$programTotal = fm_invoice_program_total($program);
+
+function fm_inv_record_url(string $program, int $applicationId = 0): string
+{
+    $params = ['program_code' => $program];
+    if ($applicationId > 0) {
+        $params['application_id'] = $applicationId;
+    }
+    return 'francophonie-record-invoice.php?' . http_build_query($params);
+}
 
 function fm_inv_h(string $value): string
 {
@@ -126,7 +141,7 @@ function fm_inv_money(float $amount): string
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Record Invoice · Francophonie Mobility</title>
+    <title>Record Invoice · <?= fm_inv_h($packageNames[$program]) ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
@@ -193,7 +208,7 @@ function fm_inv_money(float $amount): string
         <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap">
             <div>
                 <h1 class="h4 mb-1"><i class="fas fa-file-invoice-dollar me-2"></i>Record Invoice</h1>
-                <p class="mb-0 small opacity-75">Francophone Mobility fees come from the service agreement: four installments, <?= fm_inv_money($programTotal) ?> in total.</p>
+                <p class="mb-0 small opacity-75"><?= fm_inv_h($packageNames[$program]) ?> · <?= count(fm_invoice_fee_items($program)) ?> installments · <?= fm_inv_money($programTotal) ?> total</p>
             </div>
             <a class="btn btn-light btn-sm" href="francophonie-mobility-applications.php"><i class="fas fa-arrow-left me-1"></i>Applications</a>
         </div>
@@ -201,6 +216,21 @@ function fm_inv_money(float $amount): string
 </div>
 
 <div class="container-fluid px-3 px-md-4 pb-5">
+    <form class="panel row g-2 mx-0 mb-3 p-3 align-items-end" method="get">
+        <?php if ($applicationId > 0): ?><input type="hidden" name="application_id" value="<?= $applicationId ?>"><?php endif; ?>
+        <?php if ($search !== ''): ?><input type="hidden" name="q" value="<?= fm_inv_h($search) ?>"><?php endif; ?>
+        <div class="col-12 col-md-8">
+            <label for="invoice-program" class="form-label mb-1">Invoice package</label>
+            <select id="invoice-program" name="program_code" class="form-select">
+                <?php foreach ($packageNames as $code => $name): ?>
+                    <option value="<?= fm_inv_h($code) ?>" <?= $code === $program ? 'selected' : '' ?>><?= fm_inv_h($name) ?> · <?= fm_inv_money(fm_invoice_program_total($code)) ?></option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+        <div class="col-12 col-md-auto">
+            <button class="btn btn-primary" type="submit">Select package</button>
+        </div>
+    </form>
     <?php if ($error !== ''): ?>
         <div class="alert alert-danger"><?= fm_inv_h($error) ?></div>
     <?php endif; ?>
@@ -227,6 +257,7 @@ function fm_inv_money(float $amount): string
 
     <?php if (!$applicant): ?>
         <form class="row g-2 mb-3" method="get">
+            <input type="hidden" name="program_code" value="<?= fm_inv_h($program) ?>">
             <div class="col-12 col-md-8">
                 <input type="search" name="q" class="form-control" placeholder="Search name, email, reference, or passport" value="<?= fm_inv_h($search) ?>">
             </div>
@@ -264,7 +295,7 @@ function fm_inv_money(float $amount): string
                             <td><?= fm_inv_money($paid) ?></td>
                             <td class="<?= $left <= 0 ? 'text-success fw-semibold' : '' ?>"><?= fm_inv_money($left) ?></td>
                             <td class="text-end">
-                                <a class="btn btn-success btn-sm" href="francophonie-record-invoice.php?application_id=<?= (int) $row['id'] ?>">
+                                <a class="btn btn-success btn-sm" href="<?= fm_inv_h(fm_inv_record_url($program, (int) $row['id'])) ?>">
                                     Record
                                 </a>
                             </td>
@@ -282,6 +313,7 @@ function fm_inv_money(float $amount): string
         <form method="post" id="invoiceForm" class="panel">
             <input type="hidden" name="csrf_token" value="<?= fm_inv_h((string) $_SESSION['csrf_token']) ?>">
             <input type="hidden" name="application_id" value="<?= (int) $applicant['id'] ?>">
+            <input type="hidden" name="program_code" value="<?= fm_inv_h($program) ?>">
 
             <div class="candidate-strip">
                 <div>
@@ -295,11 +327,11 @@ function fm_inv_money(float $amount): string
                 </div>
                 <div class="text-md-end">
                     <div class="small text-muted"><?= fm_inv_h((string) $applicant['profession']) ?></div>
-                    <a class="small" href="francophonie-record-invoice.php">Choose another candidate</a>
+                    <a class="small" href="<?= fm_inv_h(fm_inv_record_url($program)) ?>">Choose another candidate</a>
                 </div>
             </div>
 
-            <div class="total-banner">Eight Thousand Canadian Dollars (<?= fm_inv_money($programTotal) ?>)</div>
+            <div class="total-banner"><?= fm_inv_h($packageNames[$program]) ?> · <?= fm_inv_money($programTotal) ?></div>
 
             <div class="balance-row">
                 <div class="balance-box"><span>Expected</span><strong><?= fm_inv_money($summary['program_total']) ?></strong></div>

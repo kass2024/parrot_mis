@@ -1484,6 +1484,8 @@ button {
     <?= pcvc_canada_visa_consultant_notice_html('en') ?>
 </div>
 
+<?php $tcfContractLanguage = 'en'; require __DIR__ . '/includes/student_contract_tcf_packages.php'; ?>
+
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p716')">
