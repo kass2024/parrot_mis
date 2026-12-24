@@ -237,14 +237,19 @@ function pcvc_global_shared_identity_value(array $left, array $right, string $ke
 
 function pcvc_global_identity_conflicts(array $left, array $right): bool
 {
-    foreach (['dob', 'passport_number', 'student_national_id'] as $key) {
+    foreach (['passport_number', 'student_national_id'] as $key) {
         $a = pcvc_global_identity_value($left, $key);
         $b = pcvc_global_identity_value($right, $key);
         if ($a !== '' && $b !== '' && strcasecmp($a, $b) !== 0) {
             return true;
         }
     }
-    return false;
+    // A matching identity document can corroborate a duplicate with a mistyped date.
+    $leftDob = pcvc_global_identity_value($left, 'dob');
+    $rightDob = pcvc_global_identity_value($right, 'dob');
+    return $leftDob !== '' && $rightDob !== '' && $leftDob !== $rightDob
+        && !pcvc_global_shared_identity_value($left, $right, 'passport_number')
+        && !pcvc_global_shared_identity_value($left, $right, 'student_national_id');
 }
 
 function pcvc_global_verified_match(array $left, array $right): bool
