@@ -355,8 +355,43 @@ function pcvc_global_automatic_targets(mysqli $conn, array $group): array
     return [];
 }
 
+/** Recognize exact repeats already attached through this upload link. */
+function pcvc_global_mark_repeat_uploads(mysqli $conn, int $linkId, string $batch): int
+{
+    $count = 0;
+    $conn->begin_transaction();
+    try {
+        $pending = $conn->execute_query("SELECT id, content_hash FROM global_document_files
+            WHERE link_id = ? AND batch = ? AND state IN ('ready', 'review') ORDER BY id FOR UPDATE",
+            [$linkId, $batch])->fetch_all(MYSQLI_ASSOC);
+        foreach ($pending as $file) {
+            $destinations = $conn->execute_query("SELECT a.application_id, MIN(a.document_key) AS document_key
+                FROM global_document_files previous_file
+                JOIN global_document_attachments a ON a.file_id = previous_file.id AND a.is_duplicate = 0
+                WHERE previous_file.link_id = ? AND previous_file.content_hash = ? AND previous_file.state = 'attached'
+                GROUP BY a.application_id ORDER BY a.application_id", [$linkId, $file['content_hash']])->fetch_all(MYSQLI_ASSOC);
+            if (!$destinations) {
+                continue;
+            }
+            foreach ($destinations as $destination) {
+                $conn->execute_query('INSERT INTO global_document_attachments (file_id, application_id, document_key, is_duplicate)
+                    VALUES (?, ?, ?, 1)', [(int)$file['id'], (int)$destination['application_id'], $destination['document_key']]);
+            }
+            $conn->execute_query("UPDATE global_document_files SET state = 'duplicate', application_id = ?, document_key = ?
+                WHERE id = ?", [(int)$destinations[0]['application_id'], $destinations[0]['document_key'], (int)$file['id']]);
+            ++$count;
+        }
+        $conn->commit();
+        return $count;
+    } catch (Throwable $error) {
+        $conn->rollback();
+        throw $error;
+    }
+}
+
 function pcvc_global_automatic_file(mysqli $conn, int $linkId, string $batch, int $adminId): void
 {
+    pcvc_global_mark_repeat_uploads($conn, $linkId, $batch);
     $files = $conn->execute_query("SELECT * FROM global_document_files
         WHERE link_id = ? AND batch = ? AND state = 'ready' ORDER BY id", [$linkId, $batch])->fetch_all(MYSQLI_ASSOC);
     foreach (pcvc_global_groups($files) as $group) {

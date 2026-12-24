@@ -205,7 +205,7 @@ $types = pcvc_app_document_types();
     <?php if ($public): ?>
         <section class="panel">
             <h2>Upload documents</h2>
-            <p>PDF, DOCX, JPG, PNG, or WEBP. Up to 8 MB per file. Track each file here as it uploads, is analyzed by Gemini, and is attached to an application.</p>
+            <p>PDF, DOCX, JPG, PNG, or WEBP. Up to 8 MB per file. The bar fills as each file uploads. The status below it tracks Gemini analysis and MIS attachment.</p>
             <form id="global-upload" method="post" enctype="multipart/form-data">
                 <input type="hidden" name="csrf" value="<?= $escape($csrf) ?>">
                 <input type="hidden" name="batch" value="<?= $escape($batch) ?>">

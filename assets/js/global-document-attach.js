@@ -79,8 +79,8 @@ if (uploadForm) {
             }
             const bar = document.createElement("progress");
             bar.max = 100;
-            if (entry.progress !== null) bar.value = entry.progress;
-            bar.setAttribute("aria-label", "Progress for " + entry.name);
+            bar.value = entry.uploadPercent;
+            bar.setAttribute("aria-label", "Upload progress for " + entry.name);
             const stage = document.createElement("span");
             stage.className = "upload-stage";
             stage.textContent = entry.message;
@@ -95,11 +95,11 @@ if (uploadForm) {
         entry.id = result.id;
         entry.type = result.type;
         entry.state = result.state;
-        entry.progress = result.state === "processing" ? null : (["attached", "duplicate"].includes(result.state) ? 100 : 80);
+        entry.uploadPercent = 100;
         entry.message = ({
-            processing: "Analyzing with Gemini",
-            ready: "Analyzed · Waiting for attachment",
-            review: "Waiting for staff review",
+            processing: "Upload complete · Analyzing with Gemini",
+            ready: "Upload complete · Waiting for attachment",
+            review: "Upload complete · Waiting for staff review",
             attached: result.created ? "Attached · New application created" : "Attached to MIS",
             duplicate: "Already on file in MIS",
         })[result.state] || "Waiting for staff review";
@@ -156,12 +156,12 @@ if (uploadForm) {
                 const message = "Uploading · " + percent + "%";
                 if (entry.message === message) return;
                 entry.message = message;
-                entry.progress = Math.round(percent * 0.6);
+                entry.uploadPercent = percent;
                 renderQueue();
             };
             xhr.upload.onload = () => {
-                entry.message = "Analyzing with Gemini";
-                entry.progress = null;
+                entry.message = "Upload complete · Analyzing with Gemini";
+                entry.uploadPercent = 100;
                 renderQueue();
             };
             xhr.onload = () => {
@@ -183,7 +183,7 @@ if (uploadForm) {
                 skipped += 1;
                 continue;
             }
-            files.push({ file, name: file.name, progress: 0, message: "Ready to upload" });
+            files.push({ file, name: file.name, uploadPercent: 0, message: "Ready to upload" });
         }
         status.textContent = skipped ? skipped + " skipped. Check the file type and 8 MB limit." : "";
         renderQueue();
@@ -217,7 +217,7 @@ if (uploadForm) {
         for (const [index, entry] of pending.entries()) {
             status.textContent = "Processing file " + (index + 1) + " of " + pending.length;
             entry.message = "Uploading";
-            entry.progress = 0;
+            entry.uploadPercent = 0;
             renderQueue();
             try {
                 const result = await uploadFile(entry);
@@ -227,7 +227,7 @@ if (uploadForm) {
             } catch (error) {
                 failed += 1;
                 entry.message = error.message;
-                entry.progress = 0;
+                entry.uploadPercent = 0;
             }
         }
         let filingError = false;
