@@ -7,8 +7,8 @@ declare(strict_types=1);
  * ------------------------------------------------------------
  *  - Auto schema for `staff_warning_letters`
  *  - PDF generator with header.png + footer.png from /cards
- *  - Email (PHPMailer via app_mailer()) and WhatsApp (Cloud API
- *    template + document) delivery.
+ *  - Email (PHPMailer via app_mailer()) and WhatsApp delivery.
+ *    WhatsApp sends one text or PDF template message per letter and recipient.
  * ============================================================
  */
 
@@ -32,6 +32,7 @@ function pcvc_swl_ensure_schema(mysqli $conn): void
             staff_email     VARCHAR(255) DEFAULT NULL,
             staff_phone     VARCHAR(64)  DEFAULT NULL,
             subject         VARCHAR(255) NOT NULL,
+            letter_type     VARCHAR(120) NOT NULL DEFAULT 'Warning letter',
             content_html    MEDIUMTEXT   NOT NULL,
             pdf_path        VARCHAR(500) DEFAULT NULL,
             email_sent      TINYINT(1)   NOT NULL DEFAULT 0,
@@ -46,6 +47,36 @@ function pcvc_swl_ensure_schema(mysqli $conn): void
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     ";
     @$conn->query($sql);
+
+    $col = @$conn->query("SHOW COLUMNS FROM staff_warning_letters LIKE 'letter_type'");
+    if ($col && $col->num_rows === 0) {
+        @$conn->query("ALTER TABLE staff_warning_letters ADD COLUMN letter_type VARCHAR(120) NOT NULL DEFAULT 'Warning letter' AFTER subject");
+    }
+    if ($col) {
+        $col->free();
+    }
+}
+
+function pcvc_swl_normalize_letter_type(string $letterType): string
+{
+    $letterType = trim(preg_replace('/\s+/', ' ', strip_tags($letterType)) ?? '');
+    if ($letterType === '') {
+        return 'Warning letter';
+    }
+    if (function_exists('mb_substr')) {
+        return mb_substr($letterType, 0, 120);
+    }
+    return substr($letterType, 0, 120);
+}
+
+function pcvc_swl_letter_topic(string $letterType, string $subject): string
+{
+    $letterType = pcvc_swl_normalize_letter_type($letterType);
+    $subject = trim($subject);
+    if ($subject === '' || strcasecmp($subject, $letterType) === 0) {
+        return $letterType;
+    }
+    return $letterType . ' — ' . $subject;
 }
 
 /* ============================================================
@@ -112,7 +143,7 @@ function pcvc_swl_img_data_uri(string $absPath): string
 /* ============================================================
    BUILD HTML FOR PDF (letterhead + footer)
 ============================================================ */
-function pcvc_swl_build_html(array $staff, string $subject, string $contentHtml, string $referenceCode): string
+function pcvc_swl_build_html(array $staff, string $subject, string $contentHtml, string $referenceCode, string $letterType = 'Warning letter'): string
 {
     $cardsDir  = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'cards' . DIRECTORY_SEPARATOR;
     $headerUri = pcvc_swl_img_data_uri($cardsDir . 'header.png');
@@ -127,12 +158,18 @@ function pcvc_swl_build_html(array $staff, string $subject, string $contentHtml,
     $name      = htmlspecialchars(trim(($staff['full_name'] ?? '') ?: trim(($staff['first_name'] ?? '') . ' ' . ($staff['last_name'] ?? ''))), ENT_QUOTES, 'UTF-8');
     $position  = htmlspecialchars((string) ($staff['position'] ?? ''), ENT_QUOTES, 'UTF-8');
     $email     = htmlspecialchars((string) ($staff['email'] ?? ''), ENT_QUOTES, 'UTF-8');
+    $letterType = pcvc_swl_normalize_letter_type($letterType);
+    $typeH     = htmlspecialchars($letterType, ENT_QUOTES, 'UTF-8');
     $subjectH  = htmlspecialchars($subject, ENT_QUOTES, 'UTF-8');
     $refH      = htmlspecialchars($referenceCode, ENT_QUOTES, 'UTF-8');
     $issuedOn  = date('F j, Y');
 
-    // Allow only safe HTML the editor produces
-    $bodyHtml  = $contentHtml;
+    // Use a red circle glyph supported by the PDF font in place of the emoji.
+    $bodyHtml = preg_replace(
+        '~<[^>]*>(*SKIP)(*F)|(?:\x{1F534}|&#(?:128308|x1f534);)\x{FE0F}?~iu',
+        '<span style="color:#c81e32">&#9679;</span>',
+        $contentHtml
+    ) ?? $contentHtml;
 
     $css = <<<'CSS'
         @page { margin: 130px 35px 70px 35px; size: A4 portrait; }
@@ -188,7 +225,7 @@ function pcvc_swl_build_html(array $staff, string $subject, string $contentHtml,
     <div class="meta-row"><span class="meta-label">Date:</span> <?= $issuedOn ?></div>
 </div>
 
-<h1 class="title">Warning Letter</h1>
+<h1 class="title"><?= $typeH ?></h1>
 
 <div class="recipient">
     <div class="meta-row"><span class="meta-label">To:</span> <span class="name"><?= $name ?: '[Staff]' ?></span></div>
@@ -234,7 +271,7 @@ function pcvc_swl_render_pdf(string $html, int $staffId, string $referenceCode):
         @mkdir($uploadDir, 0755, true);
     }
     $safeRef  = preg_replace('/[^a-zA-Z0-9_-]+/', '_', $referenceCode) ?: 'WL';
-    $filename = 'warning_' . $staffId . '_' . $safeRef . '.pdf';
+    $filename = 'staff_letter_' . $staffId . '_' . $safeRef . '.pdf';
     $absPath  = $uploadDir . DIRECTORY_SEPARATOR . $filename;
     $relPath  = 'uploads/warnings/' . $filename;
 
@@ -272,23 +309,26 @@ function pcvc_swl_cc_whatsapp_raw(): string
 /* ============================================================
    EMAIL WITH PDF ATTACHMENT
 ============================================================ */
-function pcvc_swl_send_email(string $toEmail, string $toName, string $subject, string $contentHtml, string $pdfAbsPath, string $pdfFilename): array
+function pcvc_swl_send_email(string $toEmail, string $toName, string $subject, string $contentHtml, string $pdfAbsPath, string $pdfFilename, string $letterType = 'Warning letter'): array
 {
     try {
         require_once __DIR__ . '/mailer.php';
+        $letterType = pcvc_swl_normalize_letter_type($letterType);
+        $topic = pcvc_swl_letter_topic($letterType, $subject);
         $mail = app_mailer();
         $mail->addAddress($toEmail, $toName ?: $toEmail);
-        $mail->Subject = 'Warning Letter — ' . $subject;
+        $mail->Subject = $topic;
         $safeName = htmlspecialchars($toName, ENT_QUOTES, 'UTF-8');
+        $safeType = htmlspecialchars($letterType, ENT_QUOTES, 'UTF-8');
         $safeSubj = htmlspecialchars($subject, ENT_QUOTES, 'UTF-8');
 
         $mail->Body = '<div style="font-family:Segoe UI,Arial,sans-serif;max-width:640px;margin:0 auto;color:#1e293b;line-height:1.6;">'
             . '<p>Dear ' . ($safeName ?: 'Colleague') . ',</p>'
-            . '<p>Please find attached an official warning letter regarding: <strong>' . $safeSubj . '</strong>.</p>'
+            . '<p>Please find attached the <strong>' . $safeType . '</strong> regarding: <strong>' . $safeSubj . '</strong>.</p>'
             . '<p>Kindly read the attached letter carefully. If you have any questions, you may reach out directly.</p>'
             . '<p>Regards,<br><strong>Prof. Marc-Logan</strong><br>Company Advisor and Shareholder<br>Parrot Canada Visa Consultant Co. Ltd.</p>'
             . '</div>';
-        $mail->AltBody = "Dear {$toName},\n\nAttached is an official warning letter regarding: {$subject}.\n\nProf. Marc-Logan\nCompany Advisor and Shareholder\nParrot Canada Visa Consultant Co. Ltd.";
+        $mail->AltBody = "Dear {$toName},\n\nPlease find attached the {$letterType} regarding: {$subject}.\n\nProf. Marc-Logan\nCompany Advisor and Shareholder\nParrot Canada Visa Consultant Co. Ltd.";
 
         if (is_file($pdfAbsPath)) {
             $mail->addAttachment($pdfAbsPath, $pdfFilename);
@@ -376,105 +416,363 @@ function pcvc_swl_whatsapp_extract_error_message(array $res): string
     return 'HTTP ' . ($res['http'] ?? 0);
 }
 
-function pcvc_swl_whatsapp_is_language_error(array $res): bool
+function pcvc_swl_whatsapp_rejected_template(array $res, array $codes): bool
 {
-    $msg = strtolower(pcvc_swl_whatsapp_extract_error_message($res));
-    return str_contains($msg, 'language') || str_contains($msg, 'locale') || str_contains($msg, 'translation');
+    $http = (int) ($res['http'] ?? 0);
+    $error = xander_whatsapp_extract_error($res['json'] ?? null);
+    return $http >= 400 && $http < 500
+        && !xander_whatsapp_response_has_message_id($res['json'] ?? null)
+        && in_array((int) ($error['code'] ?? 0), $codes, true);
 }
 
-function pcvc_swl_whatsapp_is_template_structure_error(array $res): bool
+function pcvc_swl_notice_template_name(): string
 {
-    $errStruct = xander_whatsapp_extract_error($res['json'] ?? null);
-    $errMsg    = strtolower((string) ($errStruct['message'] ?? ''));
-    $errCode   = (int) ($errStruct['code'] ?? 0);
-    return $errCode === 132000 || $errCode === 132001 || $errCode === 132012 || $errCode === 132015 ||
-           str_contains($errMsg, 'parameter') || str_contains($errMsg, 'header') ||
-           str_contains($errMsg, 'components') || str_contains($errMsg, 'template');
+    $name = trim((string) xander_env_get('WHATSAPP_STAFF_NOTICE_TEMPLATE_NAME'));
+    return $name !== '' ? $name : 'pcvc_staff_notice';
 }
 
-/* ============================================================
-   WHATSAPP — standalone document message (fallback only)
-============================================================ */
-function pcvc_swl_whatsapp_send_document_message(
-    string $to,
-    string $messagesUrl,
-    string $token,
-    string $mediaId,
-    string $docFilename,
-    string $pdfPublicUrl,
-    string $caption
-): array {
-    $doc = [];
-    if ($mediaId !== '') {
-        $doc['id'] = $mediaId;
-    } elseif ($pdfPublicUrl !== '' && preg_match('#^https://#i', $pdfPublicUrl)) {
-        $doc['link'] = $pdfPublicUrl;
-    } else {
-        return ['sent' => false, 'error' => 'No media id or public HTTPS PDF URL for document message.'];
+/**
+ * Create the dynamic staff-notice WhatsApp template when it is missing.
+ *
+ * @return array{ok:bool,status:string,error:string,name:string}
+ */
+function pcvc_swl_ensure_notice_template(): array
+{
+    $name = pcvc_swl_notice_template_name();
+    $lang = trim((string) xander_env_get('WHATSAPP_STAFF_NOTICE_TEMPLATE_LANG')) ?: 'en';
+    $out = ['ok' => false, 'status' => '', 'error' => '', 'name' => $name];
+
+    $token = trim((string) xander_env_get('WHATSAPP_ACCESS_TOKEN'));
+    if ($token === '') {
+        $token = trim((string) xander_env_get('WHATSAPP_TOKEN'));
     }
-    $doc['filename'] = $docFilename;
-    if ($caption !== '') {
-        $doc['caption'] = pcvc_brochure_wa_sanitize_param($caption);
+    if ($token === '') {
+        $token = trim((string) xander_env_get('META_SYSTEM_USER_TOKEN'));
     }
+    $waba = trim((string) xander_env_get('WHATSAPP_BUSINESS_ID'));
+    if ($token === '' || $waba === '') {
+        $out['error'] = 'WhatsApp business id or token is missing.';
+        return $out;
+    }
+
+    $version = trim((string) xander_env_get('META_GRAPH_VERSION')) ?: 'v21.0';
+    $lookup = 'https://graph.facebook.com/' . rawurlencode($version) . '/' . rawurlencode($waba)
+        . '/message_templates?name=' . rawurlencode($name)
+        . '&fields=name,status,language&limit=20';
+    $existing = xander_whatsapp_graph_get($lookup, $token);
+    if (($existing['http'] ?? 0) >= 200 && ($existing['http'] ?? 0) < 300) {
+        $rows = is_array($existing['json']['data'] ?? null) ? $existing['json']['data'] : [];
+        foreach ($rows as $row) {
+            if (!is_array($row) || (string) ($row['name'] ?? '') !== $name) {
+                continue;
+            }
+            $out['ok'] = true;
+            $out['status'] = strtoupper(trim((string) ($row['status'] ?? '')));
+            return $out;
+        }
+    }
+
+    $bodyText = "Hello {{1}},\n\n"
+        . "This is an official {{2}} regarding: {{3}}.\n\n"
+        . "Reference: {{4}}\n\n"
+        . "The full letter is attached separately. Please review it carefully and contact the office if you have questions.\n\n"
+        . "— Parrot Canada Visa Consultant";
 
     $payload = [
-        'messaging_product' => 'whatsapp',
-        'recipient_type'    => 'individual',
-        'to'                => $to,
-        'type'              => 'document',
-        'document'          => $doc,
+        'name' => $name,
+        'language' => $lang,
+        'category' => 'UTILITY',
+        'allow_category_change' => true,
+        'components' => [[
+            'type' => 'BODY',
+            'text' => $bodyText,
+            'example' => [
+                'body_text' => [[
+                    'Aline Uwase',
+                    'Reminder',
+                    'Attendance follow-up',
+                    'SL-20261224-12-AB12',
+                ]],
+            ],
+        ]],
     ];
-    $res = xander_whatsapp_graph_post($messagesUrl, $token, $payload);
-    error_log('[warning_letter] wa document to=' . $to . ' HTTP ' . $res['http'] . ' body: ' . $res['body']);
-    $ok = ($res['http'] >= 200 && $res['http'] < 300 && xander_whatsapp_response_has_message_id($res['json']));
-    if ($ok) {
-        return ['sent' => true, 'error' => ''];
+
+    $createUrl = 'https://graph.facebook.com/' . rawurlencode($version) . '/' . rawurlencode($waba) . '/message_templates';
+    $res = xander_whatsapp_graph_post($createUrl, $token, $payload);
+    $json = is_array($res['json'] ?? null) ? $res['json'] : [];
+    if (($res['http'] ?? 0) >= 200 && ($res['http'] ?? 0) < 300) {
+        $out['ok'] = true;
+        $out['status'] = strtoupper((string) ($json['status'] ?? 'SUBMITTED'));
+        return $out;
     }
-    $err = xander_whatsapp_extract_error($res['json']);
-    return ['sent' => false, 'error' => (string) ($err['message'] ?? 'Document message failed (HTTP ' . $res['http'] . ')')];
+
+    $errMsg = (string) (($json['error']['message'] ?? '') ?: ($res['body'] ?? ''));
+    if (stripos($errMsg, 'already exists') !== false) {
+        $out['ok'] = true;
+        $out['status'] = 'EXISTS';
+        return $out;
+    }
+    $out['error'] = $errMsg !== '' ? $errMsg : ('Template creation failed with HTTP ' . (int) ($res['http'] ?? 0));
+    return $out;
 }
 
-/* ============================================================
-   WHATSAPP — text template, then PDF document (one recipient)
-============================================================ */
-function pcvc_swl_whatsapp_deliver_template_to(
+function pcvc_swl_whatsapp_plain_marks(string $text): string
+{
+    $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    $text = str_replace("\u{00A0}", ' ', $text);
+    return preg_replace('/\*\*(.+?)\*\*/us', '*$1*', $text) ?? $text;
+}
+
+function pcvc_swl_whatsapp_wrap_mark(string $text, string $mark): string
+{
+    $lines = explode("\n", $text);
+    foreach ($lines as &$line) {
+        if (trim($line) === '') {
+            continue;
+        }
+        $trimmed = trim($line);
+        if (str_starts_with($trimmed, $mark) && str_ends_with($trimmed, $mark) && mb_strlen($trimmed) >= 2) {
+            continue;
+        }
+        $line = preg_replace('/^(\s*)(.*?)(\s*)$/u', '$1' . $mark . '$2' . $mark . '$3', $line) ?? $line;
+    }
+    unset($line);
+    return implode("\n", $lines);
+}
+
+function pcvc_swl_whatsapp_walk_node(DOMNode $node): string
+{
+    if ($node->nodeType === XML_TEXT_NODE) {
+        return pcvc_swl_whatsapp_plain_marks((string) $node->textContent);
+    }
+    if ($node->nodeType !== XML_ELEMENT_NODE) {
+        return '';
+    }
+
+    $tag = strtolower($node->nodeName);
+    if ($tag === 'script' || $tag === 'style') {
+        return '';
+    }
+    if ($tag === 'br') {
+        return "\n";
+    }
+
+    $inner = '';
+    foreach ($node->childNodes as $child) {
+        $inner .= pcvc_swl_whatsapp_walk_node($child);
+    }
+
+    if ($tag === 'strong' || $tag === 'b') {
+        return pcvc_swl_whatsapp_wrap_mark($inner, '*');
+    }
+    if ($tag === 'em' || $tag === 'i') {
+        return pcvc_swl_whatsapp_wrap_mark($inner, '_');
+    }
+    if ($tag === 'li') {
+        $inner = trim($inner);
+        if ($inner !== '' && !preg_match('/^(?:[•\-\*]|🔴)/u', $inner)) {
+            $inner = '• ' . $inner;
+        }
+        return $inner . "\n";
+    }
+    if (in_array($tag, ['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'tr', 'blockquote', 'section'], true)) {
+        return rtrim($inner) . "\n\n";
+    }
+    if (in_array($tag, ['ul', 'ol', 'table', 'tbody'], true)) {
+        return rtrim($inner) . "\n";
+    }
+    return $inner;
+}
+
+/** Convert the editor HTML into WhatsApp text, keeping line breaks and bold. */
+function pcvc_swl_html_to_whatsapp(string $html): string
+{
+    $html = trim($html);
+    if ($html === '') {
+        return '';
+    }
+
+    $dom = new DOMDocument('1.0', 'UTF-8');
+    $previous = libxml_use_internal_errors(true);
+    $loaded = $dom->loadHTML('<?xml encoding="UTF-8"><html><body><div id="swl-root">' . $html . '</div></body></html>');
+    libxml_clear_errors();
+    libxml_use_internal_errors($previous);
+
+    $text = '';
+    if ($loaded) {
+        $root = null;
+        foreach ($dom->getElementsByTagName('div') as $div) {
+            if ($div instanceof DOMElement && $div->getAttribute('id') === 'swl-root') {
+                $root = $div;
+                break;
+            }
+        }
+        if ($root) {
+            $text = pcvc_swl_whatsapp_walk_node($root);
+        }
+    }
+    if (trim($text) === '') {
+        $fallback = str_ireplace(['<br>', '<br/>', '<br />', '</p>', '</div>', '</li>'], "\n", $html);
+        $text = pcvc_swl_whatsapp_plain_marks(html_entity_decode(strip_tags($fallback), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+    }
+
+    $text = str_replace(["\r\n", "\r"], "\n", $text);
+    $text = preg_replace("/[ \t]+\n/", "\n", $text) ?? $text;
+    $text = preg_replace("/\n{3,}/", "\n\n", $text) ?? $text;
+    return trim($text);
+}
+
+function pcvc_swl_whatsapp_response_ok(array $res): bool
+{
+    return ($res['http'] ?? 0) >= 200
+        && ($res['http'] ?? 0) < 300
+        && xander_whatsapp_response_has_message_id($res['json'] ?? null);
+}
+
+function pcvc_swl_whatsapp_is_not_registered(array $res): bool
+{
+    $err = xander_whatsapp_extract_error($res['json'] ?? null);
+    $code = (int) ($err['code'] ?? 0);
+    $sub = (int) ($err['subcode'] ?? 0);
+    return in_array($code, [131026, 131045, 131051], true)
+        || in_array($sub, [131026, 131045, 131051], true);
+}
+
+function pcvc_swl_letter_lines_template_name(): string
+{
+    $name = trim((string) xander_env_get('WHATSAPP_STAFF_LETTER_LINES_TEMPLATE_NAME'));
+    return $name !== '' ? $name : 'pcvc_staff_letter_lines';
+}
+
+function pcvc_swl_letter_lines_template_body(): string
+{
+    return "This is a staff letter from Parrot Canada Visa Consultant management. Please read the full message below and follow every instruction.\n\n"
+        . "{{1}}\n{{2}}\n{{3}}\n{{4}}\n{{5}}\n{{6}}\n\n"
+        . "Parrot Canada Visa Consultant";
+}
+
+function pcvc_swl_letter_lines_blank(): string
+{
+    return "\u{00A0}";
+}
+
+/** Return the six template parameters if the complete letter fits. */
+function pcvc_swl_whatsapp_letter_lines(string $contentHtml): ?array
+{
+    $text = pcvc_swl_html_to_whatsapp($contentHtml);
+    $lines = explode("\n", $text);
+    if ($text === '' || count($lines) > 6) {
+        return null;
+    }
+
+    foreach ($lines as &$line) {
+        $line = trim($line);
+        if (mb_strlen($line) > 700 || str_contains($line, "\t") || str_contains($line, '     ')) {
+            return null;
+        }
+        if ($line === '') {
+            $line = pcvc_swl_letter_lines_blank();
+        }
+    }
+    unset($line);
+
+    $lines = array_pad($lines, 6, pcvc_swl_letter_lines_blank());
+    $vars = array_combine(['{{1}}', '{{2}}', '{{3}}', '{{4}}', '{{5}}', '{{6}}'], $lines);
+    return mb_strlen(strtr(pcvc_swl_letter_lines_template_body(), $vars)) <= 1000 ? $lines : null;
+}
+
+/**
+ * @param list<string> $lines
+ * @return array{sent:bool,error:string,detail:string,not_on_whatsapp:bool,rejected_template:bool}
+ */
+function pcvc_swl_whatsapp_send_letter_lines(
     string $to,
-    string $staffName,
-    string $subject,
-    string $referenceCode,
-    string $mediaId,
-    string $docFilename,
+    string $url,
+    string $token,
+    array $lines,
+    string $tplName,
+    string $tplLang
+): array {
+    $params = array_map(static fn(string $line): array => ['type' => 'text', 'text' => $line], $lines);
+
+    $last = ['sent' => false, 'error' => 'WhatsApp letter text failed.', 'detail' => '', 'not_on_whatsapp' => false, 'rejected_template' => false];
+    foreach (pcvc_swl_whatsapp_template_lang_codes($tplLang) as $lang) {
+        $payload = [
+            'messaging_product' => 'whatsapp',
+            'recipient_type'    => 'individual',
+            'to'                => $to,
+            'type'              => 'template',
+            'template'          => [
+                'name'       => $tplName,
+                'language'   => ['code' => $lang],
+                'components' => [['type' => 'body', 'parameters' => $params]],
+            ],
+        ];
+        $res = xander_whatsapp_graph_post($url, $token, $payload);
+        $last['detail'] = substr((string) ($res['body'] ?? ''), 0, 500);
+        if (pcvc_swl_whatsapp_response_ok($res)) {
+            $last['sent'] = true;
+            $last['error'] = '';
+            $last['rejected_template'] = false;
+            return $last;
+        }
+        if (pcvc_swl_whatsapp_is_not_registered($res)) {
+            $last['error'] = pcvc_swl_whatsapp_extract_error_message($res);
+            $last['not_on_whatsapp'] = true;
+            $last['rejected_template'] = false;
+            return $last;
+        }
+        $last['error'] = pcvc_swl_whatsapp_extract_error_message($res);
+        $last['rejected_template'] = pcvc_swl_whatsapp_rejected_template($res, [132000, 132001, 132005, 132012, 132015, 132016]);
+        if (!pcvc_swl_whatsapp_rejected_template($res, [132001])) {
+            break;
+        }
+    }
+    return $last;
+}
+
+/**
+ * Attach the full letter to one approved document-header template message.
+ *
+ * @return array{sent:bool,method:string,error:string,not_on_whatsapp:bool,pdf_attached:bool,detail:string}
+ */
+function pcvc_swl_whatsapp_deliver_pdf(
+    string $to,
     string $url,
     string $token,
     string $tplName,
     string $tplLang,
     array $bodyParams,
-    string $pdfPublicUrl = ''
+    string $mediaId,
+    string $docFilename,
+    string $pdfPublicUrl
 ): array {
     $result = [
         'sent' => false, 'method' => '', 'error' => '', 'not_on_whatsapp' => false,
-        'to' => $to, 'pdf_attached' => false, 'detail' => '',
+        'pdf_attached' => false, 'detail' => '',
     ];
-
     $pdfHttps = preg_match('#^https://#i', $pdfPublicUrl) === 1;
-    $canSendPdf = $mediaId !== '' || $pdfHttps;
+    if ($mediaId === '' && !$pdfHttps) {
+        $result['error'] = 'The letter PDF could not be uploaded to WhatsApp.';
+        return $result;
+    }
 
-    $tplOk = static function (array $res): bool {
-        return ($res['http'] >= 200 && $res['http'] < 300 && xander_whatsapp_response_has_message_id($res['json']));
-    };
+    $document = $mediaId !== ''
+        ? ['id' => $mediaId, 'filename' => $docFilename]
+        : ['link' => $pdfPublicUrl, 'filename' => $docFilename];
 
-    $waNotRegistered = static function (array $res): bool {
-        $errStruct = xander_whatsapp_extract_error($res['json']);
-        $errCode   = (int) ($errStruct['code']    ?? 0);
-        $errSub    = (int) ($errStruct['subcode'] ?? 0);
-        return $errCode === 131026 || $errSub === 131026 ||
-               $errCode === 131045 || $errSub === 131045 ||
-               $errCode === 131051 || $errSub === 131051;
-    };
-
-    $sendTemplate = static function (array $components, string $lang) use (
-        $url, $token, $to, $tplName
-    ): array {
+    $lastErr = '';
+    foreach (pcvc_swl_whatsapp_template_lang_codes($tplLang) as $lang) {
+        $components = [
+            [
+                'type' => 'header',
+                'parameters' => [[
+                    'type' => 'document',
+                    'document' => $document,
+                ]],
+            ],
+            ['type' => 'body', 'parameters' => $bodyParams],
+        ];
         $payload = [
             'messaging_product' => 'whatsapp',
             'recipient_type'    => 'individual',
@@ -487,142 +785,57 @@ function pcvc_swl_whatsapp_deliver_template_to(
             ],
         ];
         $res = xander_whatsapp_graph_post($url, $token, $payload);
-        error_log('[warning_letter] wa tpl to=' . $to . ' lang=' . $lang . ' HTTP ' . $res['http'] . ' body: ' . $res['body']);
-        return $res;
-    };
+        $result['detail'] = substr((string) ($res['body'] ?? ''), 0, 500);
 
-    $attachPdfFollowUp = function () use (
-        &$result, $to, $url, $token, $mediaId, $docFilename, $pdfPublicUrl, $canSendPdf, $subject, $referenceCode
-    ): void {
-        if (!$canSendPdf) {
-            $result['error'] = 'Warning text sent. PDF could not be uploaded — set APP_PUBLIC_URL to your HTTPS site for PDF delivery.';
-            return;
-        }
-        $caption = 'Warning letter — ' . $subject . ' (Ref: ' . $referenceCode . ')';
-        usleep(600000);
-        $docOut = pcvc_swl_whatsapp_send_document_message(
-            $to, $url, $token, $mediaId, $docFilename, $pdfPublicUrl, $caption
-        );
-        if (!empty($docOut['sent'])) {
+        if (pcvc_swl_whatsapp_response_ok($res)) {
+            $result['sent'] = true;
             $result['pdf_attached'] = true;
-            $result['method']       = 'text_then_pdf';
-            return;
-        }
-        $result['error'] = 'Warning text sent; PDF failed: ' . ($docOut['error'] ?? 'unknown');
-    };
-
-    $langs   = pcvc_swl_whatsapp_template_lang_codes($tplLang);
-    $lastErr = '';
-    $lastRes = null;
-    $needsDocHeader = false;
-
-    /* Step 1 — text-only template (always try first; never block on PDF upload) */
-    foreach ($langs as $i => $lang) {
-        if ($i > 0 && $lastRes !== null && !pcvc_swl_whatsapp_is_language_error($lastRes)) {
-            break;
-        }
-        $resText = $sendTemplate([['type' => 'body', 'parameters' => $bodyParams]], $lang);
-        $lastRes = $resText;
-        $result['detail'] = substr((string) ($resText['body'] ?? ''), 0, 500);
-
-        if ($tplOk($resText)) {
-            $result['sent']   = true;
-            $result['method'] = 'text_then_pdf';
-            $attachPdfFollowUp();
+            $result['method'] = $mediaId !== '' ? 'template_with_pdf_header' : 'template_with_pdf_header_link';
             return $result;
         }
-
-        $lastErr = pcvc_swl_whatsapp_extract_error_message($resText);
-        if ($waNotRegistered($resText)) {
+        if (pcvc_swl_whatsapp_is_not_registered($res)) {
             $result['error'] = 'This number is not on WhatsApp — message not delivered.';
             $result['not_on_whatsapp'] = true;
             return $result;
         }
-        if (pcvc_swl_whatsapp_is_template_structure_error($resText)) {
-            $needsDocHeader = true;
-            break;
-        }
-        if (!pcvc_swl_whatsapp_is_language_error($resText)) {
-            break;
-        }
-    }
+        $lastErr = pcvc_swl_whatsapp_extract_error_message($res);
 
-    /* Step 2 — Meta template still has Document header (uploaded PDF in template) */
-    if ($needsDocHeader && $mediaId !== '') {
-        foreach ($langs as $i => $lang) {
-            if ($i > 0 && $lastRes !== null && !pcvc_swl_whatsapp_is_language_error($lastRes)) {
-                break;
-            }
-            $components = [
-                [
-                    'type'       => 'header',
-                    'parameters' => [[
-                        'type'     => 'document',
-                        'document' => ['id' => $mediaId, 'filename' => $docFilename],
-                    ]],
-                ],
-                ['type' => 'body', 'parameters' => $bodyParams],
+        if ($mediaId !== '' && $pdfHttps && pcvc_swl_whatsapp_rejected_template($res, [132012])) {
+            $linkPayload = $payload;
+            $linkPayload['template']['components'][0]['parameters'][0]['document'] = [
+                'link' => $pdfPublicUrl,
+                'filename' => $docFilename,
             ];
-            $resDoc = $sendTemplate($components, $lang);
-            $lastRes = $resDoc;
-            $result['detail'] = substr((string) ($resDoc['body'] ?? ''), 0, 500);
-            if ($tplOk($resDoc)) {
-                $result['sent']         = true;
+            $linkRes = xander_whatsapp_graph_post($url, $token, $linkPayload);
+            $result['detail'] = substr((string) ($linkRes['body'] ?? ''), 0, 500);
+            if (pcvc_swl_whatsapp_response_ok($linkRes)) {
+                $result['sent'] = true;
                 $result['pdf_attached'] = true;
-                $result['method']       = 'template_with_pdf_header';
+                $result['method'] = 'template_with_pdf_header_link';
                 return $result;
             }
-            $lastErr = pcvc_swl_whatsapp_extract_error_message($resDoc);
-            if ($waNotRegistered($resDoc)) {
-                $result['error'] = 'This number is not on WhatsApp — message not delivered.';
-                $result['not_on_whatsapp'] = true;
-                return $result;
-            }
-            if ($pdfHttps && pcvc_swl_whatsapp_is_template_structure_error($resDoc)) {
-                $linkComponents = [
-                    [
-                        'type'       => 'header',
-                        'parameters' => [[
-                            'type'     => 'document',
-                            'document' => ['link' => $pdfPublicUrl, 'filename' => $docFilename],
-                        ]],
-                    ],
-                    ['type' => 'body', 'parameters' => $bodyParams],
-                ];
-                $resLink = $sendTemplate($linkComponents, $lang);
-                if ($tplOk($resLink)) {
-                    $result['sent']         = true;
-                    $result['pdf_attached'] = true;
-                    $result['method']       = 'template_with_pdf_header_link';
-                    return $result;
-                }
-                $lastErr = pcvc_swl_whatsapp_extract_error_message($resLink);
-            }
-            if (!pcvc_swl_whatsapp_is_language_error($resDoc)) {
-                break;
-            }
+            $lastErr = pcvc_swl_whatsapp_extract_error_message($linkRes);
+            $res = $linkRes;
+        }
+
+        if (!pcvc_swl_whatsapp_rejected_template($res, [132001])) {
+            break;
         }
     }
 
-    $result['error'] = 'WhatsApp failed: ' . ($lastErr ?: 'unknown error');
-    if ($needsDocHeader && $mediaId === '') {
-        $result['error'] .= ' (Template may require a PDF header but PDF upload to Meta failed.)';
-    }
+    $result['error'] = 'WhatsApp letter PDF failed: ' . ($lastErr ?: 'unknown error');
     return $result;
 }
 
-/* ============================================================
-   WHATSAPP — text template + PDF document (+ CC copy)
-   Uses text-only pcvc_warning_letter template, then sends the
-   generated PDF as a second WhatsApp document message.
-============================================================ */
 function pcvc_swl_send_whatsapp(
     string $phoneRaw,
     string $staffName,
     string $subject,
     string $pdfPublicUrl,
     string $referenceCode,
-    string $pdfAbsPath = ''
+    string $pdfAbsPath = '',
+    string $letterType = 'Warning letter',
+    string $contentHtml = ''
 ): array {
     $token   = trim((string) xander_env_get('WHATSAPP_ACCESS_TOKEN'));
     if ($token === '') $token = trim((string) xander_env_get('WHATSAPP_TOKEN'));
@@ -662,9 +875,35 @@ function pcvc_swl_send_whatsapp(
     $version = trim((string) xander_env_get('META_GRAPH_VERSION')) ?: 'v19.0';
     $url     = 'https://graph.facebook.com/' . rawurlencode($version) . '/' . rawurlencode($phoneId) . '/messages';
 
-    $tplName = trim((string) xander_env_get('WHATSAPP_WARNING_LETTER_TEMPLATE_NAME')) ?: 'pcvc_warning_letter';
-    $tplLang = trim((string) xander_env_get('WHATSAPP_WARNING_LETTER_TEMPLATE_LANG')) ?: 'en';
-    $docFilename = 'Warning_Letter_' . $referenceCode . '.pdf';
+    $letterType = pcvc_swl_normalize_letter_type($letterType);
+    $isWarning = strcasecmp($letterType, 'Warning letter') === 0;
+    if (!$isWarning && ($lines = pcvc_swl_whatsapp_letter_lines($contentHtml)) !== null) {
+        $text = pcvc_swl_whatsapp_send_letter_lines(
+            $to, $url, $token, $lines, pcvc_swl_letter_lines_template_name(),
+            trim((string) xander_env_get('WHATSAPP_STAFF_LETTER_LINES_TEMPLATE_LANG')) ?: 'en'
+        );
+        // Switch templates only when Meta explicitly rejected the text request.
+        if ($text['sent'] || !$text['rejected_template']) {
+            return array_replace($result, [
+                'sent' => $text['sent'],
+                'method' => $text['sent'] ? 'letter_text_template' : '',
+                'error' => $text['error'],
+                'not_on_whatsapp' => $text['not_on_whatsapp'],
+                'pdf_attached' => false,
+                'detail' => $text['detail'],
+            ]);
+        }
+    }
+
+    if ($isWarning) {
+        $tplName = trim((string) xander_env_get('WHATSAPP_WARNING_LETTER_TEMPLATE_NAME')) ?: 'pcvc_warning_letter';
+        $tplLang = trim((string) xander_env_get('WHATSAPP_WARNING_LETTER_TEMPLATE_LANG')) ?: 'en';
+    } else {
+        $tplName = trim((string) xander_env_get('WHATSAPP_STAFF_LETTER_PDF_TEMPLATE_NAME')) ?: 'pcvc_document_share';
+        $tplLang = trim((string) xander_env_get('WHATSAPP_STAFF_LETTER_PDF_TEMPLATE_LANG')) ?: 'en';
+    }
+    $safeType = preg_replace('/[^a-zA-Z0-9_-]+/', '_', $letterType) ?: 'Staff_Letter';
+    $docFilename = $safeType . '_' . $referenceCode . '.pdf';
 
     $mediaId = '';
     if ($pdfAbsPath !== '' && is_file($pdfAbsPath)) {
@@ -683,15 +922,18 @@ function pcvc_swl_send_whatsapp(
         error_log('[warning_letter] PDF file missing at: ' . $pdfAbsPath);
     }
 
-    $bodyParams = [
-        ['type' => 'text', 'text' => pcvc_brochure_wa_sanitize_param($staffName ?: 'Colleague')],
-        ['type' => 'text', 'text' => pcvc_brochure_wa_sanitize_param($subject)],
-        ['type' => 'text', 'text' => pcvc_brochure_wa_sanitize_param($referenceCode)],
-    ];
+    $bodyParams = $isWarning
+        ? [
+            ['type' => 'text', 'text' => pcvc_brochure_wa_sanitize_param($staffName ?: 'Colleague')],
+            ['type' => 'text', 'text' => pcvc_brochure_wa_sanitize_param($subject)],
+            ['type' => 'text', 'text' => pcvc_brochure_wa_sanitize_param($referenceCode)],
+        ]
+        : [
+            ['type' => 'text', 'text' => pcvc_brochure_wa_sanitize_param($staffName ?: 'Colleague')],
+        ];
 
-    $primary = pcvc_swl_whatsapp_deliver_template_to(
-        $to, $staffName, $subject, $referenceCode, $mediaId, $docFilename,
-        $url, $token, $tplName, $tplLang, $bodyParams, $pdfPublicUrl
+    $primary = pcvc_swl_whatsapp_deliver_pdf(
+        $to, $url, $token, $tplName, $tplLang, $bodyParams, $mediaId, $docFilename, $pdfPublicUrl
     );
     $result['sent']             = !empty($primary['sent']);
     $result['method']           = (string) ($primary['method'] ?? '');
@@ -712,10 +954,10 @@ function pcvc_swl_save_record(mysqli $conn, array $r): int
     $stmt = $conn->prepare("
         INSERT INTO staff_warning_letters
             (staff_id, staff_name, staff_email, staff_phone,
-             subject, content_html, pdf_path,
+             subject, letter_type, content_html, pdf_path,
              email_sent, email_error, whatsapp_sent, whatsapp_method, whatsapp_error,
              created_by, created_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?, NOW())
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?, NOW())
     ");
     if (!$stmt) return 0;
     $staffId   = (int) $r['staff_id'];
@@ -723,6 +965,7 @@ function pcvc_swl_save_record(mysqli $conn, array $r): int
     $staffMail = (string) ($r['staff_email'] ?? '');
     $staffPhone= (string) ($r['staff_phone'] ?? '');
     $subj      = (string) ($r['subject'] ?? '');
+    $letterType = pcvc_swl_normalize_letter_type((string) ($r['letter_type'] ?? ''));
     $html      = (string) ($r['content_html'] ?? '');
     $pdfPath   = (string) ($r['pdf_path'] ?? '');
     $emSent    = !empty($r['email_sent']) ? 1 : 0;
@@ -732,11 +975,10 @@ function pcvc_swl_save_record(mysqli $conn, array $r): int
     $waErr     = (string) ($r['whatsapp_error'] ?? '');
     $createdBy = (int) ($r['created_by'] ?? 0);
 
-    // Types: i,s,s,s,s,s,s,i,s,i,s,s,i  (13 params)
     $stmt->bind_param(
-        'issssssisissi',
+        'isssssssisissi',
         $staffId, $staffName, $staffMail, $staffPhone,
-        $subj, $html, $pdfPath,
+        $subj, $letterType, $html, $pdfPath,
         $emSent, $emErr, $waSent, $waMethod, $waErr,
         $createdBy
     );
@@ -751,5 +993,5 @@ function pcvc_swl_save_record(mysqli $conn, array $r): int
 ============================================================ */
 function pcvc_swl_make_reference(int $staffId): string
 {
-    return 'WL-' . date('Ymd') . '-' . $staffId . '-' . strtoupper(substr(bin2hex(random_bytes(2)), 0, 4));
+    return 'SL-' . date('Ymd') . '-' . $staffId . '-' . strtoupper(substr(bin2hex(random_bytes(2)), 0, 4));
 }

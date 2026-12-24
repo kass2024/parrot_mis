@@ -50,6 +50,51 @@ pcvc_swl_ensure_schema($conn);
 
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
 
+if ($action === 'template_status') {
+    jsonResponse(pcvc_swl_ensure_notice_template());
+    exit;
+}
+
+/* =====================================================
+   STAFF LIST FOR MULTI-SELECT
+===================================================== */
+if ($action === 'staff_list') {
+    $hasStatus = false;
+    $col = $conn->query("SHOW COLUMNS FROM admins LIKE 'account_status'");
+    if ($col && $col->num_rows > 0) {
+        $hasStatus = true;
+    }
+    if ($col) {
+        $col->free();
+    }
+    $sql = "
+        SELECT id, full_name, first_name, last_name, email, phone_number, position, role
+        FROM admins
+    ";
+    if ($hasStatus) {
+        $sql .= " WHERE account_status IS NULL OR account_status = '' OR account_status = 'active'";
+    }
+    $sql .= " ORDER BY full_name ASC, first_name ASC, last_name ASC";
+    $res = $conn->query($sql);
+    $items = [];
+    while ($res && ($r = $res->fetch_assoc())) {
+        $name = trim((string) ($r['full_name'] ?: trim(($r['first_name'] ?? '') . ' ' . ($r['last_name'] ?? ''))));
+        if ($name === '') {
+            $name = 'Staff #' . (int) $r['id'];
+        }
+        $items[] = [
+            'id' => (int) $r['id'],
+            'name' => $name,
+            'email' => $r['email'] ?? '',
+            'phone' => $r['phone_number'] ?? '',
+            'position' => $r['position'] ?? '',
+            'role' => $r['role'] ?? '',
+        ];
+    }
+    jsonResponse(['items' => $items]);
+    exit;
+}
+
 /* =====================================================
    SEARCH STAFF (Select2)
 ===================================================== */
@@ -108,6 +153,7 @@ if ($action === 'load_staff') {
 if ($action === 'preview' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $sid     = (int) ($_POST['staff_id'] ?? 0);
     $subject = trim((string) ($_POST['subject'] ?? ''));
+    $letterType = pcvc_swl_normalize_letter_type((string) ($_POST['letter_type'] ?? ''));
     $content = (string) ($_POST['content_html'] ?? '');
     if ($sid <= 0 || $subject === '' || trim(strip_tags($content)) === '') {
         jsonResponse('Staff, subject and message body are required.', false, 422);
@@ -116,7 +162,7 @@ if ($action === 'preview' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$staff) jsonResponse('Staff not found', false, 404);
 
     $ref = pcvc_swl_make_reference($sid);
-    $html = pcvc_swl_build_html($staff, $subject, $content, $ref);
+    $html = pcvc_swl_build_html($staff, $subject, $content, $ref, $letterType);
     $pdf  = pcvc_swl_render_pdf($html, $sid, $ref);
     $base = pcvc_swl_public_base_url();
 
@@ -135,6 +181,7 @@ if ($action === 'preview' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 if ($action === 'send' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $sid     = (int) ($_POST['staff_id'] ?? 0);
     $subject = trim((string) ($_POST['subject'] ?? ''));
+    $letterType = pcvc_swl_normalize_letter_type((string) ($_POST['letter_type'] ?? ''));
     $content = (string) ($_POST['content_html'] ?? '');
     $overrideEmail = trim((string) ($_POST['override_email'] ?? ''));
     $overridePhone = trim((string) ($_POST['override_phone'] ?? ''));
@@ -156,7 +203,7 @@ if ($action === 'send' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $phone     = $overridePhone !== '' ? $overridePhone : trim((string) ($staff['phone_number'] ?? ''));
 
     $ref  = pcvc_swl_make_reference($sid);
-    $html = pcvc_swl_build_html($staff, $subject, $content, $ref);
+    $html = pcvc_swl_build_html($staff, $subject, $content, $ref, $letterType);
     $pdf  = pcvc_swl_render_pdf($html, $sid, $ref);
     $base = pcvc_swl_public_base_url();
     $pdfUrl = $base . '/' . $pdf['path'];
@@ -168,7 +215,7 @@ if ($action === 'send' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $emOut['error'] = 'Staff has no valid email.';
         } else {
-            $emOut = pcvc_swl_send_email($email, $staffName, $subject, $content, $pdf['abs'], $pdf['filename']);
+            $emOut = pcvc_swl_send_email($email, $staffName, $subject, $content, $pdf['abs'], $pdf['filename'], $letterType);
         }
     }
 
@@ -178,7 +225,7 @@ if ($action === 'send' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             // Pass absolute path so the helper can upload the PDF to Meta media
             // (more reliable than fetching by public URL).
-            $waOut = pcvc_swl_send_whatsapp($phone, $staffName, $subject, $pdfUrl, $ref, $pdf['abs']);
+            $waOut = pcvc_swl_send_whatsapp($phone, $staffName, $subject, $pdfUrl, $ref, $pdf['abs'], $letterType, $content);
         }
     }
 
@@ -188,6 +235,7 @@ if ($action === 'send' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         'staff_email'     => $email,
         'staff_phone'     => $phone,
         'subject'         => $subject,
+        'letter_type'     => $letterType,
         'content_html'    => $content,
         'pdf_path'        => $pdf['path'],
         'email_sent'      => !empty($emOut['sent']) ? 1 : 0,
@@ -227,11 +275,11 @@ if ($action === 'list') {
         $params[] = $sid; $types .= 'i';
     }
     if ($q !== '') {
-        $where .= ' AND (staff_name LIKE ? OR subject LIKE ?)';
-        $params[] = $like; $params[] = $like; $types .= 'ss';
+        $where .= ' AND (staff_name LIKE ? OR subject LIKE ? OR letter_type LIKE ?)';
+        $params[] = $like; $params[] = $like; $params[] = $like; $types .= 'sss';
     }
 
-    $sql = "SELECT id, staff_id, staff_name, staff_email, staff_phone, subject,
+    $sql = "SELECT id, staff_id, staff_name, staff_email, staff_phone, subject, letter_type,
                    pdf_path, email_sent, email_error, whatsapp_sent, whatsapp_method, whatsapp_error,
                    created_at
             FROM staff_warning_letters
