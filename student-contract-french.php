@@ -716,6 +716,10 @@ body {
   border-radius: 0 8px 8px 0;
 }
 
+.package-item.is-selected > .package-details {
+  display: block;
+}
+
 .package-notes {
   margin-top: 12pt;
   padding: 10pt 12pt;
@@ -1339,8 +1343,8 @@ button {
     ➤ Après l’approbation du visa : 1 000 CAD<br>
     ➤ Frais de consultant en immigration agréé ou d’avocat : CAD 500<br>
     <strong>Total de la formule : 2 500 CAD</strong>
-  </div>
     <?= pcvc_canada_visa_consultant_notice_html('fr') ?>
+  </div>
 </div>
 
 <div class="package-item">
@@ -1356,8 +1360,8 @@ button {
     ➤ Après l’approbation du visa : 1 000 CAD<br>
     ➤ Frais de consultant en immigration agréé ou d’avocat : CAD 500<br>
     <strong>Total de la formule : 3 000 CAD</strong>
-  </div>
     <?= pcvc_canada_visa_consultant_notice_html('fr') ?>
+  </div>
 </div>
 
 <div class="package-item">
@@ -1444,11 +1448,11 @@ button {
     ➤ Documents et lettre d’invitation : 1 000 USD<br>
     ➤ Frais de demande de visa : 100 CAD<br>
     ➤ Frais de biométrie : 85 CAD<br>
-    ➤ Frais de service (après l’approbation du visa) : 2 000 CAD
-  </div>
+    ➤ Frais de service (après l’approbation du visa) : 2 000 CAD<br>
     ➤ Frais de consultant en immigration agréé ou d’avocat : CAD 500<br>
     <strong>Frais de consultant agréé (ajoutés) : 500 CAD</strong><br>
     <?= pcvc_canada_visa_consultant_notice_html('fr') ?>
+  </div>
 </div>
 
 <div class="package-item">
@@ -1464,8 +1468,8 @@ button {
     ➤ Frais de service (après l’approbation du visa) : 2 000 CAD<br>
     ➤ Frais de consultant en immigration agréé ou d’avocat : CAD 500<br>
     <strong>Coût total : 3 500 CAD</strong>
-  </div>
     <?= pcvc_canada_visa_consultant_notice_html('fr') ?>
+  </div>
 </div>
 
 <div class="package-item">
@@ -1480,8 +1484,8 @@ button {
     ➤ Service Fees Après l’approbation du visa : 1 000 CAD<br>
     ➤ Frais de consultant en immigration agréé ou d’avocat : CAD 500<br>
     <strong>Total de la formule : 2 500 CAD</strong>
-  </div>
     <?= pcvc_canada_visa_consultant_notice_html('fr') ?>
+  </div>
 </div>
 
 <?php $tcfContractLanguage = 'fr'; require __DIR__ . '/includes/student_contract_tcf_packages.php'; ?>
@@ -2173,10 +2177,13 @@ function stopDraw() {
     return;
   }
 
-  const selectedPackageLabel = selectedRadio
-    .closest('label')
-    ?.textContent
-    ?.trim();
+  const selectedPackageLabel = window.getSelectedPackage();
+
+  if (!selectedPackageLabel && selectedRadio.value === 'p7tcf') {
+    alert("Veuillez choisir une formule de coaching en fran?ais avant de signer.");
+    document.getElementById('tcf-package-tier')?.focus();
+    return;
+  }
 
   if (!selectedPackageLabel) {
     alert("Choix de formule invalide. Veuillez sélectionner de nouveau votre formule.");
@@ -2709,51 +2716,26 @@ function lockFields() {
 (function () {
   'use strict';
 
-  /**
-   * Hide all package detail blocks
-   */
-  function hideAllPackages() {
-    const packages = document.querySelectorAll('[id^="p7"]');
-    packages.forEach(pkg => {
-      pkg.style.display = 'none';
-    });
-  }
-
-  /**
-   * Public function used by inline onclick
-   * @param {string} id
-   */
 window.showPkg = function (id) {
-  hideAllPackages();
+  const radio = document.querySelector(`input[name="package"][onclick*="showPkg('${id}')"]`);
+  if (!radio) return;
 
-  const selected = document.getElementById(id);
-  if (selected) {
-    selected.style.display = 'block';
-  }
-
+  radio.checked = true;
+  const selectedItem = radio.closest('.package-item');
   document.querySelectorAll('.package-item').forEach(item => {
-    item.classList.remove('is-selected');
+    item.classList.toggle('is-selected', item === selectedItem);
   });
-
-  const radio = document.querySelector(`input[onclick*="showPkg('${id}')"]`);
-  if (radio) {
-    radio.checked = true;
-    radio.closest('.package-item')?.classList.add('is-selected');
-    if (!radio.value) {
-      radio.value = id;
-    }
-  }
 
   const holder = document.getElementById('selected_package_code');
   if (holder) {
-    holder.value = id;
+    holder.value = id === 'p7tcf' ? document.getElementById('tcf-package-tier').value : id;
   }
 
   const pill = document.getElementById('packageSelectedPill');
   const pillLabel = document.getElementById('packageSelectedLabel');
-  if (pill && pillLabel && radio) {
-    const label = (radio.closest('label')?.textContent || id).replace(/\s+/g, ' ').trim();
-    pillLabel.textContent = label;
+  if (pill && pillLabel) {
+    const label = window.getSelectedPackage() || radio.closest('label')?.textContent || id;
+    pillLabel.textContent = label.replace(/\s+/g, ' ').trim();
     pill.hidden = false;
   }
 };
@@ -2818,6 +2800,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
   const presetCode = document.getElementById('selected_package_code')?.value?.trim();
   const checkedRadio = document.querySelector('input[name="package"]:checked');
+  const coachingTier = document.getElementById('tcf-package-tier');
+  coachingTier?.addEventListener('change', () => showPkg('p7tcf'));
+
+  if (presetCode && coachingTier?.value === presetCode) {
+    showPkg('p7tcf');
+    return;
+  }
 
   if (presetCode) {
     const presetRadio = document.querySelector(`input[name="package"][value="${presetCode}"]`)
@@ -2845,6 +2834,11 @@ document.addEventListener('DOMContentLoaded', function() {
     const selectedRadio = document.querySelector('input[name="package"]:checked');
     if (!selectedRadio) return null;
 
+    if (selectedRadio.value === 'p7tcf') {
+      const tier = document.getElementById('tcf-package-tier');
+      return tier?.selectedOptions[0]?.dataset.packageLabel || null;
+    }
+
     const label = selectedRadio.closest('label');
     return label ? label.textContent.trim() : null;
   };
@@ -2870,10 +2864,27 @@ document.addEventListener('DOMContentLoaded', function() {
     if (!container || container.dataset.pricesHighlighted === '1') {
       return;
     }
-    container.innerHTML = container.innerHTML.replace(
-      PRICE_RE,
-      (match) => '<span class="fee-price">' + match + '</span>'
-    );
+    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+    const feeNodes = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.parentElement.closest('.fee-price') && node.textContent.search(PRICE_RE) !== -1) {
+        feeNodes.push(node);
+      }
+    }
+    feeNodes.forEach(node => {
+      const priceParts = document.createDocumentFragment();
+      let end = 0;
+      for (const match of node.textContent.matchAll(PRICE_RE)) {
+        priceParts.append(node.textContent.slice(end, match.index));
+        const price = document.createElement('span');
+        price.className = 'fee-price';
+        price.textContent = match[0];
+        priceParts.append(price);
+        end = match.index + match[0].length;
+      }
+      priceParts.append(node.textContent.slice(end));
+      node.replaceWith(priceParts);
+    });
     container.dataset.pricesHighlighted = '1';
   }
 

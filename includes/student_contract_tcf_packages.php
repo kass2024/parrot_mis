@@ -12,35 +12,49 @@ if ($isSigned) {
 }
 $tcfGroup = reset($tcfPackages);
 ?>
-<div class="package-item tcf-package-group" role="group" aria-labelledby="tcf-package-heading">
-  <strong id="tcf-package-heading">
+<div class="package-item tcf-package-group">
+  <label class="package-label">
+    <input type="radio" name="package" value="p7tcf" onclick="showPkg('p7tcf')"<?= $isSigned ? ' checked disabled' : '' ?>>
     <?= pcvc_country_flag('ca') ?> <?= $tcfEscape($tcfGroup['heading']) ?>
-  </strong>
-  <p style="margin:8px 0 0"><?= $tcfEscape($tcfGroup['description']) ?></p>
+  </label>
 
-  <?php foreach ($tcfPackages as $code => $coaching): ?>
-  <div style="margin-top:12px;padding-top:10px;border-top:1px solid #dbe7df">
-    <label class="package-label">
-      <input type="radio" name="package" value="<?= $tcfEscape($code) ?>"
-        onclick="showPkg('<?= $tcfEscape($code) ?>')"<?= $isSigned ? ' checked disabled' : '' ?>>
-      <span class="package-label-text"><?= $tcfEscape($coaching['section']) ?> <span hidden><?= $tcfEscape($coaching['heading']) ?> – </span><?= $tcfEscape($coaching['level']) ?></span>
+  <div id="p7tcf" class="package-details" data-prices-highlighted="1">
+    <p><?= $tcfEscape($tcfGroup['description']) ?></p>
+
+    <label for="tcf-package-tier">
+      <strong><?= $tcfFrench ? 'Formule de coaching' : 'Coaching tier' ?></strong>
     </label>
-    <p style="margin:4px 0 4px 30px">
-      <strong><?= $tcfFrench ? 'Total de la formule' : 'Total package' ?></strong>
-      <strong class="fee-price"><?= $tcfEscape($coaching['total']) ?></strong>
-    </p>
-    <ul style="margin:0 0 0 30px;padding-left:16px">
-    <?php foreach ($coaching['deadlines'] as $deadline): ?>
-      <li><span class="fee-price"><?= $tcfEscape($coaching['installment_label']) ?></span> <?= $tcfEscape($deadline) ?></li>
-    <?php endforeach; ?>
-    </ul>
-  </div>
-  <?php endforeach; ?>
+    <select id="tcf-package-tier" style="display:block;width:100%;min-height:44px;font:inherit"<?= $isSigned ? ' disabled' : '' ?>>
+      <?php if (!$isSigned): ?>
+        <option value=""><?= $tcfFrench ? 'Choisir une formule' : 'Choose a tier' ?></option>
+      <?php endif; ?>
+      <?php foreach ($tcfPackages as $code => $coaching): ?>
+        <option value="<?= $tcfEscape($code) ?>" data-package-label="<?= $tcfEscape($coaching['title']) ?>"<?= $selectedPackageCode === $code ? ' selected' : '' ?>>
+          <?= $tcfEscape($coaching['level']) ?> (<?= $tcfEscape($coaching['total']) ?>)
+        </option>
+      <?php endforeach; ?>
+    </select>
 
-  <p style="margin:12px 0 0"><?= $tcfEscape($tcfGroup['objective']) ?></p>
-  <p style="margin:4px 0 0">
-    <?= $isSigned
-        ? ($tcfFrench ? 'Formule payable en deux versements égaux.' : 'This package is payable in two equal installments.')
-        : ($tcfFrench ? 'Les deux formules sont payables en deux versements égaux.' : 'Both packages are payable in two equal installments.') ?>
-  </p>
+    <?php foreach ($tcfPackages as $coaching): ?>
+    <div style="margin-top:12px;padding-top:10px;border-top:1px solid #dbe7df">
+      <strong><?= $tcfEscape($coaching['section'] . ' ' . $coaching['level']) ?></strong>
+      <p style="margin:4px 0">
+        <?= $tcfFrench ? 'Total de la formule' : 'Total package' ?>
+        <span class="fee-price"><?= $tcfEscape($coaching['total']) ?></span>
+      </p>
+      <ul style="margin:0;padding-left:20px">
+        <?php foreach ($coaching['deadlines'] as $deadline): ?>
+          <li><span class="fee-price"><?= $tcfEscape($coaching['installment_label']) ?></span> <?= $tcfEscape($deadline) ?></li>
+        <?php endforeach; ?>
+      </ul>
+    </div>
+    <?php endforeach; ?>
+
+    <p style="margin:12px 0 0"><?= $tcfEscape($tcfGroup['objective']) ?></p>
+    <p style="margin:4px 0 0">
+      <?= $isSigned
+          ? ($tcfFrench ? 'Formule payable en deux versements égaux.' : 'This package is payable in two equal installments.')
+          : ($tcfFrench ? 'Les deux formules sont payables en deux versements égaux.' : 'Both packages are payable in two equal installments.') ?>
+    </p>
+  </div>
 </div>
