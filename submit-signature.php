@@ -4,6 +4,7 @@ declare(strict_types=1);
 ob_start(); // 🔑 CRITICAL: buffer all output
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . "/vendor/autoload.php";
+require_once __DIR__ . '/helpers/tcf_coaching_packages.php';
 
 header("Content-Type: application/json");
 
@@ -136,6 +137,11 @@ if (
 
 if ($pkgCode === 'p71') {
     fail("Study in the USA (Loan-Based) is no longer offered. Choose a package without a loan. Canada loan packages are still available.", 400);
+}
+
+$coaching = pcvc_tcf_coaching_packages()[$pkgCode] ?? null;
+if ($coaching && !str_ends_with($pkgLabel, '(' . $coaching['currency'] . ')')) {
+    fail('The coaching fees have changed. Reload the contract and review the updated fees before signing. / Les frais de coaching ont changé. Rechargez le contrat et vérifiez les nouveaux frais avant de signer.', 409);
 }
 
 if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {

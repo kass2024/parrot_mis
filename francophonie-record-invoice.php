@@ -35,11 +35,14 @@ if (!isset($packageNames[$program])) {
     http_response_code(400);
     exit('Choose a valid invoice package.');
 }
+$currency = fm_invoice_currency($program);
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     $token = (string) ($_POST['csrf_token'] ?? '');
     if (!hash_equals((string) $_SESSION['csrf_token'], $token)) {
         $error = 'The form expired. Refresh the page and try again.';
+    } elseif (($_POST['currency'] ?? 'CAD') !== $currency) {
+        $error = 'The invoice currency has changed. Refresh the page and review the amounts.';
     } else {
         $amounts = [];
         $posted = $_POST['amount'] ?? [];
@@ -131,9 +134,9 @@ function fm_inv_h(string $value): string
     return htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
 }
 
-function fm_inv_money(float $amount): string
+function fm_inv_money(float $amount, string $currency): string
 {
-    return 'CAD ' . number_format($amount, 2);
+    return fm_inv_h($currency) . ' ' . number_format($amount, 2);
 }
 ?>
 <!DOCTYPE html>
@@ -208,7 +211,7 @@ function fm_inv_money(float $amount): string
         <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap">
             <div>
                 <h1 class="h4 mb-1"><i class="fas fa-file-invoice-dollar me-2"></i>Record Invoice</h1>
-                <p class="mb-0 small opacity-75"><?= fm_inv_h($packageNames[$program]) ?> · <?= count(fm_invoice_fee_items($program)) ?> installments · <?= fm_inv_money($programTotal) ?> total</p>
+                <p class="mb-0 small opacity-75"><?= fm_inv_h($packageNames[$program]) ?> · <?= count(fm_invoice_fee_items($program)) ?> installments · <?= fm_inv_money($programTotal, $currency) ?> total</p>
             </div>
             <a class="btn btn-light btn-sm" href="francophonie-mobility-applications.php"><i class="fas fa-arrow-left me-1"></i>Applications</a>
         </div>
@@ -223,7 +226,7 @@ function fm_inv_money(float $amount): string
             <label for="invoice-program" class="form-label mb-1">Invoice package</label>
             <select id="invoice-program" name="program_code" class="form-select">
                 <?php foreach ($packageNames as $code => $name): ?>
-                    <option value="<?= fm_inv_h($code) ?>" <?= $code === $program ? 'selected' : '' ?>><?= fm_inv_h($name) ?> · <?= fm_inv_money(fm_invoice_program_total($code)) ?></option>
+                    <option value="<?= fm_inv_h($code) ?>" <?= $code === $program ? 'selected' : '' ?>><?= fm_inv_h($name) ?> · <?= fm_inv_money(fm_invoice_program_total($code), fm_invoice_currency($code)) ?></option>
                 <?php endforeach; ?>
             </select>
         </div>
@@ -238,7 +241,7 @@ function fm_inv_money(float $amount): string
         <div class="alert alert-success d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div>
                 Invoice <strong><?= fm_inv_h((string) $flash['invoice_no']) ?></strong> recorded
-                for <?= fm_inv_money((float) ($flash['total'] ?? 0)) ?>.
+                for <?= fm_inv_money((float) ($flash['total'] ?? 0), (string) ($flash['currency'] ?? $currency)) ?>.
                 <?php if (!empty($flash['emailed'])): ?>
                     A copy was emailed to the candidate.
                 <?php elseif (!empty($flash['email_error'])): ?>
@@ -292,8 +295,8 @@ function fm_inv_money(float $amount): string
                                 <code class="small"><?= fm_inv_h((string) $row['reference_id']) ?></code>
                             </td>
                             <td class="small"><?= fm_inv_h((string) $row['profession']) ?></td>
-                            <td><?= fm_inv_money($paid) ?></td>
-                            <td class="<?= $left <= 0 ? 'text-success fw-semibold' : '' ?>"><?= fm_inv_money($left) ?></td>
+                            <td><?= fm_inv_money($paid, $currency) ?></td>
+                            <td class="<?= $left <= 0 ? 'text-success fw-semibold' : '' ?>"><?= fm_inv_money($left, $currency) ?></td>
                             <td class="text-end">
                                 <a class="btn btn-success btn-sm" href="<?= fm_inv_h(fm_inv_record_url($program, (int) $row['id'])) ?>">
                                     Record
@@ -314,6 +317,7 @@ function fm_inv_money(float $amount): string
             <input type="hidden" name="csrf_token" value="<?= fm_inv_h((string) $_SESSION['csrf_token']) ?>">
             <input type="hidden" name="application_id" value="<?= (int) $applicant['id'] ?>">
             <input type="hidden" name="program_code" value="<?= fm_inv_h($program) ?>">
+            <input type="hidden" name="currency" value="<?= fm_inv_h($currency) ?>">
 
             <div class="candidate-strip">
                 <div>
@@ -331,12 +335,12 @@ function fm_inv_money(float $amount): string
                 </div>
             </div>
 
-            <div class="total-banner"><?= fm_inv_h($packageNames[$program]) ?> · <?= fm_inv_money($programTotal) ?></div>
+            <div class="total-banner"><?= fm_inv_h($packageNames[$program]) ?> · <?= fm_inv_money($programTotal, $currency) ?></div>
 
             <div class="balance-row">
-                <div class="balance-box"><span>Expected</span><strong><?= fm_inv_money($summary['program_total']) ?></strong></div>
-                <div class="balance-box"><span>Paid so far</span><strong class="text-success"><?= fm_inv_money($summary['paid_total']) ?></strong></div>
-                <div class="balance-box"><span>Remaining</span><strong class="text-danger"><?= fm_inv_money($summary['remaining_total']) ?></strong></div>
+                <div class="balance-box"><span>Expected</span><strong><?= fm_inv_money($summary['program_total'], $currency) ?></strong></div>
+                <div class="balance-box"><span>Paid so far</span><strong class="text-success"><?= fm_inv_money($summary['paid_total'], $currency) ?></strong></div>
+                <div class="balance-box"><span>Remaining</span><strong class="text-danger"><?= fm_inv_money($summary['remaining_total'], $currency) ?></strong></div>
             </div>
             <div class="progress-wrap">
                 <div class="progress" role="progressbar" aria-valuenow="<?= (int) $pct ?>" aria-valuemin="0" aria-valuemax="100">
@@ -356,7 +360,7 @@ function fm_inv_money(float $amount): string
                                 <span class="badge text-bg-warning">Part paid</span>
                             <?php endif; ?>
                         </div>
-                        <div class="amount"><?= fm_inv_money((float) $item['amount']) ?></div>
+                        <div class="amount"><?= fm_inv_money((float) $item['amount'], $currency) ?></div>
                         <p class="when"><?= fm_inv_h($item['when']) ?></p>
                         <?php if (!empty($item['note'])): ?>
                             <p class="when"><strong>Note:</strong> <?= fm_inv_h($item['note']) ?></p>
@@ -369,8 +373,8 @@ function fm_inv_money(float $amount): string
                         </ul>
                         <?php endif; ?>
                         <div class="mini-stats">
-                            <span>Paid <?= fm_inv_money((float) $item['paid']) ?></span>
-                            <span>Left <?= fm_inv_money((float) $item['remaining']) ?></span>
+                            <span>Paid <?= fm_inv_money((float) $item['paid'], $currency) ?></span>
+                            <span>Left <?= fm_inv_money((float) $item['remaining'], $currency) ?></span>
                         </div>
                         <div class="pay-row">
                             <input
@@ -396,7 +400,7 @@ function fm_inv_money(float $amount): string
             <div class="action-bar">
                 <div class="this-entry">
                     <span>This invoice</span>
-                    <strong id="entryTotal">CAD 0.00</strong>
+                    <strong id="entryTotal"><?= fm_inv_money(0.0, $currency) ?></strong>
                 </div>
                 <div style="min-width:12rem;">
                     <label class="form-label small mb-1" for="payment_method">Payment method</label>
@@ -442,10 +446,10 @@ function fm_inv_money(float $amount): string
                             <td><code><?= fm_inv_h((string) $inv['invoice_no']) ?></code></td>
                             <td class="small">
                                 <?php foreach ($inv['lines'] as $line): ?>
-                                    <div><?= fm_inv_h((string) $line['item_name']) ?> · <?= fm_inv_money((float) $line['amount']) ?></div>
+                                    <div><?= fm_inv_h((string) $line['item_name']) ?> · <?= fm_inv_money((float) $line['amount'], (string) $inv['currency']) ?></div>
                                 <?php endforeach; ?>
                             </td>
-                            <td class="fw-semibold"><?= fm_inv_money((float) $inv['total_amount']) ?></td>
+                            <td class="fw-semibold"><?= fm_inv_money((float) $inv['total_amount'], (string) $inv['currency']) ?></td>
                             <td class="small">
                                 <?= fm_inv_h((string) $inv['payment_method']) ?>
                                 <?php if (!empty($inv['comment'])): ?>
@@ -482,7 +486,7 @@ function fm_inv_money(float $amount): string
     const inputs = Array.from(form.querySelectorAll('.amount-input'));
 
     function money(n) {
-        return 'CAD ' + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        return form.elements.currency.value + ' ' + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
     let entrySum = 0;
     function refresh() {

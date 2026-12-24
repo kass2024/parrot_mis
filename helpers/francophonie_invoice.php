@@ -12,6 +12,16 @@ function fm_invoice_program_names(): array
         + array_map(static fn(array $package): string => $package['name'], pcvc_tcf_coaching_packages());
 }
 
+function fm_invoice_currency(string $program): string
+{
+    if ($program === 'mobility') {
+        return 'CAD';
+    }
+
+    return pcvc_tcf_coaching_packages()[$program]['currency']
+        ?? throw new InvalidArgumentException('Choose an invoice package');
+}
+
 function fm_invoice_fee_items(string $program = 'mobility'): array
 {
     if ($program !== 'mobility') {
@@ -140,8 +150,8 @@ function fm_invoice_paid_totals_map(mysqli $conn, string $program = 'mobility'):
     fm_invoice_ensure_schema($conn);
     $map = [];
     $res = $conn->execute_query(
-        'SELECT application_id, SUM(total_amount) AS paid FROM fm_invoices WHERE program_code = ? GROUP BY application_id',
-        [$program]
+        'SELECT application_id, SUM(total_amount) AS paid FROM fm_invoices WHERE program_code = ? AND currency = ? GROUP BY application_id',
+        [$program, fm_invoice_currency($program)]
     );
     if ($res) {
         while ($row = $res->fetch_assoc()) {
@@ -167,13 +177,14 @@ function fm_invoice_paid_by_code(mysqli $conn, int $applicationId, string $progr
         'SELECT l.item_code, COALESCE(SUM(l.amount), 0) AS paid
          FROM fm_invoice_lines l
          INNER JOIN fm_invoices i ON i.id = l.invoice_id
-         WHERE i.application_id = ? AND i.program_code = ?
+         WHERE i.application_id = ? AND i.program_code = ? AND i.currency = ?
          GROUP BY l.item_code'
     );
     if (!$stmt) {
         return $paid;
     }
-    $stmt->bind_param('is', $applicationId, $program);
+    $currency = fm_invoice_currency($program);
+    $stmt->bind_param('iss', $applicationId, $program, $currency);
     $stmt->execute();
     $res = $stmt->get_result();
     while ($row = $res->fetch_assoc()) {
@@ -204,7 +215,7 @@ function fm_invoice_summary(mysqli $conn, int $applicationId, string $program = 
     }
     $total = fm_invoice_program_total($program);
     return [
-        'currency' => 'CAD',
+        'currency' => fm_invoice_currency($program),
         'program_total' => $total,
         'paid_total' => fm_invoice_money($paidTotal),
         'remaining_total' => fm_invoice_money(max(0, $total - $paidTotal)),
@@ -216,7 +227,7 @@ function fm_invoice_summary(mysqli $conn, int $applicationId, string $program = 
 function fm_invoice_history(mysqli $conn, int $applicationId, string $program = 'mobility'): array
 {
     $stmt = $conn->prepare(
-        'SELECT id, invoice_no, payment_method, comment, total_amount, recorded_by_name, emailed_at, created_at
+        'SELECT id, invoice_no, payment_method, comment, currency, total_amount, recorded_by_name, emailed_at, created_at
          FROM fm_invoices
          WHERE application_id = ? AND program_code = ?
          ORDER BY id DESC
@@ -314,7 +325,7 @@ function fm_invoice_receipt_data(array $invoice): array
         'application_id' => (string) ($invoice['reference_id'] ?? $invoice['application_id'] ?? ''),
         'customer_name' => $name !== '' ? $name : 'Customer',
         'package_title' => fm_invoice_program_names()[$program],
-        'currency' => 'CAD',
+        'currency' => (string) ($invoice['currency'] ?? 'CAD'),
         'payment_method' => $method,
         'created_at' => (string) ($invoice['created_at'] ?? date('Y-m-d H:i:s')),
         'total_amount' => (float) ($invoice['total_amount'] ?? 0),
@@ -354,7 +365,7 @@ function fm_invoice_write_pdf(array $receiptData): string
 
 /**
  * @param array<string, float|int|string> $amounts item code => amount to record
- * @return array{invoice_no:string,total:float,emailed:bool,email_error:string}
+ * @return array{invoice_no:string,total:float,currency:string,emailed:bool,email_error:string}
  */
 function fm_invoice_record(
     mysqli $conn,
@@ -366,6 +377,7 @@ function fm_invoice_record(
     string $program = 'mobility'
 ): array {
     fm_invoice_ensure_schema($conn);
+    $currency = fm_invoice_currency($program);
 
     $allowedMethods = ['Cash', 'Bank Transfer', 'Mobile Money'];
     if (!in_array($method, $allowedMethods, true)) {
@@ -410,7 +422,7 @@ function fm_invoice_record(
             $paid = $already[$line['code']] ?? 0.0;
             if (($paid + $line['amount']) - $line['due'] > 0.009) {
                 $left = fm_invoice_money(max(0, $line['due'] - $paid));
-                throw new InvalidArgumentException($line['name'] . ' can take at most CAD ' . number_format($left, 2));
+                throw new InvalidArgumentException($line['name'] . ' can take at most ' . $currency . ' ' . number_format($left, 2));
             }
         }
 
@@ -433,12 +445,12 @@ function fm_invoice_record(
             $ins = $conn->prepare(
                 'INSERT INTO fm_invoices
                  (invoice_no, application_id, program_code, payment_method, comment, currency, total_amount, recorded_by, recorded_by_name)
-                 VALUES (?, ?, ?, ?, ?, \'CAD\', ?, ?, ?)'
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
             );
             if (!$ins) {
                 throw new RuntimeException('Could not save the invoice');
             }
-            $ins->bind_param('sisssdis', $invoiceNo, $applicationId, $program, $method, $comment, $total, $recordedBy, $recordedName);
+            $ins->bind_param('sissssdis', $invoiceNo, $applicationId, $program, $method, $comment, $currency, $total, $recordedBy, $recordedName);
             $ok = $ins->execute();
             $err = $ins->errno;
             $invoiceId = (int) $ins->insert_id;
@@ -518,6 +530,7 @@ function fm_invoice_record(
     return [
         'invoice_no' => $invoiceNo,
         'total' => $total,
+        'currency' => $currency,
         'emailed' => $emailed,
         'email_error' => $emailError,
     ];
@@ -530,6 +543,7 @@ function fm_invoice_email(array $invoice, string $pdfPath): array
     $name = trim((string) ($invoice['first_name'] ?? '') . ' ' . (string) ($invoice['last_name'] ?? ''));
     $no = (string) $invoice['invoice_no'];
     $total = number_format((float) $invoice['total_amount'], 2);
+    $currency = htmlspecialchars((string) ($invoice['currency'] ?? 'CAD'), ENT_QUOTES, 'UTF-8');
     $method = htmlspecialchars((string) $invoice['payment_method'], ENT_QUOTES, 'UTF-8');
     $nameEsc = htmlspecialchars($name !== '' ? $name : 'Client', ENT_QUOTES, 'UTF-8');
     $noEsc = htmlspecialchars($no, ENT_QUOTES, 'UTF-8');
@@ -541,7 +555,7 @@ function fm_invoice_email(array $invoice, string $pdfPath): array
     $lineRows = '';
     foreach ($invoice['lines'] ?? [] as $line) {
         $lineRows .= '<tr><td style="padding:6px 0;">' . htmlspecialchars((string) $line['item_name'], ENT_QUOTES, 'UTF-8')
-            . '</td><td style="padding:6px 0;text-align:right;font-weight:700;">CAD '
+            . '</td><td style="padding:6px 0;text-align:right;font-weight:700;">' . $currency . ' '
             . number_format((float) $line['amount'], 2) . '</td></tr>';
     }
 
@@ -557,7 +571,7 @@ function fm_invoice_email(array $invoice, string $pdfPath): array
         <table style="width:100%;border-collapse:collapse;margin:16px 0;font-size:13px;">
           <tr><td style="padding:8px 0;color:#6b7280;width:140px;"><strong>Receipt No.</strong></td><td>' . $noEsc . '</td></tr>
           <tr><td style="padding:8px 0;color:#6b7280;"><strong>Program</strong></td><td>' . $programEsc . '</td></tr>
-          <tr><td style="padding:8px 0;color:#6b7280;"><strong>Amount paid</strong></td><td style="font-weight:700;color:#1e4d2b;">CAD ' . $total . '</td></tr>
+          <tr><td style="padding:8px 0;color:#6b7280;"><strong>Amount paid</strong></td><td style="font-weight:700;color:#1e4d2b;">' . $currency . ' ' . $total . '</td></tr>
           <tr><td style="padding:8px 0;color:#6b7280;"><strong>Method</strong></td><td>' . $method . '</td></tr>
         </table>
         <table style="width:100%;border-collapse:collapse;font-size:13px;">' . $lineRows . '</table>
