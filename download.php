@@ -57,6 +57,19 @@ if ($full === null) {
   exit('File not found.');
 }
 
+$globalFolder = realpath(__DIR__ . '/uploads/global-document-attach');
+if ($globalFolder !== false && str_starts_with(strtolower($full), strtolower($globalFolder . DIRECTORY_SEPARATOR))) {
+  require_once __DIR__ . '/db.php';
+  require_once __DIR__ . '/helpers/role.php';
+  $globalPath = 'uploads/global-document-attach/' . basename($full);
+  $globalFile = $conn->execute_query("SELECT application_id, original_name FROM global_document_files WHERE file_path = ? AND state = 'attached'", [$globalPath])->fetch_assoc();
+  if (!$globalFile || !pcvc_viewer_can_see_application($conn, (int)$globalFile['application_id'], pcvc_application_report_viewer($conn))) {
+    http_response_code(404);
+    exit('File not found.');
+  }
+  $overrideName = $globalFile['original_name'];
+}
+
 // --------- 5) Headers ---------
 $size = @filesize($full);
 $mime = function_exists('mime_content_type') ? @mime_content_type($full) : 'application/octet-stream';

@@ -9,6 +9,7 @@ require_once __DIR__ . '/../helpers/application_filters.php';
 require_once __DIR__ . '/../helpers/study_choice_admin_actions.php';
 require_once __DIR__ . '/../helpers/related_program_suggestions.php';
 require_once __DIR__ . '/../helpers/application_documents_admin.php';
+require_once __DIR__ . '/../helpers/global_document_attach.php';
 require_once __DIR__ . '/../helpers/self_registration.php';
 require_once __DIR__ . '/../helpers/company_view_as.php';
 require_once __DIR__ . '/../helpers/caq_status.php';
@@ -621,7 +622,7 @@ if ($action === 'replace_document' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
     jsonResponse([
         'path'      => $result['path'] ?? '',
-        'documents' => $result['documents'] ?? [],
+        'documents' => array_merge($result['documents'] ?? [], pcvc_global_extra_documents($conn, $applicationId)),
         'message'   => 'Document saved.',
     ]);
     exit;
@@ -1752,6 +1753,7 @@ if ($action === 'view' && !empty($_GET['id'])) {
      * ==================================================
      */
     $docPayload = pcvc_app_documents_for_view($app);
+    $docPayload['items'] = array_merge($docPayload['items'], pcvc_global_extra_documents($conn, (int)$app['id']));
     $documents  = [
         "masters_certificate"         => $app['masters_certificate'] ?? null,
         "masters_transcripts"         => json_decode($app['masters_transcripts'] ?? "[]", true),

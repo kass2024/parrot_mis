@@ -2557,6 +2557,12 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
             <i class="bi bi-person-plus"></i>
             Add student
           </a>
+          <?php if ($isSuperExecutive && !pcvc_is_viewing_as_company()): ?>
+          <a href="#" onclick="loadInFrame('global-document-attach.php', 'Global Document Attach')">
+            <i class="bi bi-cloud-arrow-up"></i>
+            Global Document Attach
+          </a>
+          <?php endif; ?>
           <a href="#" onclick="loadInFrame('admin-self-registration.php', 'Self Registration')">
             <i class="bi bi-link-45deg"></i>
             Self Registration
