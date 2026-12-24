@@ -32,7 +32,7 @@ $canAssignStaff = pcvc_can_assign_application_staff($conn);
 $seesAllApplications = ($reportViewer['scope'] ?? '') === 'all';
 $isCompanyScoped = (($reportViewer['account_type'] ?? '') === 'company') && !$seesAllApplications;
 $listSubtitle = $seesAllApplications
-    ? 'All applications, grouped by the staff, agent, or company in charge'
+    ? 'All student applications'
     : ($isCompanyScoped
         ? 'Only this company’s students (assigned to the company or its linked staff)'
         : 'Students assigned to you, and students you added');
@@ -476,9 +476,40 @@ th {
     color: var(--text-muted);
 }
 
-.pcvc-list-toggle,
-.pcvc-list-backdrop {
+#pcvcBackToApplications {
     display: none;
+}
+
+.pcvc-app-shell {
+    display: flex;
+    height: 100vh;
+    min-height: 0;
+    overflow: hidden;
+}
+
+#studentList {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+#pcvcAppListPanel {
+    width: 24rem;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+#pcvcAppListPanel > :not(#studentList) {
+    flex-shrink: 0;
+}
+
+#pcvcAppMain {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
 }
 
 @media (max-width: 1023px) {
@@ -494,30 +525,26 @@ th {
         min-height: 0;
         overflow: hidden !important;
     }
-    .pcvc-list-toggle,
-    .pcvc-list-backdrop {
-        display: none !important;
-    }
     #pcvcAppListPanel {
-        position: relative;
-        z-index: 1;
-        top: auto;
-        left: auto;
         width: 100%;
-        height: min(42dvh, 340px);
-        min-height: 180px;
-        transform: none;
-        box-shadow: none;
+        min-height: 0;
         border-right: 0;
-        border-bottom: 1px solid #1e293b;
-        flex: 0 0 auto;
+        flex: 1 1 0;
     }
     #pcvcAppMain {
+        display: none;
         flex: 1 1 auto;
         min-height: 0;
         overflow: auto;
         padding: 0.75rem !important;
         -webkit-overflow-scrolling: touch;
+    }
+    .pcvc-app-shell.show-application #pcvcAppListPanel {
+        display: none;
+    }
+    .pcvc-app-shell.show-application #pcvcAppMain,
+    #pcvcBackToApplications {
+        display: block;
     }
     #applicationTracking {
         position: static;
@@ -538,24 +565,20 @@ th {
 
 <body class="bg-slate-100 text-slate-800">
 <div class="pcvc-app-shell flex h-screen min-h-0 overflow-hidden">
-    <button type="button" id="pcvcListToggle" class="pcvc-list-toggle" aria-expanded="false">
-        <span>Student applications</span>
-        <span class="text-xs font-semibold uppercase tracking-wide opacity-80">Open list</span>
-    </button>
-    <div id="pcvcListBackdrop" class="pcvc-list-backdrop" aria-hidden="true"></div>
-
     <!-- ================= SIDEBAR ================= -->
     <aside id="pcvcAppListPanel" class="w-96 flex min-h-0 min-w-0 flex-col overflow-hidden border-r border-slate-800">
-        <div class="px-6 py-5 border-b">
+        <div class="shrink-0 px-6 py-4 border-b">
             <h2 class="text-lg font-bold">Applications</h2>
-            <p class="text-xs text-gray-500 mt-1"><?= htmlspecialchars(PCVC_COMPANY_DISPLAY_NAME, ENT_QUOTES, 'UTF-8') ?> · <?= htmlspecialchars($listSubtitle, ENT_QUOTES, 'UTF-8') ?></p>
+            <p class="text-xs text-slate-300 mt-1"><?= htmlspecialchars($listSubtitle, ENT_QUOTES, 'UTF-8') ?></p>
+            <p id="applicationListCount" class="mt-1 text-sm font-semibold text-slate-200" role="status"></p>
         </div>
 
-        <div class="p-4 border-b">
+        <div class="shrink-0 p-3 border-b">
           <input
     id="searchInput"
     type="text"
-    placeholder="Search name,email,region or country"
+    placeholder="Search name, email, phone, or application ID"
+    aria-label="Search applications"
     class="w-full px-4 py-2 border rounded-lg text-sm
            text-slate-900 placeholder-slate-400
            focus:ring focus:ring-blue-200 focus:outline-none"
@@ -563,23 +586,30 @@ th {
 
         </div>
 
-        <div id="agentEmailFilterBanner" class="hidden mx-4 mb-2 rounded-lg border border-indigo-100 bg-indigo-50 px-3 py-2 text-xs text-indigo-900" role="status"></div>
+        <div id="agentEmailFilterBanner" class="hidden shrink-0 mx-4 mb-2 rounded-lg border border-indigo-100 bg-indigo-50 px-3 py-2 text-xs text-indigo-900" role="status"></div>
 
-        <div class="px-4 pb-3 space-y-2 border-b border-slate-200 bg-slate-50/80">
-            <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500"><?= $seesAllApplications ? 'Track by assignee &amp; status' : 'Track by status' ?></div>
+        <details class="shrink-0 border-b border-slate-200 bg-white text-slate-900">
+            <summary class="cursor-pointer px-4 py-2 text-sm font-semibold">Filters and display</summary>
+            <div class="px-4 pb-3 space-y-2">
             <?php if ($seesAllApplications): ?>
-            <select id="filterAssignedStaff" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white">
+            <select id="filterAssignedStaff" aria-label="Assignee" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white">
                 <option value="">All assignees</option>
                 <option value="-1">Unassigned</option>
             </select>
             <?php endif; ?>
-            <select id="filterAppStatus" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white">
+            <select id="filterAppStatus" aria-label="Application status" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white">
                 <option value="">All statuses</option>
             </select>
+            <?php if ($seesAllApplications): ?>
+            <label class="flex items-center gap-2 text-sm">
+                <input type="checkbox" id="groupApplications"> Group by assignee
+            </label>
+            <?php endif; ?>
             <div class="flex gap-2">
                 <button type="button" id="filterClearBtn" class="flex-1 px-2 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100">Clear filters</button>
             </div>
-        </div>
+            </div>
+        </details>
 
         <ul
             id="studentList"
@@ -589,6 +619,7 @@ th {
 
     <!-- ================= MAIN CONTENT ================= -->
     <main id="pcvcAppMain" class="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden bg-slate-50 p-8">
+        <button type="button" id="pcvcBackToApplications" class="mb-3 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold">Back to applications</button>
         <div class="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
 
             <!-- ================= LEFT COLUMN ================= -->

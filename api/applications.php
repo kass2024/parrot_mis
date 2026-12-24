@@ -1292,6 +1292,10 @@ if ($action === 'delete' && $_SERVER['REQUEST_METHOD'] === 'POST') {
  * ======================================================
  */
 if ($action === 'list') {
+    $reportViewer = pcvc_application_report_viewer($conn);
+    if ($reportViewer['id'] < 1) {
+        jsonResponse('Please sign in.', false, 401);
+    }
 
     try {
         pcvc_self_reg_sync_all_submitted($conn);
@@ -1323,11 +1327,12 @@ if (!empty($_GET['q'])) {
         OR sa.last_name LIKE ?
         OR sa.email LIKE ?
         OR sa.phone_number LIKE ?
+        OR sa.application_id LIKE ?
         OR CONCAT(TRIM(COALESCE(sa.first_name,'')), ' ', TRIM(COALESCE(sa.last_name,''))) LIKE ?
     )";
 
-    $types  .= "sssss";
-    $values = array_merge($values, [$q, $q, $q, $q, $q]);
+    $types  .= "ssssss";
+    $values = array_merge($values, [$q, $q, $q, $q, $q, $q]);
 }
 
 $studyFilters = [];
@@ -1356,12 +1361,7 @@ if (function_exists('pcvc_ensure_application_created_by_column')) {
     pcvc_ensure_application_created_by_column($conn);
 }
 
-/** Filter by recruiting agent. Superadmin sees every file. Everyone else is limited below. */
-$reportViewer = pcvc_application_report_viewer($conn);
-if ($reportViewer['id'] < 1) {
-    jsonResponse('Please sign in.', false, 401);
-}
-
+/** Apply assignment filters for viewers with the full report. */
 if ($reportViewer['scope'] === 'all' && $hasAssignedCol && isset($_GET['assigned_to']) && (string)$_GET['assigned_to'] !== '') {
     $ato = trim((string)$_GET['assigned_to']);
     if ($ato === '-1') {
@@ -1427,8 +1427,10 @@ if (!empty($_GET['application_status']) && in_array((string)$_GET['application_s
     $values[] = (string)$_GET['application_status'];
 }
 
-    /* Same directory as Applicants Management: keep incomplete / partial rows. */
-    $where[] = "(TRIM(COALESCE(sa.first_name, '')) <> '' OR TRIM(COALESCE(sa.last_name, '')) <> '' OR TRIM(COALESCE(sa.email, '')) <> '')";
+    /* Include incomplete applications and exclude empty autosave sessions. */
+    $where[] = "(NULLIF(TRIM(sa.first_name), '') IS NOT NULL
+        OR NULLIF(TRIM(sa.last_name), '') IS NOT NULL OR NULLIF(TRIM(sa.email), '') IS NOT NULL
+        OR NULLIF(TRIM(sa.application_id), '') IS NOT NULL OR sa.submitted = 1)";
 
     $adminCols = [];
     $colRes = $conn->query('SHOW COLUMNS FROM admins');
@@ -1458,7 +1460,6 @@ if (!empty($_GET['application_status']) && in_array((string)$_GET['application_s
     if ($where) {
         $idSql .= ' WHERE ' . implode(' AND ', $where);
     }
-    $idSql .= ' ORDER BY sa.created_at DESC LIMIT 8000';
     $matchedIds = [];
     try {
         $idStmt = $conn->prepare($idSql);
@@ -1479,19 +1480,7 @@ if (!empty($_GET['application_status']) && in_array((string)$_GET['application_s
         $idStmt->close();
     } catch (Throwable $e) {
         error_log('applications list id query failed: ' . $e->getMessage());
-        $matchedIds = [];
-        $like = $conn->real_escape_string(trim((string) ($_GET['q'] ?? '')));
-        $fb = "SELECT id FROM student_applications sa WHERE (TRIM(COALESCE(sa.first_name,'')) <> '' OR TRIM(COALESCE(sa.email,'')) <> '')";
-        if ($like !== '') {
-            $fb .= " AND (sa.first_name LIKE '%{$like}%' OR sa.last_name LIKE '%{$like}%' OR sa.email LIKE '%{$like}%' OR CONCAT(TRIM(COALESCE(sa.first_name,'')), ' ', TRIM(COALESCE(sa.last_name,''))) LIKE '%{$like}%')";
-        }
-        $fbRes = @$conn->query($fb . ' ORDER BY sa.id DESC LIMIT 8000');
-        if ($fbRes) {
-            while ($idRow = $fbRes->fetch_assoc()) {
-                $matchedIds[] = (int) $idRow['id'];
-            }
-            $fbRes->free();
-        }
+        jsonResponse('Could not load applications', false, 500);
     }
 
     if ($matchedIds === []) {
@@ -1596,6 +1585,9 @@ $sql .= "
                  FROM student_applications sa
                  WHERE sa.id IN ({$idIn})
                  ORDER BY sa.created_at DESC";
+        if ($studyFilters) {
+            jsonResponse('Could not load filtered applications', false, 500);
+        }
         $res2 = @$conn->query($sql2);
         $rows = $res2 ? $res2->fetch_all(MYSQLI_ASSOC) : [];
         if ($res2) {
@@ -1627,9 +1619,9 @@ $data = array_map(function ($r) use ($companyMaps) {
         ],
 
        "study" => [
-    "universities" => $r["universities"] ?: null,
-    "regions"      => $r["regions"] ?: null,
-    "countries"    => $r["countries"] ?: null
+    "universities" => ($r["universities"] ?? null) ?: null,
+    "regions"      => ($r["regions"] ?? null) ?: null,
+    "countries"    => ($r["countries"] ?? null) ?: null
 ],
 
 

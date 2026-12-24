@@ -15,24 +15,6 @@ function pcvcSecureFileUrl(relPath, inline) {
     }
 }
 
-function pcvcCloseAppListDrawer() {
-    document.querySelector(".pcvc-app-shell")?.classList.remove("list-open");
-    const t = document.getElementById("pcvcListToggle");
-    if (t) t.setAttribute("aria-expanded", "false");
-}
-
-function pcvcToggleAppListDrawer() {
-    const shell = document.querySelector(".pcvc-app-shell");
-    if (!shell) return;
-    const open = !shell.classList.contains("list-open");
-    shell.classList.toggle("list-open", open);
-    const t = document.getElementById("pcvcListToggle");
-    if (t) t.setAttribute("aria-expanded", open ? "true" : "false");
-}
-
-document.getElementById("pcvcListToggle")?.addEventListener("click", pcvcToggleAppListDrawer);
-document.getElementById("pcvcListBackdrop")?.addEventListener("click", pcvcCloseAppListDrawer);
-
 function projectApiPath(relativePath) {
     const rel = String(relativePath || "").replace(/^\//, "");
     const base =
@@ -89,6 +71,10 @@ function updateAgentEmailFilterBanner() {
  * =====================================================
  */
 const studentListEl = document.getElementById("studentList");
+const reportShell = document.querySelector(".pcvc-app-shell");
+const applicationListCount = document.getElementById("applicationListCount");
+const groupApplications = document.getElementById("groupApplications");
+const backToApplications = document.getElementById("pcvcBackToApplications");
 const detailsEl = document.getElementById("applicationDetails");
 const emptyStateEl = document.getElementById("emptyState");
 const aiPanelEl = document.getElementById("aiDecisionPanel");
@@ -120,7 +106,7 @@ document.addEventListener("DOMContentLoaded", () => {
     // Load the student list immediately (in parallel). Filter options only refresh the labels/dropdowns.
     loadStudents();
     loadFilterOptions().then(() => {
-        if (studentListRenderedWithoutOptions) loadStudents();
+        if (listedApplications?.length) renderApplicationList();
     });
     wireStudyChoiceAddFormOnce();
     wireMissingDocsModalOnce();
@@ -142,6 +128,13 @@ filterUniversity?.addEventListener("change", loadStudents);
 filterLevel?.addEventListener("change", loadStudents);
 filterAssignedStaff?.addEventListener("change", () => loadStudents());
 filterAppStatus?.addEventListener("change", () => loadStudents());
+backToApplications?.addEventListener("click", () => {
+    reportShell?.classList.remove("show-application");
+    (studentListEl.querySelector(".pcvc-sidebar-app-item.active") || searchInput)?.focus();
+});
+groupApplications?.addEventListener("change", () => {
+    if (listedApplications?.length) renderApplicationList();
+});
 filterClearBtn?.addEventListener("click", () => {
     if (filterAssignedStaff) filterAssignedStaff.value = "";
     if (filterAppStatus) filterAppStatus.value = "";
@@ -235,10 +228,24 @@ async function loadFilterOptions() {
  * =====================================================
  */
 let studentListReqSeq = 0;
-let studentListRenderedWithoutOptions = false;
+let listedApplications = null;
+let mayGroupApplications = false;
 
-function hasStatusOptions() {
-    return !!(window.pcvcStatusLabels && Object.keys(window.pcvcStatusLabels).length);
+function renderApplicationList() {
+    studentListEl.replaceChildren();
+    const count = listedApplications.length;
+    applicationListCount.textContent = `${count.toLocaleString()} application${count === 1 ? "" : "s"}`;
+    if (groupApplications?.checked && mayGroupApplications) {
+        renderAgentGroups(listedApplications);
+    } else {
+        const fragment = document.createDocumentFragment();
+        listedApplications.forEach(app => fragment.appendChild(renderStudentItem(app)));
+        studentListEl.appendChild(fragment);
+    }
+    if (currentViewApplicationId) {
+        studentListEl.querySelector(`li[data-id="${Number(currentViewApplicationId)}"]`)?.classList.add("active");
+    }
+    refreshTimeAgoLabels();
 }
 
 /** fetch + JSON with an abort timeout so a slow request can never block the UI forever. */
@@ -270,6 +277,8 @@ function loadStudents() {
     }
     updateAgentEmailFilterBanner();
 
+    listedApplications = null;
+    applicationListCount.textContent = "";
     studentListEl.innerHTML =
         `<li class="p-4 text-sm text-gray-400">Loading...</li>`;
 
@@ -285,8 +294,9 @@ function loadStudents() {
         .then(res => {
             if (seq !== studentListReqSeq) return; // a newer search/filter superseded this one
             clearTimeout(slowTimer);
-            studentListRenderedWithoutOptions = !hasStatusOptions();
-            console.log("LIST RESPONSE:", res);
+            if (!res?.success || !Array.isArray(res.data)) {
+                throw new Error(res?.message || "Application list unavailable");
+            }
 
             studentListEl.innerHTML = "";
 
@@ -298,7 +308,8 @@ function loadStudents() {
                 }
             }
 
-            if (!res?.success || !Array.isArray(res.data) || !res.data.length) {
+            if (!res.data.length) {
+                applicationListCount.textContent = "0 applications";
                 const emptyMsg = agentEmail
                     ? "No applications found for this agent."
                     : "No applications found";
@@ -307,17 +318,9 @@ function loadStudents() {
                 return;
             }
 
-            // While searching, show matching STUDENTS directly (flat list).
-            // Each row already shows "Assigned: <staff>", so the staff group is not needed.
-            const isSearching = (params.get("q") || "").trim() !== "";
-            if (res.meta && res.meta.group_by_agent && !isSearching) {
-                renderAgentGroups(res.data);
-            } else {
-                res.data.forEach(app => {
-                    studentListEl.appendChild(renderStudentItem(app));
-                });
-            }
-            refreshTimeAgoLabels();
+            listedApplications = res.data;
+            mayGroupApplications = !!res.meta?.group_by_agent && !params.get("q");
+            renderApplicationList();
         })
         .catch(err => {
             if (seq !== studentListReqSeq) return;
@@ -341,6 +344,7 @@ function renderStudentItem(app) {
 
     const li = document.createElement("li");
     li.className = "pcvc-sidebar-app-item p-3 cursor-pointer hover:bg-slate-100";
+    li.tabIndex = 0;
     li.dataset.id = String(app.id || "");
 
     const firstName = String(bio.first_name ?? "").trim();
@@ -428,10 +432,17 @@ const studyLine = [
         </div>
     `;
 
-    li.addEventListener("click", () => {
-    showAiDecision(app.id);          // 👈 AI FIRST
-    loadApplication(app.id, li);     // 👈 DETAILS SECOND
-});
+    const openApplication = () => {
+        showAiDecision(app.id);
+        loadApplication(app.id, li);
+    };
+    li.addEventListener("click", openApplication);
+    li.addEventListener("keydown", event => {
+        if (event.target === li && (event.key === "Enter" || event.key === " ")) {
+            event.preventDefault();
+            openApplication();
+        }
+    });
 
     return li;
 }
@@ -502,8 +513,8 @@ function renderAgentGroups(apps) {
 
     ordered.forEach((group) => {
         const storageKey = "pcvcChargeFold:" + group.kind + ":" + group.name + ":" + group.email;
-        let open = false;
-        try { open = sessionStorage.getItem(storageKey) === "1"; } catch (e) { open = false; }
+        let open = true;
+        try { open = sessionStorage.getItem(storageKey) !== "0"; } catch (e) { /* Use the default if storage is blocked. */ }
         const newCount = group.items.filter(applicationIsNew).length;
         const countLabel = group.items.length === 1 ? "1 application" : group.items.length + " applications";
         const emailLine = group.kind !== "unassigned" && group.email && group.email.toLowerCase() !== group.name.toLowerCase()
@@ -664,11 +675,11 @@ async function showAiDecision(appId) {
  * LOAD FULL APPLICATION
  * =====================================================
  */
+let applicationViewRequest = 0;
+
 function loadApplication(id, listItem) {
     if (!id) return;
-    if (window.matchMedia && window.matchMedia("(max-width: 1023px)").matches) {
-        pcvcCloseAppListDrawer();
-    }
+    const request = ++applicationViewRequest;
 
     if (studentListEl) {
         studentListEl.querySelectorAll("li.pcvc-sidebar-app-item").forEach((el) => {
@@ -682,7 +693,7 @@ function loadApplication(id, listItem) {
     fetch(projectApiPath(`api/applications.php?action=view&id=${id}`))
         .then(r => r.json())
         .then(res => {
-            console.log("VIEW RESPONSE:", res);
+            if (request !== applicationViewRequest) return;
 
             if (!res?.success || !res.data) {
                 alert("Failed to load application details");
@@ -696,6 +707,13 @@ function loadApplication(id, listItem) {
             detailsEl.classList.remove("hidden");
 
             renderApplication(res.data, id);
+            if (listItem) {
+                reportShell?.classList.add("show-application");
+                if (window.matchMedia("(max-width: 1023px)").matches) {
+                    document.getElementById("pcvcAppMain").scrollTop = 0;
+                    backToApplications?.focus();
+                }
+            }
 loadJourney(id); // 👈 USE STUDENT APPLICATION ID
 
 
@@ -704,6 +722,7 @@ if (dot) dot.remove();
 
         })
         .catch((err) => {
+            if (request !== applicationViewRequest) return;
             console.error("loadApplication error:", err);
             listItem?.classList.remove("active");
         });

@@ -656,10 +656,45 @@ function pcvc_is_agent_role($role): bool
     return $compact === 'agent';
 }
 
+/** Recruiting-agent job titles stay limited to their own applications. */
+function pcvc_application_report_position_is_agent(string $position): bool
+{
+    $p = strtolower(trim(preg_replace('/\s+/', ' ', $position) ?? $position));
+    if ($p === '' || $p === 'agent' || $p === 'remotely agent') {
+        return true;
+    }
+    if (str_contains($p, 'representative') || str_contains($p, 'representive')) {
+        return true;
+    }
+    if (preg_match('/\bagents?\b/', $p) && !preg_match('/coordinator|support|follow-up|follow up|b2b/', $p)) {
+        return true;
+    }
+
+    return false;
+}
+
+/**
+ * Full Student Application Report, same list as superadmin.
+ * Company accounts stay limited. Recruiting agents stay limited.
+ * HQ admin and staff positions see every application.
+ */
+function pcvc_application_report_scope(string $role, string $accountType, string $position = ''): string
+{
+    if (strtolower(trim($accountType)) === 'company') {
+        return 'own';
+    }
+    if (!pcvc_is_agent_role($role)) {
+        return 'all';
+    }
+
+    return pcvc_application_report_position_is_agent($position) ? 'own' : 'all';
+}
+
 /**
  * Who is looking at the Student Application Report.
- * Every role sees the full list. Agents and company accounts see only
- * applications assigned to them and applications they submitted.
+ * HQ admin and staff positions see the full list, the same way as superadmin.
+ * Recruiting agents and company accounts see only applications assigned to them
+ * and applications they submitted.
  *
  * @return array{id:int, role:string, email:string, username:string, scope:string, account_type:string}
  */
@@ -698,15 +733,27 @@ function pcvc_application_report_viewer(mysqli $conn): array
     $email = '';
     $username = strtolower(trim((string) ($_SESSION['username'] ?? '')));
     $accountType = 'personal';
+    $position = '';
     $hasAccountType = false;
+    $hasPosition = false;
     $col = @$conn->query("SHOW COLUMNS FROM admins LIKE 'account_type'");
     if ($col instanceof mysqli_result) {
         $hasAccountType = $col->num_rows > 0;
         $col->free();
     }
-    $sql = $hasAccountType
-        ? 'SELECT role, email, username, account_type FROM admins WHERE id = ? LIMIT 1'
-        : 'SELECT role, email, username FROM admins WHERE id = ? LIMIT 1';
+    $posCol = @$conn->query("SHOW COLUMNS FROM admins LIKE 'position'");
+    if ($posCol instanceof mysqli_result) {
+        $hasPosition = $posCol->num_rows > 0;
+        $posCol->free();
+    }
+    $fields = 'role, email, username';
+    if ($hasAccountType) {
+        $fields .= ', account_type';
+    }
+    if ($hasPosition) {
+        $fields .= ', position';
+    }
+    $sql = 'SELECT ' . $fields . ' FROM admins WHERE id = ? LIMIT 1';
     $st = $conn->prepare($sql);
     if ($st) {
         $st->bind_param('i', $adminId);
@@ -723,14 +770,16 @@ function pcvc_application_report_viewer(mysqli $conn): array
             if ($hasAccountType) {
                 $accountType = strtolower(trim((string) ($row['account_type'] ?? 'personal')));
             }
+            if ($hasPosition) {
+                $position = trim((string) ($row['position'] ?? ''));
+            }
         }
     }
     $viewer['role'] = strtolower(pcvc_normalize_role_string($role));
     $viewer['email'] = $email;
     $viewer['username'] = $username;
     $viewer['account_type'] = $accountType === 'company' ? 'company' : 'personal';
-    $limited = pcvc_is_agent_role($role) || $viewer['account_type'] === 'company';
-    $viewer['scope'] = $limited ? 'own' : 'all';
+    $viewer['scope'] = pcvc_application_report_scope($role, $viewer['account_type'], $position);
 
     return $viewer;
 }
