@@ -24,9 +24,15 @@ function pcvc_tcf_coaching_packages(string $language = 'en'): array
         $name = $heading . ' – ' . $level;
         $format = static fn(int $amount): string => 'CAD ' . number_format($amount, 0, '.', ',');
         $packages[$code] = [
+            'section' => $section,
+            'level' => $level,
+            'heading' => $heading,
+            'description' => $description,
+            'objective' => $objective,
             'name' => $name,
             'title' => $section . ' ' . $name,
             'installment' => $installment,
+            'installment_label' => $format($installment),
             'deadlines' => $deadlines,
             'total' => $format($installment * 2),
             'lines' => [
