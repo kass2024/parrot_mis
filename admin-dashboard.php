@@ -2901,11 +2901,32 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
           <?php endif; ?>
         </div>
         <?php endif; ?>
-  <?php if (in_array('eterna_school_management', $allowedSidebarItems, true)): ?>
-        <a href="<?= htmlspecialchars(PCVC_ETERNA_SCHOOL_PORTAL_URL, ENT_QUOTES, 'UTF-8') ?>" class="sidebar-link" target="_blank" rel="noopener">
-          <i class="bi bi-box-arrow-up-right"></i>
+  <?php if (in_array('eterna_school_management', $allowedSidebarItems, true)):
+        $eternaCanOpen = !in_array(pcvc_staff_level_clearance_sub_key('eterna_school_management', 'eterna-application.php'), $pcvcClearanceDenied, true);
+        $eternaCanReview = !$isCompanyScopedHome && ($isSuperExecutive || pcvc_is_staff_role($role) || pcvc_is_admission_manager_role($role))
+            && !in_array(pcvc_staff_level_clearance_sub_key('eterna_school_management', 'eterna-applications.php'), $pcvcClearanceDenied, true);
+        if ($eternaCanOpen || $eternaCanReview): ?>
+        <a href="#eterna_school_management" class="sidebar-link" onclick="toggleSidebarMenu('eterna_school_management'); return false;">
+          <i class="bi bi-journal-richtext"></i>
           <span>Eterna School of Management – Rome, Italy</span>
+          <i class="bi bi-chevron-down arrow"></i>
         </a>
+        <div class="sidebar-submenu" id="submenu_eterna_school_management">
+          <?php if ($eternaCanOpen): ?>
+          <a href="eterna-application.php" target="_blank" rel="noopener">
+            <i class="bi bi-box-arrow-up-right"></i> Open application form
+          </a>
+          <a href="#" onclick="return copyApplicationShareLink(event, 'eterna-application.php', 'Eterna application form', 'Eterna form link is ready to share.')">
+            <i class="bi bi-link-45deg"></i> Copy &amp; share application link
+          </a>
+          <?php endif; ?>
+          <?php if ($eternaCanReview): ?>
+          <a href="#" onclick="return loadInFrame('eterna-applications.php', 'Eterna applications')">
+            <i class="bi bi-list-ul"></i> View applications
+          </a>
+          <?php endif; ?>
+        </div>
+        <?php endif; ?>
         <?php endif; ?>
   <?php if (in_array('contracts', $allowedSidebarItems)): ?>
         <!-- Student contract -->

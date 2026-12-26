@@ -85,7 +85,7 @@ function edu_mandate_uploads(string $field): array
     return $files;
 }
 
-function edu_mandate_store_document(string $field, array $file): string
+function edu_mandate_store_document(string $field, array $file, ?string $storageDirectory = null): string
 {
     $error = $file['error'] ?? UPLOAD_ERR_NO_FILE;
     if ($error === UPLOAD_ERR_NO_FILE) {
@@ -112,7 +112,7 @@ function edu_mandate_store_document(string $field, array $file): string
     if ($extension === false) {
         throw new InvalidArgumentException($label . ' must be a PDF, JPG, PNG, DOC, or DOCX.');
     }
-    $directory = edu_mandate_storage_dir();
+    $directory = $storageDirectory ?? edu_mandate_storage_dir();
     if (!is_dir($directory) && !@mkdir($directory, 0700, true) && !is_dir($directory)) {
         throw new RuntimeException('Could not create the document directory.');
     }
@@ -123,12 +123,12 @@ function edu_mandate_store_document(string $field, array $file): string
     return $filename;
 }
 
-function edu_mandate_document_path(string $filename): ?string
+function edu_mandate_document_path(string $filename, ?string $storageDirectory = null): ?string
 {
     if (!preg_match('/^[a-f0-9]{32}\.(pdf|jpg|png|doc|docx)$/D', $filename)) {
         return null;
     }
-    $path = edu_mandate_storage_dir() . '/' . $filename;
+    $path = ($storageDirectory ?? edu_mandate_storage_dir()) . '/' . $filename;
     return is_file($path) && is_readable($path) ? $path : null;
 }
 
