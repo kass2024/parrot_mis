@@ -1512,6 +1512,32 @@ if (!empty($_GET['application_status']) && in_array((string)$_GET['application_s
 
     $maxEffSql = pcvc_sql_max_effective_status('sa');
 
+    $activityFields = [
+        'updated_at' => ['student_applications', 'updated_at', 'sa.updated_at'],
+        'document_activity_at' => ['global_document_attachments', 'attached_at',
+            '(SELECT MAX(gda.attached_at) FROM global_document_attachments gda WHERE gda.application_id = sa.id AND gda.is_duplicate = 0)'],
+        'study_activity_at' => ['application_study_choices', 'created_at',
+            '(SELECT MAX(choice_activity.created_at) FROM application_study_choices choice_activity WHERE choice_activity.application_id = sa.id)'],
+        'job_activity_at' => ['job_list', 'completed_at',
+            '(SELECT MAX(COALESCE(journey.completed_at, journey.created_at)) FROM job_list journey WHERE journey.application_id = sa.id)'],
+        'payment_activity_at' => ['application_payments', 'paid_at',
+            "(SELECT MAX(payment.paid_at) FROM application_payments payment WHERE payment.application_id = sa.id AND payment.source_table = 'student_applications')"],
+    ];
+    $availableActivityFields = [];
+    $activityColumns = $conn->query("SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND (TABLE_NAME, COLUMN_NAME) IN (
+            ('student_applications', 'updated_at'), ('global_document_attachments', 'attached_at'),
+            ('application_study_choices', 'created_at'), ('job_list', 'completed_at'), ('application_payments', 'paid_at')
+        )");
+    foreach ($activityColumns as $column) {
+        $availableActivityFields[$column['TABLE_NAME'] . '.' . $column['COLUMN_NAME']] = true;
+    }
+    $activitySelect = [];
+    foreach ($activityFields as $alias => [$table, $column, $expression]) {
+        $activitySelect[] = (isset($availableActivityFields[$table . '.' . $column]) ? $expression : 'NULL') . ' AS ' . $alias;
+    }
+    $activitySelectSql = implode(",\n        ", $activitySelect);
+
 $sql = "
     SELECT
         sa.id,
@@ -1521,6 +1547,7 @@ $sql = "
         sa.email,
         sa.phone_number,
         sa.created_at,
+        {$activitySelectSql},
         sa.is_read,
         MAX(sa.incomplete_app) AS incomplete_app,
         MAX(sa.agent_email) AS agent_email,
@@ -1560,7 +1587,6 @@ if ($where) {
 
 $sql .= "
     GROUP BY sa.id
-    ORDER BY sa.created_at DESC
 ";
 
 
@@ -1580,11 +1606,10 @@ $sql .= "
         error_log('applications list query failed: ' . $e->getMessage());
         $idIn = implode(',', array_map('intval', $matchedIds));
         $sql2 = "SELECT sa.id, sa.application_id, sa.first_name, sa.last_name, sa.email, sa.phone_number,
-                    sa.created_at, sa.is_read, IFNULL(sa.incomplete_app, 0) AS incomplete_app,
+                    sa.created_at, {$activitySelectSql}, sa.is_read, IFNULL(sa.incomplete_app, 0) AS incomplete_app,
                     sa.agent_email, sa.agent_first_name, sa.agent_last_name
                  FROM student_applications sa
-                 WHERE sa.id IN ({$idIn})
-                 ORDER BY sa.created_at DESC";
+                 WHERE sa.id IN ({$idIn})";
         if ($studyFilters) {
             jsonResponse('Could not load filtered applications', false, 500);
         }
@@ -1607,6 +1632,16 @@ $data = array_map(function ($r) use ($companyMaps) {
     $assignDisplay = $assignRaw !== ''
         ? $assignRaw
         : PCVC_DEFAULT_ASSIGNED_PERSON_LABEL;
+    $activity = [
+        'documents' => $r['document_activity_at'] ?? '',
+        'study' => $r['study_activity_at'] ?? '',
+        'job' => $r['job_activity_at'] ?? '',
+        'payment' => $r['payment_activity_at'] ?? '',
+        'created' => $r['created_at'] ?? '',
+        'updated' => $r['updated_at'] ?? '',
+    ];
+    $latestActivity = max($activity);
+    $activityKind = $latestActivity !== '' ? array_search($latestActivity, $activity, true) : 'created';
 
     return [
         "id" => (int)$r["id"],
@@ -1627,6 +1662,8 @@ $data = array_map(function ($r) use ($companyMaps) {
 
         "meta" => [
             "created_at" => pcvc_mysql_utc_to_iso8601_z($r["created_at"] ?? null) ?? ($r["created_at"] ?? null),
+            "activity_at" => pcvc_mysql_utc_to_iso8601_z($latestActivity),
+            "activity_kind" => $activityKind,
             "is_read"    => (bool)$r["is_read"],
             "assigned_display" => $assignDisplay,
             "effective_status" => isset($r["effective_status"]) && $r["effective_status"] !== null && $r["effective_status"] !== ''
@@ -1642,6 +1679,8 @@ $data = array_map(function ($r) use ($companyMaps) {
         "charge" => $charge,
     ];
 }, $rows);
+usort($data, static fn(array $a, array $b): int =>
+    strcmp($b['meta']['activity_at'] ?? '', $a['meta']['activity_at'] ?? '') ?: $b['id'] <=> $a['id']);
 
 jsonResponse($data, true, 200, [
     'scope' => $reportViewer['scope'],
@@ -1663,8 +1702,8 @@ if ($action === 'view' && !empty($_GET['id'])) {
     $id = (int)$_GET['id'];
     pcvc_require_visible_application($conn, $id);
 
-    // mark as read
-    $stmt = $conn->prepare("UPDATE student_applications SET is_read = 1 WHERE id = ?");
+    // Preserve the activity timestamp when the report marks an application as read.
+    $stmt = $conn->prepare("UPDATE student_applications SET is_read = 1, updated_at = updated_at WHERE id = ? AND COALESCE(is_read, 0) = 0");
     $stmt->bind_param("i", $id);
     $stmt->execute();
 

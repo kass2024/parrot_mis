@@ -25,7 +25,8 @@ $allowedTables = [
     if ($id && $table && isset($allowedTables[$table])) {
         $primaryKey = $allowedTables[$table];
 
-        $stmt = $conn->prepare("UPDATE `$table` SET is_read = 1 WHERE `$primaryKey` = ?");
+        $markRead = $table === 'student_applications' ? 'is_read = 1, updated_at = updated_at' : 'is_read = 1';
+        $stmt = $conn->prepare("UPDATE `$table` SET $markRead WHERE `$primaryKey` = ?");
         $paramType = is_numeric($id) ? 'i' : 's'; // support int and string
         $stmt->bind_param($paramType, $id);
 

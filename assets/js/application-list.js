@@ -368,12 +368,22 @@ const studyLine = [
 ].filter(Boolean).join(" • ");
 
 
-    const timeData = formatFullTime(meta.created_at);
+    const activityAt = meta.activity_at || meta.created_at;
+    const activityLabel = {
+        documents: "Documents added",
+        study: "Study choice added",
+        job: "Application task updated",
+        payment: "Payment recorded",
+        updated: "Updated",
+        created: "Created"
+    }[meta.activity_kind] || "Created";
+    const timeData = formatFullTime(activityAt);
     const timeDisplay = timeData ? `
         <div class="pcvc-sidebar-time mt-1 text-[11px] font-medium application-time"
              style="color:${timeData.color}">
             <span class="shrink-0" aria-hidden="true">${timeData.icon}</span>
-            <span data-time-ago="${escapeAttr(String(meta.created_at || ""))}">${timeAgo(meta.created_at)}</span>
+            <span>${activityLabel}</span>
+            <span data-time-ago="${escapeAttr(String(activityAt || ""))}">${timeAgo(activityAt)}</span>
             <span class="text-gray-400 shrink-0">•</span>
             <span>${timeData.date}</span>
             <span class="text-gray-400 shrink-0">•</span>
@@ -469,15 +479,6 @@ function chargeKindLabel(kind) {
     return "Staff";
 }
 
-function chargeKindSortRank(kind) {
-    if (kind === "mis_company") return 0;
-    if (kind === "company") return 1;
-    if (kind === "agent") return 2;
-    if (kind === "staff") return 3;
-    if (kind === "unassigned") return 9;
-    return 4;
-}
-
 function renderAgentGroups(apps) {
     const groups = new Map();
     apps.forEach((app) => {
@@ -510,16 +511,8 @@ function renderAgentGroups(apps) {
         groups.get(key).items.push(app);
     });
 
-    const ordered = [...groups.values()].sort((a, b) => {
-        const aNew = a.items.some(applicationIsNew) ? 0 : 1;
-        const bNew = b.items.some(applicationIsNew) ? 0 : 1;
-        if (aNew !== bNew) return aNew - bNew;
-        const rank = chargeKindSortRank(a.kind) - chargeKindSortRank(b.kind);
-        if (rank !== 0) return rank;
-        return a.name.localeCompare(b.name);
-    });
-
-    ordered.forEach((group) => {
+    // Input is already ordered by activity, so each group starts with its latest application.
+    groups.forEach((group) => {
         const storageKey = "pcvcChargeFold:" + group.kind + ":" + group.name + ":" + group.email;
         let open = true;
         try { open = sessionStorage.getItem(storageKey) !== "0"; } catch (e) { /* Use the default if storage is blocked. */ }
@@ -553,8 +546,7 @@ function renderAgentGroups(apps) {
 
         const body = document.createElement("ul");
         body.className = "pcvc-charge-body" + (open ? "" : " is-collapsed");
-        const items = [...group.items].sort((a, b) => Number(applicationIsNew(b)) - Number(applicationIsNew(a)));
-        items.forEach((app) => body.appendChild(renderStudentItem(app)));
+        group.items.forEach((app) => body.appendChild(renderStudentItem(app)));
 
         toggle.addEventListener("click", () => {
             const collapsed = body.classList.toggle("is-collapsed");
@@ -2105,6 +2097,7 @@ async function uploadApplicationDocument(docKey, file) {
         } else {
             loadApplication(currentViewApplicationId, null);
         }
+        loadStudents();
         showToast(data.data?.message || "Document saved.");
     } catch (e) {
         console.error("uploadApplicationDocument:", e);

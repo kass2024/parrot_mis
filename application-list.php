@@ -571,6 +571,7 @@ th {
             <h2 class="text-lg font-bold">Applications</h2>
             <p class="text-xs text-slate-300 mt-1"><?= htmlspecialchars($listSubtitle, ENT_QUOTES, 'UTF-8') ?></p>
             <p id="applicationListCount" class="mt-1 text-sm font-semibold text-slate-200" role="status"></p>
+            <p class="mt-1 text-xs text-slate-300">Most recent activity first</p>
         </div>
 
         <div class="shrink-0 p-3 border-b">
