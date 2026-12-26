@@ -34,7 +34,7 @@ if (isset($_GET['file'])) {
 }
 
 $link = preg_match('/^[a-f0-9]{64}$/D', $token) ? $conn->execute_query(
-    'SELECT id, created_by FROM global_document_links WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > NOW()',
+    'SELECT id, created_by FROM global_document_links WHERE token_hash = ? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > NOW())',
     [hash('sha256', $token)]
 )->fetch_assoc() : null;
 $public = $token !== '';
@@ -122,13 +122,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     try {
         if ($action === 'issue') {
-            $newToken = bin2hex(random_bytes(32));
-            $conn->execute_query('INSERT INTO global_document_links (token_hash, created_by, expires_at) VALUES (?, ?, NOW() + INTERVAL 7 DAY)',
-                [hash('sha256', $newToken), $adminId]);
-            $_SESSION['global_document_token'] = $newToken;
+            pcvc_global_issue_shared_link($conn, $adminId);
         } elseif ($action === 'revoke') {
-            $conn->execute_query('UPDATE global_document_links SET revoked_at = NOW() WHERE id = ? AND revoked_at IS NULL', [(int)($_POST['link_id'] ?? 0)]);
-            unset($_SESSION['global_document_token']);
+            $conn->execute_query('UPDATE global_document_links SET revoked_at = NOW(), shared_slot = NULL, share_token = NULL WHERE id = ? AND revoked_at IS NULL', [(int)($_POST['link_id'] ?? 0)]);
         } elseif ($action === 'save') {
             if (($_POST['confirmed'] ?? '') !== '1') {
                 throw new DomainException('Confirm that the selected files belong to this applicant.');
@@ -177,23 +173,32 @@ if ($public && !$batchMatchesLink) {
 
 $notice = $_SESSION['global_document_notice'] ?? '';
 unset($_SESSION['global_document_notice']);
-$shareToken = !$public ? (string)($_SESSION['global_document_token'] ?? '') : '';
+$shareToken = !$public ? (string)($conn->query('SELECT share_token FROM global_document_links WHERE shared_slot = 1 AND revoked_at IS NULL')->fetch_row()[0] ?? '') : '';
 $base = ((!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https://' : 'http://')
     . ($_SERVER['HTTP_HOST'] ?? 'localhost') . rtrim(dirname($_SERVER['SCRIPT_NAME']), '/\\');
 $shareUrl = $shareToken ? $base . '/global-document-attach.php?token=' . $shareToken : '';
 
-$links = $batches = $groups = $saved = [];
+$links = $batches = $groups = $saved = $packets = [];
 $processing = 0;
 $destinations = [];
+$batchPage = filter_var($_GET['batch_page'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 1000000]]) ?: 1;
+$hasMoreBatches = false;
 if (!$public) {
-    $links = $conn->query('SELECT id, expires_at FROM global_document_links WHERE revoked_at IS NULL AND expires_at > NOW() ORDER BY id DESC LIMIT 30')->fetch_all(MYSQLI_ASSOC);
-    $batches = $conn->query("SELECT batch, COUNT(*) AS total, MAX(uploaded_at) AS latest,
+    $links = $conn->query('SELECT id, expires_at FROM global_document_links WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at > NOW()) ORDER BY expires_at IS NULL DESC, id DESC LIMIT 30')->fetch_all(MYSQLI_ASSOC);
+    $batchOffset = ($batchPage - 1) * 100;
+    $batches = $conn->query("SELECT batch, SUM(state <> 'split') AS total, MAX(uploaded_at) AS latest,
         SUM(state IN ('ready','review','processing')) AS pending FROM global_document_files
-        GROUP BY batch ORDER BY latest DESC, MAX(id) DESC LIMIT 100")->fetch_all(MYSQLI_ASSOC);
+        GROUP BY batch ORDER BY latest DESC, MAX(id) DESC LIMIT 101 OFFSET $batchOffset")->fetch_all(MYSQLI_ASSOC);
+    $hasMoreBatches = count($batches) === 101;
+    if ($hasMoreBatches) {
+        array_pop($batches);
+    }
     if (preg_match('/^[a-f0-9]{32}$/D', $batch)) {
         $pending = [];
         foreach ($conn->execute_query('SELECT *, uploaded_at >= NOW() - INTERVAL 10 MINUTE AS in_progress FROM global_document_files WHERE batch = ? ORDER BY id', [$batch]) as $file) {
-            if (in_array($file['state'], ['attached', 'duplicate'], true)) {
+            if ($file['state'] === 'split') {
+                $packets[] = $file;
+            } elseif (in_array($file['state'], ['attached', 'duplicate'], true)) {
                 $saved[] = $file;
                 if ($reapply) {
                     $pending[] = $file;
@@ -234,7 +239,7 @@ $types = pcvc_app_document_types();
     <?php if ($public): ?>
         <section class="panel">
             <h2>Upload documents</h2>
-            <p>PDF, DOCX, JPG, PNG, or WEBP. Up to 8 MB per file. The bar fills as each file uploads. The status below it tracks Gemini analysis and MIS attachment.</p>
+            <p>PDF, DOCX, JPG, PNG, or WEBP, up to 8 MB per file. Gemini separates combined PDFs of up to 100 pages into individual documents. Larger packets go to staff review.</p>
             <form id="global-upload" method="post" enctype="multipart/form-data">
                 <input type="hidden" name="csrf" value="<?= $escape($csrf) ?>">
                 <input type="hidden" name="batch" value="<?= $escape($batch) ?>">
@@ -250,29 +255,30 @@ $types = pcvc_app_document_types();
                     <button type="submit" disabled>Upload and analyze</button>
                     <a class="batch-report-link" id="download-batch-report"
                         href="?<?= $escape(http_build_query(['token' => $token, 'batch' => $batch, 'action' => 'report'])) ?>" hidden>Download upload report (PDF)</a>
+                    <a class="batch-report-link" href="?token=<?= $escape($token) ?>">Start a new upload batch</a>
                 </div>
             </form>
             <?php if ($manage): ?><p><a href="?batch=<?= $escape($batch) ?>" target="_blank" rel="noopener">Review this upload batch</a></p><?php endif; ?>
         </section>
     <?php else: ?>
         <section class="panel">
-            <h2>Share an upload link</h2>
-            <p>Each link stays active for seven days and accepts up to 120 files.</p>
+            <h2>Permanent upload link</h2>
+            <p>Share the same link with multiple people. It stays active until revoked and has no total file limit. Each uploader has a private batch and report.</p>
             <?php if ($shareUrl): ?>
                 <label for="share-link">Upload link</label>
                 <div class="inline"><input id="share-link" readonly value="<?= $escape($shareUrl) ?>"><button type="button" id="copy-link">Copy link</button></div>
                 <a href="<?= $escape($shareUrl) ?>" target="_blank" rel="noopener">Open upload page</a>
                 <p id="copy-status" aria-live="polite"></p>
             <?php endif; ?>
-            <form method="post">
+            <?php if (!$shareUrl): ?><form method="post">
                 <input type="hidden" name="csrf" value="<?= $escape($csrf) ?>">
-                <button name="action" value="issue">Create upload link</button>
-            </form>
+                <button name="action" value="issue">Create permanent upload link</button>
+            </form><?php endif; ?>
             <?php if ($links): ?><details>
                 <summary>Active links (<?= count($links) ?>)</summary>
                 <?php foreach ($links as $active): ?>
                     <form class="link-row" method="post">
-                        <span>Link #<?= (int)$active['id'] ?> · expires <?= $escape($active['expires_at']) ?></span>
+                        <span>Link #<?= (int)$active['id'] ?> · <?= $active['expires_at'] === null ? 'Permanent' : 'expires ' . $escape($active['expires_at']) ?></span>
                         <input type="hidden" name="csrf" value="<?= $escape($csrf) ?>">
                         <input type="hidden" name="link_id" value="<?= (int)$active['id'] ?>">
                         <button class="secondary" name="action" value="revoke">Revoke</button>
@@ -281,20 +287,33 @@ $types = pcvc_app_document_types();
             </details><?php endif; ?>
         </section>
         <section class="panel">
-            <div class="link-row"><h2>Upload batches</h2><a href="<?= $escape($batch ? '?batch=' . rawurlencode($batch) : 'global-document-attach.php') ?>">Refresh</a></div>
-            <?php if (!$batches): ?><p>No documents uploaded yet.</p><?php endif; ?>
+            <div class="link-row"><h2>Upload batches</h2><a href="?<?= $escape(http_build_query(['batch' => $batch, 'batch_page' => $batchPage])) ?>">Refresh</a></div>
+            <?php if (!$batches): ?><p>No upload batches on this page.</p><?php endif; ?>
             <div class="batch-list">
             <?php foreach ($batches as $item): ?>
-                <a class="batch<?= $batch === $item['batch'] ? ' selected' : '' ?>" href="?batch=<?= $escape($item['batch']) ?>">
+                <a class="batch<?= $batch === $item['batch'] ? ' selected' : '' ?>" href="?<?= $escape(http_build_query(['batch' => $item['batch'], 'batch_page' => $batchPage])) ?>">
                     <strong><?= $escape($item['latest']) ?></strong><span><?= (int)$item['total'] ?> files · <?= (int)$item['pending'] ?> pending</span>
                 </a>
             <?php endforeach; ?>
             </div>
+            <?php if ($batchPage > 1 || $hasMoreBatches): ?>
+            <nav class="report-actions" aria-label="Upload batch pages">
+                <?php if ($batchPage > 1): ?><a href="?batch_page=<?= $batchPage - 1 ?>">Newer batches</a><?php endif; ?>
+                <?php if ($hasMoreBatches): ?><a href="?batch_page=<?= $batchPage + 1 ?>">Older batches</a><?php endif; ?>
+            </nav>
+            <?php endif; ?>
         </section>
-        <?php if ($groups || $saved || $processing): ?>
+        <?php if ($groups || $saved || $packets || $processing): ?>
             <div class="report-actions batch-report-actions">
                 <a class="batch-report-link" href="?<?= $escape(http_build_query(['batch' => $batch, 'action' => 'report'])) ?>">Download upload report (PDF)</a>
             </div>
+        <?php endif; ?>
+        <?php if ($packets): ?>
+            <section class="panel"><h2>Original PDF packets</h2>
+                <ul class="file-list"><?php foreach ($packets as $packet): $packetStatus = pcvc_global_document_status($packet); ?>
+                    <li><a href="?file=<?= (int)$packet['id'] ?>"><?= $escape($packet['original_name']) ?></a> · Split into <?= $packetStatus['split_count'] ?> documents</li>
+                <?php endforeach; ?></ul>
+            </section>
         <?php endif; ?>
         <?php if ($processing): ?><p class="message"><?= $processing ?> still processing. Refresh to check for updates.</p><?php endif; ?>
         <?php foreach ($groups as $group):
@@ -326,7 +345,8 @@ $types = pcvc_app_document_types();
                                 <?php endforeach; ?>
                             </select>
                         </div>
-                        <?php if ($file['owner'] !== 'single'): ?><p class="file-warning">Gemini could not identify a single applicant. Open the file and verify who it belongs to.</p><?php endif; ?>
+                        <?php if ($file['split_review']): ?><p class="file-warning">The original PDF needs review. Check its page boundaries and upload any individual documents that need to be filed separately.</p>
+                        <?php elseif ($file['owner'] !== 'single'): ?><p class="file-warning">Gemini could not identify a single applicant. Open the file and verify who it belongs to.</p><?php endif; ?>
                     <?php endforeach; ?>
                     <label>Application
                         <select name="target" required>

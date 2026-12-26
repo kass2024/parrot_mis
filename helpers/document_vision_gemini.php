@@ -905,7 +905,8 @@ function pcvc_docvision_generate_json(
     array $userContent,
     int $maxRetries = 2,
     int $delayMs = 400,
-    float $temperature = 0
+    float $temperature = 0,
+    int $maxOutputTokens = 2048
 ): array {
     $apiKey = pcvc_docvision_api_key();
     if ($apiKey === '') {
@@ -927,7 +928,7 @@ function pcvc_docvision_generate_json(
                 'parts' => $parts,
             ],
         ],
-        'generationConfig' => pcvc_docvision_gemini_generation_config($temperature),
+        'generationConfig' => ['maxOutputTokens' => $maxOutputTokens] + pcvc_docvision_gemini_generation_config($temperature),
     ];
 
     $url = pcvc_docvision_endpoint();

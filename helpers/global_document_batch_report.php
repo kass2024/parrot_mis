@@ -68,7 +68,7 @@ function pcvc_global_batch_report_pdf(mysqli $conn, string $batch, ?int $linkId)
 <body>
 <h1>Global Document Attach report</h1>
 <p class="meta">Batch <?= $escape(strtoupper(substr($batch, 0, 12))) ?> &middot; <?= $escape(gmdate('j M Y, H:i')) ?> UTC</p>
-<p><?= count($documents) ?> uploaded document<?= count($documents) === 1 ? '' : 's' ?> &middot;
+<p><?= count(array_filter($documents, static fn(array $row): bool => $row['file']['state'] !== 'split')) ?> individual documents &middot;
    <?= count($created) ?> new application<?= count($created) === 1 ? '' : 's' ?></p>
 <h2>Uploaded documents</h2>
 <table>
@@ -88,13 +88,14 @@ function pcvc_global_batch_report_pdf(mysqli $conn, string $batch, ?int $linkId)
             'review' => 'Needs staff review',
             'attached' => $document['references'] ? 'Attached' : 'Application link unavailable',
             'duplicate' => $document['references'] ? 'Already on file' : 'Application link unavailable',
+            'split' => 'Split into ' . $file['split_count'] . ' documents',
             default => 'Pending',
         };
         ?>
         <tr>
             <td><?= $escape($file['name']) ?></td>
             <td><?= $escape($file['type'] ?? 'Pending') ?></td>
-            <td><?= $escape($owner !== '' ? $owner : ($extracted !== '' ? $extracted : (($analysis['owner'] ?? '') === 'multiple' ? 'Multiple applicants detected' : 'Unidentified'))) ?>
+            <td><?= $escape($file['state'] === 'split' ? 'See the individual documents' : ($owner !== '' ? $owner : ($extracted !== '' ? $extracted : (($analysis['owner'] ?? '') === 'multiple' ? 'Multiple applicants detected' : 'Unidentified')))) ?>
                 <?php if ($extracted !== ''): ?><br><span class="meta">From AI analysis</span><?php endif; ?>
             </td>
             <td><?= $escape($status) ?>
