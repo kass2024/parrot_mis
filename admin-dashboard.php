@@ -688,7 +688,7 @@ $sidebarAccess = [
     'all_admissions', 'loan_applications', 'I-20_applications', 'credit_transfer',
     'german_language_contracts', 'malta_courses', 'eci_malta', 'canada_short_courses',
     'turkish_aviation', 'rotman_applications', 'korea_language_applications',
-    'korea_graduate_applications', 'contracts', 'student_consent',
+    'korea_graduate_applications', 'eterna_school_management', 'contracts', 'student_consent',
     'jobsabrod', 'francophonie_mobility', 'bbls_c16', 'employment_opportunities',
     'employment_agreement', 'country_work_contract',
   ],
@@ -723,6 +723,7 @@ if (in_array('eci_malta', $allowedSidebarItems, true)) {
     $allowedSidebarItems[] = 'rotman_applications';
     $allowedSidebarItems[] = 'korea_language_applications';
     $allowedSidebarItems[] = 'korea_graduate_applications';
+    $allowedSidebarItems[] = 'eterna_school_management';
 }
 if (pcvc_current_user_is_staff_or_superadmin($conn) && !in_array('meeting_invitation', $allowedSidebarItems, true)) {
     $allowedSidebarItems[] = 'meeting_invitation';
@@ -2513,7 +2514,7 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
 
     <?php
     $pcvcSidebarGroups = [
-      'study' => ['all_admissions', 'loan_applications', 'I-20_applications', 'credit_transfer', 'german_language_contracts', 'noble_education', 'malta_courses', 'eci_malta', 'canada_short_courses', 'edu_mandate', 'turkish_aviation', 'rotman_applications', 'korea_language_applications', 'korea_graduate_applications', 'contracts', 'student_consent'],
+      'study' => ['all_admissions', 'loan_applications', 'I-20_applications', 'credit_transfer', 'german_language_contracts', 'noble_education', 'malta_courses', 'eci_malta', 'canada_short_courses', 'edu_mandate', 'turkish_aviation', 'rotman_applications', 'korea_language_applications', 'korea_graduate_applications', 'eterna_school_management', 'contracts', 'student_consent'],
       'work' => ['jobsabrod', 'francophonie_mobility', 'bbls_c16', 'canada_workers', 'employment_opportunities', 'employment_agreement', 'country_work_contract'],
       'visit' => ['visit_study_visa', 'canada_medical', 'korea_event_participation', 'korea_invitation_contracts', 'client_consent', 'immigration_records'],
       'partners' => ['staff_reporting', 'staff_attendance', 'commission_request', 'marketing', 'smart_brochure', 'meeting_invitation', 'refund_requests'],
@@ -2899,6 +2900,12 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
           </a>
           <?php endif; ?>
         </div>
+        <?php endif; ?>
+  <?php if (in_array('eterna_school_management', $allowedSidebarItems, true)): ?>
+        <a href="<?= htmlspecialchars(PCVC_ETERNA_SCHOOL_PORTAL_URL, ENT_QUOTES, 'UTF-8') ?>" class="sidebar-link" target="_blank" rel="noopener">
+          <i class="bi bi-box-arrow-up-right"></i>
+          <span>Eterna School of Management – Rome, Italy</span>
+        </a>
         <?php endif; ?>
   <?php if (in_array('contracts', $allowedSidebarItems)): ?>
         <!-- Student contract -->

@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/role.php';
 
+const PCVC_ETERNA_SCHOOL_PORTAL_URL = 'https://one.eternaschool.com/crm/login/';
+
 /**
  * Menus and submenus a staff account can be granted.
  * No saved row means every item is allowed.
@@ -82,6 +84,9 @@ function pcvc_staff_level_clearance_catalog(): array
         'korea_graduate_applications' => ['group' => 'Study Abroad', 'label' => 'Korea – Graduate Program', 'items' => [
             'korea-graduate-application.php' => 'Open Graduate Program public form',
             'korea-graduate-applications.php' => 'View Graduate Program applications',
+        ]],
+        'eterna_school_management' => ['group' => 'Study Abroad', 'label' => 'Eterna School of Management – Rome, Italy', 'items' => [
+            PCVC_ETERNA_SCHOOL_PORTAL_URL => 'Open Eterna application portal',
         ]],
         'noble_education' => ['group' => 'Study Abroad', 'label' => 'Canada – Noble Education Group', 'items' => [
             'noble-education-applications.php' => 'View Applications',
@@ -572,6 +577,7 @@ function pcvc_agent_allowed_menu_keys(): array
         'rotman_applications',
         'korea_language_applications',
         'korea_graduate_applications',
+        'eterna_school_management',
         'noble_education',
         'contracts',
         'student_consent',
