@@ -16,6 +16,43 @@ function pcvc_global_issue_shared_link(mysqli $conn, int $adminId): void
         VALUES (?, ?, NULL, ?, 1) ON DUPLICATE KEY UPDATE id = id', [hash('sha256', $token), $adminId, $token]);
 }
 
+function pcvc_global_account(mysqli $conn, int $id): array
+{
+    if ($id < 1) {
+        return [];
+    }
+    $row = $conn->execute_query('SELECT id, full_name, first_name, last_name, username FROM admins WHERE id = ?', [$id])->fetch_assoc();
+    if (!$row) {
+        return [];
+    }
+    $name = trim((string)$row['full_name']) ?: trim($row['first_name'] . ' ' . $row['last_name']);
+    $username = trim((string)$row['username']);
+    if ($username !== '' && strcasecmp($username, $name) !== 0) {
+        $name = $name === '' ? $username : $name . ' (' . $username . ')';
+    }
+    return ['id' => $id, 'name' => pcvc_global_text($name ?: 'Account #' . $id, 180)];
+}
+
+function pcvc_global_uploaded_by(array $file): string
+{
+    if (($file['upload_source'] ?? null) === 'shared_link') {
+        return 'Shared link (no sign-in)';
+    }
+    return $file['uploaded_by_name'] ?? 'Uploader not recorded';
+}
+
+function pcvc_global_filed_by(array $attachment): string
+{
+    $name = $attachment['attached_by_name'] ?? '';
+    return match ($attachment['attachment_method'] ?? '') {
+        'retry' => $name ? $name . ' · Retried verified matches' : 'MIS · Retried verified matches',
+        'manual' => $name ?: 'Staff review · Account not recorded',
+        'manual_override' => $name ? $name . ' · Identity confirmed manually' : 'Identity confirmed manually · Account not recorded',
+        'automatic' => $name ? 'MIS automatic filing · Requested by ' . $name : 'MIS automatic filing · Shared link',
+        default => 'Filing account not recorded',
+    };
+}
+
 function pcvc_global_text(mixed $value, int $length): string
 {
     return is_string($value) ? mb_substr(trim(preg_replace('/[\p{C}\s]+/u', ' ', $value) ?? ''), 0, $length) : '';
@@ -180,7 +217,7 @@ PROMPT;
     return pcvc_global_pdf_plan($response['json'] ?? [], $pages);
 }
 
-function pcvc_global_store_pdf_plan(mysqli $conn, int $id, int $linkId, string $batch, string $hash, string $name, string $source, array $plan): void
+function pcvc_global_store_pdf_plan(mysqli $conn, int $id, int $linkId, string $batch, string $hash, string $name, string $source, array $plan, array $uploader): void
 {
     $paths = [];
     $stem = pathinfo($name, PATHINFO_FILENAME);
@@ -198,8 +235,10 @@ function pcvc_global_store_pdf_plan(mysqli $conn, int $id, int $linkId, string $
             $state = pcvc_global_full_name($part['analysis']['profile']) !== '' ? 'ready' : 'review';
             $partHash = hash('sha256', "pdf-section:$hash:$start:$end");
             $conn->execute_query('INSERT INTO global_document_files (link_id, batch, content_hash, file_path, original_name,
-                analysis, state, source_file_id, page_start, page_end) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                [$linkId, $batch, $partHash, $rel, $partName, json_encode($part['analysis'], JSON_THROW_ON_ERROR), $state, $id, $start, $end]);
+                analysis, state, source_file_id, page_start, page_end, uploaded_by_admin_id, uploaded_by_name, upload_source)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                [$linkId, $batch, $partHash, $rel, $partName, json_encode($part['analysis'], JSON_THROW_ON_ERROR), $state, $id, $start, $end,
+                    $uploader['id'] ?? null, $uploader['name'] ?? null, $uploader ? 'account' : 'shared_link']);
         }
         $conn->execute_query("UPDATE global_document_files SET state = 'split', analysis = ? WHERE id = ? AND state = 'processing'",
             [json_encode(['split_count' => count($plan)], JSON_THROW_ON_ERROR), $id]);
@@ -215,7 +254,7 @@ function pcvc_global_store_pdf_plan(mysqli $conn, int $id, int $linkId, string $
     }
 }
 
-function pcvc_global_store_upload(mysqli $conn, int $linkId, string $batch, array $file): array
+function pcvc_global_store_upload(mysqli $conn, int $linkId, string $batch, array $file, array $uploader = []): array
 {
     $path = (string)($file['tmp_name'] ?? '');
     if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file($path)
@@ -258,8 +297,9 @@ function pcvc_global_store_upload(mysqli $conn, int $linkId, string $batch, arra
         if (!move_uploaded_file($path, $absolute)) {
             throw new RuntimeException('Upload could not be saved');
         }
-        $conn->execute_query('INSERT INTO global_document_files (link_id, batch, content_hash, file_path, original_name) VALUES (?, ?, ?, ?, ?)',
-            [$linkId, $batch, $hash, $rel, $name]);
+        $conn->execute_query('INSERT INTO global_document_files (link_id, batch, content_hash, file_path, original_name,
+            uploaded_by_admin_id, uploaded_by_name, upload_source) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            [$linkId, $batch, $hash, $rel, $name, $uploader['id'] ?? null, $uploader['name'] ?? null, $uploader ? 'account' : 'shared_link']);
         $id = (int)$conn->insert_id;
         $conn->commit();
     } catch (Throwable $error) {
@@ -282,7 +322,7 @@ function pcvc_global_store_upload(mysqli $conn, int $linkId, string $batch, arra
             }
             $plan = pcvc_global_pdf_analysis($absolute, $pages);
             if (count($plan) > 1) {
-                pcvc_global_store_pdf_plan($conn, $id, $linkId, $batch, $hash, $name, $source, $plan);
+                pcvc_global_store_pdf_plan($conn, $id, $linkId, $batch, $hash, $name, $source, $plan, $uploader);
                 return [$id, false];
             }
             $analysis = $plan[0]['analysis'];
@@ -456,7 +496,7 @@ function pcvc_global_automatic_targets(mysqli $conn, array $group): array
 }
 
 /** Recognize exact repeats already attached through this upload link. */
-function pcvc_global_mark_repeat_uploads(mysqli $conn, int $linkId, string $batch): int
+function pcvc_global_mark_repeat_uploads(mysqli $conn, int $linkId, string $batch, array $actor, string $method): int
 {
     $count = 0;
     $conn->begin_transaction();
@@ -474,8 +514,9 @@ function pcvc_global_mark_repeat_uploads(mysqli $conn, int $linkId, string $batc
                 continue;
             }
             foreach ($destinations as $destination) {
-                $conn->execute_query('INSERT INTO global_document_attachments (file_id, application_id, document_key, is_duplicate)
-                    VALUES (?, ?, ?, 1)', [(int)$file['id'], (int)$destination['application_id'], $destination['document_key']]);
+                $conn->execute_query('INSERT INTO global_document_attachments (file_id, application_id, document_key, is_duplicate,
+                    attached_by_admin_id, attached_by_name, attachment_method) VALUES (?, ?, ?, 1, ?, ?, ?)',
+                    [(int)$file['id'], (int)$destination['application_id'], $destination['document_key'], $actor['id'] ?? null, $actor['name'] ?? null, $method]);
             }
             $conn->execute_query("UPDATE global_document_files SET state = 'duplicate', application_id = ?, document_key = ?
                 WHERE id = ?", [(int)$destinations[0]['application_id'], $destinations[0]['document_key'], (int)$file['id']]);
@@ -489,32 +530,104 @@ function pcvc_global_mark_repeat_uploads(mysqli $conn, int $linkId, string $batc
     }
 }
 
-function pcvc_global_automatic_file(mysqli $conn, int $linkId, string $batch, int $adminId): void
+/** A same-name companion may use the sole candidate established by a stronger document in this batch. */
+function pcvc_global_companion_target(mysqli $conn, array $profile, int $linkId, string $batch): array
 {
-    pcvc_global_mark_repeat_uploads($conn, $linkId, $batch);
-    $files = $conn->execute_query("SELECT * FROM global_document_files
-        WHERE link_id = ? AND batch = ? AND state = 'ready' ORDER BY id", [$linkId, $batch])->fetch_all(MYSQLI_ASSOC);
-    foreach (pcvc_global_groups($files) as $group) {
-        $plan = pcvc_global_automatic_targets($conn, $group);
-        if (!$plan) {
-            foreach ($group['files'] as $file) {
-                $conn->execute_query("UPDATE global_document_files SET state = 'review' WHERE id = ? AND state = 'ready'", [(int)$file['id']]);
-            }
-            continue;
+    if (empty($profile['first_name']) || empty($profile['last_name'])) {
+        return [];
+    }
+    $candidates = pcvc_global_candidates($conn, $profile);
+    if (count($candidates) !== 1) {
+        return [];
+    }
+    $candidate = $candidates[0];
+    $candidateId = (int)$candidate['id'];
+    $name = pcvc_global_sorted_name($profile);
+    $conflictingEmail = static fn(array $a, array $b): bool => !empty($a['email']) && !empty($b['email'])
+        && !pcvc_global_shared_identity_value($a, $b, 'email');
+    if ($name !== pcvc_global_sorted_name($candidate) || pcvc_global_identity_conflicts($profile, $candidate)
+        || $conflictingEmail($profile, $candidate)) {
+        return [];
+    }
+    $anchors = $conn->execute_query("SELECT f.analysis FROM global_document_files f
+        JOIN global_document_attachments a ON a.file_id = f.id AND a.is_duplicate = 0
+        WHERE f.link_id = ? AND f.batch = ? AND f.state = 'attached' AND a.application_id = ?",
+        [$linkId, $batch, $candidateId]);
+    foreach ($anchors as $row) {
+        $analysis = json_decode((string)$row['analysis'], true) ?: [];
+        $anchor = pcvc_global_profile((array)($analysis['profile'] ?? []));
+        if (($analysis['owner'] ?? '') === 'single' && pcvc_global_sorted_name($anchor) === $name
+            && pcvc_global_verified_match($candidate, $anchor) && !pcvc_global_identity_conflicts($profile, $anchor)
+            && !$conflictingEmail($profile, $anchor)) {
+            return ['target' => 'existing', 'ids' => [$candidateId]];
         }
+    }
+    return [];
+}
+
+function pcvc_global_automatic_file(mysqli $conn, int $linkId, string $batch, int $adminId, array $actor = [], string $method = 'automatic'): void
+{
+    pcvc_global_mark_repeat_uploads($conn, $linkId, $batch, $actor, $method);
+    $pending = static fn() => $conn->execute_query("SELECT * FROM global_document_files
+        WHERE link_id = ? AND batch = ? AND state IN ('ready', 'review') ORDER BY id", [$linkId, $batch])->fetch_all(MYSQLI_ASSOC);
+    $apply = static function (array $files, array $plan) use ($conn, $batch, $adminId, $actor, $method): void {
         try {
-            foreach (array_chunk(array_column($group['files'], 'id'), PCVC_GLOBAL_ATTACH_CHUNK) as $ids) {
-                [$appIds] = pcvc_global_attach($conn, $ids, $batch, $adminId, [], $plan['target'], [], false, $plan['ids']);
+            foreach (array_chunk(array_column($files, 'id'), PCVC_GLOBAL_ATTACH_CHUNK) as $ids) {
+                [$appIds] = pcvc_global_attach($conn, $ids, $batch, $adminId, [], $plan['target'], [], false, $plan['ids'], $actor, $method);
                 $plan = ['target' => 'existing', 'ids' => $appIds];
             }
         } catch (DomainException $error) {
             // Leave the files available for review when the matches changed during filing.
-            continue;
+        }
+    };
+    foreach (pcvc_global_groups($pending()) as $group) {
+        $plan = pcvc_global_automatic_targets($conn, $group);
+        if ($plan) {
+            $apply($group['files'], $plan);
         }
     }
+    // A conflicting file must not prevent another file with its own verified match from filing.
+    foreach ($pending() as $file) {
+        $group = pcvc_global_groups([$file])[0];
+        $plan = pcvc_global_automatic_targets($conn, $group);
+        if (($plan['target'] ?? '') === 'existing') {
+            $apply([$file], $plan);
+        }
+    }
+    foreach ($pending() as $file) {
+        $group = pcvc_global_groups([$file])[0];
+        if ($group['files'][0]['owner'] === 'single') {
+            $plan = pcvc_global_companion_target($conn, $group['profile'], $linkId, $batch);
+            if ($plan) {
+                $apply([$file], $plan);
+            }
+        }
+    }
+    $conn->execute_query("UPDATE global_document_files SET state = 'review' WHERE link_id = ? AND batch = ? AND state = 'ready'", [$linkId, $batch]);
 }
 
-function pcvc_global_attach(mysqli $conn, array $ids, string $batch, int $adminId, array $names, string $target, array $keys, bool $fill, array $selected = []): array
+function pcvc_global_retry_batch(mysqli $conn, string $batch, array $actor): array
+{
+    if (!preg_match('/^[a-f0-9]{32}$/D', $batch)) {
+        throw new DomainException('Select an upload batch.');
+    }
+    $links = $conn->execute_query('SELECT DISTINCT l.id, l.created_by FROM global_document_links l
+        JOIN global_document_files f ON f.link_id = l.id WHERE f.batch = ?', [$batch])->fetch_all(MYSQLI_ASSOC);
+    $pendingCount = static fn() => (int)$conn->execute_query("SELECT COUNT(*) FROM global_document_files
+        WHERE batch = ? AND state IN ('processing', 'ready', 'review')", [$batch])->fetch_row()[0];
+    $before = $pendingCount();
+    // An interrupted request has no live analysis left to wait for. Keep its original for review.
+    $conn->execute_query("UPDATE global_document_files SET state = 'review'
+        WHERE batch = ? AND state = 'processing' AND uploaded_at < NOW() - INTERVAL 10 MINUTE", [$batch]);
+    foreach ($links as $link) {
+        pcvc_global_automatic_file($conn, (int)$link['id'], $batch, (int)$link['created_by'], $actor, 'retry');
+    }
+    $remaining = $pendingCount();
+    return [max(0, $before - $remaining), $remaining];
+}
+
+function pcvc_global_attach(mysqli $conn, array $ids, string $batch, int $adminId, array $names, string $target, array $keys, bool $fill,
+    array $selected = [], array $actor = [], string $method = 'manual', bool $ignoreExtractedIdentity = false): array
 {
     $ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn($id) => $id > 0)));
     if (!$ids || !preg_match('/^[a-f0-9]{32}$/D', $batch)) {
@@ -527,9 +640,11 @@ function pcvc_global_attach(mysqli $conn, array $ids, string $batch, int $adminI
     $conn->begin_transaction();
     try {
         $marks = implode(',', array_fill(0, count($ids), '?'));
+        $eligible = in_array($method, ['automatic', 'retry'], true)
+            ? "state IN ('ready', 'review')"
+            : "state <> 'split' AND (state <> 'processing' OR uploaded_at < NOW() - INTERVAL 10 MINUTE)";
         $files = $conn->execute_query("SELECT * FROM global_document_files WHERE batch = ? AND id IN ($marks)
-            AND state <> 'split' AND (state <> 'processing' OR uploaded_at < NOW() - INTERVAL 10 MINUTE)
-            ORDER BY id FOR UPDATE", [$batch, ...$ids])->fetch_all(MYSQLI_ASSOC);
+            AND $eligible ORDER BY id FOR UPDATE", [$batch, ...$ids])->fetch_all(MYSQLI_ASSOC);
         if (count($files) !== count($ids)) {
             throw new DomainException('A selected document is unavailable or still processing. Reload the batch.');
         }
@@ -538,6 +653,14 @@ function pcvc_global_attach(mysqli $conn, array $ids, string $batch, int $adminI
             throw new DomainException('Save documents belonging to one applicant at a time.');
         }
         $profile = pcvc_global_profile($groups[0]['profile']);
+        if ($ignoreExtractedIdentity) {
+            if ($method !== 'manual' || !ctype_digit($target) || $target === '0') {
+                throw new DomainException('Manually confirm an existing MIS record to override extracted identity details.');
+            }
+            $profile = [];
+            $fill = false;
+            $method = 'manual_override';
+        }
         $created = $target === 'new';
         if ($created) {
             $profile = array_replace($profile, pcvc_global_profile($names));
@@ -594,7 +717,7 @@ function pcvc_global_attach(mysqli $conn, array $ids, string $batch, int $adminI
         $attached = 0;
         $duplicates = 0;
         foreach ($applications as $appId => $application) {
-            [$added, $seen] = pcvc_global_attach_to_application($conn, $application, $files, $profile, $keys, $created, $fill);
+            [$added, $seen] = pcvc_global_attach_to_application($conn, $application, $files, $profile, $keys, $created, $fill, $actor, $method);
             $attached += $added;
             $duplicates += $seen;
         }
@@ -608,7 +731,8 @@ function pcvc_global_attach(mysqli $conn, array $ids, string $batch, int $adminI
     }
 }
 
-function pcvc_global_attach_to_application(mysqli $conn, array $application, array $files, array $profile, array $keys, bool $created, bool $fill): array
+function pcvc_global_attach_to_application(mysqli $conn, array $application, array $files, array $profile, array $keys, bool $created, bool $fill,
+    array $actor, string $method): array
 {
     $appId = (int)$application['id'];
     if (!$created && $fill) {
@@ -655,8 +779,9 @@ function pcvc_global_attach_to_application(mysqli $conn, array $application, arr
                 $extra = false;
             }
         }
-        $conn->execute_query('INSERT INTO global_document_attachments (file_id, application_id, document_key, is_duplicate, created_application)
-            VALUES (?, ?, ?, ?, ?)', [$fileId, $appId, $key, (int)$duplicate, (int)$created]);
+        $conn->execute_query('INSERT INTO global_document_attachments (file_id, application_id, document_key, is_duplicate, created_application,
+            attached_by_admin_id, attached_by_name, attachment_method) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            [$fileId, $appId, $key, (int)$duplicate, (int)$created, $actor['id'] ?? null, $actor['name'] ?? null, $method]);
         $conn->execute_query("UPDATE global_document_files SET state = IF(state = 'attached' OR ? = 0, 'attached', 'duplicate'),
             application_id = COALESCE(application_id, ?), document_key = COALESCE(document_key, ?), is_extra = ?
             WHERE id = ?", [(int)$duplicate, $appId, $key, (int)$extra, $fileId]);

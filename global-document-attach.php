@@ -96,14 +96,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             http_response_code(403);
             exit(json_encode(['error' => 'The upload session expired. Reload the link.']));
         }
+        $actor = pcvc_global_account($conn, $adminId);
         session_write_close();
         try {
             set_time_limit(150);
             if ($action === 'file_batch') {
-                pcvc_global_automatic_file($conn, (int)$link['id'], $batch, (int)$link['created_by']);
+                pcvc_global_automatic_file($conn, (int)$link['id'], $batch, (int)$link['created_by'], $actor);
                 exit(json_encode(['ok' => true]));
             }
-            [$id, $duplicate] = pcvc_global_store_upload($conn, (int)$link['id'], $batch, $_FILES['document'] ?? []);
+            [$id, $duplicate] = pcvc_global_store_upload($conn, (int)$link['id'], $batch, $_FILES['document'] ?? [], $actor);
             $row = $conn->execute_query('SELECT * FROM global_document_files WHERE id = ?', [$id])->fetch_assoc();
             echo json_encode(['ok' => true, 'duplicate' => $duplicate, 'file' => pcvc_global_document_status($row)], JSON_THROW_ON_ERROR);
         } catch (DomainException $exception) {
@@ -125,11 +126,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             pcvc_global_issue_shared_link($conn, $adminId);
         } elseif ($action === 'revoke') {
             $conn->execute_query('UPDATE global_document_links SET revoked_at = NOW(), shared_slot = NULL, share_token = NULL WHERE id = ? AND revoked_at IS NULL', [(int)($_POST['link_id'] ?? 0)]);
+        } elseif ($action === 'retry_batch') {
+            [$resolved, $remaining] = pcvc_global_retry_batch($conn, $batch, pcvc_global_account($conn, $adminId));
+            $_SESSION['global_document_notice'] = "$resolved pending document(s) resolved. $remaining still pending.";
         } elseif ($action === 'save') {
             if (($_POST['confirmed'] ?? '') !== '1') {
                 throw new DomainException('Confirm that the selected files belong to this applicant.');
             }
             $target = (string)($_POST['target'] ?? '');
+            $override = $target === 'manual' && ($_POST['ignore_extracted_identity'] ?? '') === '1';
             if ($target === 'manual') {
                 $ref = trim((string)($_POST['application_ref'] ?? ''));
                 $apps = $ref === '' ? [] : $conn->execute_query('SELECT id FROM student_applications WHERE application_id = ? OR id = ? LIMIT 2',
@@ -141,7 +146,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             [$appIds, $count, $duplicates, $created] = pcvc_global_attach($conn, (array)($_POST['ids'] ?? []), $batch,
                 $adminId, array_intersect_key((array)($_POST['names'] ?? []), array_flip(['first_name','middle_name','last_name'])),
-                $target, (array)($_POST['keys'] ?? []), isset($_POST['fill']), (array)($_POST['application_ids'] ?? []));
+                $target, (array)($_POST['keys'] ?? []), isset($_POST['fill']), (array)($_POST['application_ids'] ?? []),
+                pcvc_global_account($conn, $adminId), 'manual', $override);
             $destination = $created ? 'new application #' . $appIds[0] : count($appIds) . ' matching application(s)';
             $_SESSION['global_document_notice'] = "$count file attachment(s) saved to $destination. $duplicates already on file.";
         } else {
@@ -180,6 +186,7 @@ $shareUrl = $shareToken ? $base . '/global-document-attach.php?token=' . $shareT
 
 $links = $batches = $groups = $saved = $packets = [];
 $processing = 0;
+$batchPending = 0;
 $destinations = [];
 $batchPage = filter_var($_GET['batch_page'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 1000000]]) ?: 1;
 $hasMoreBatches = false;
@@ -187,7 +194,10 @@ if (!$public) {
     $links = $conn->query('SELECT id, expires_at FROM global_document_links WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at > NOW()) ORDER BY expires_at IS NULL DESC, id DESC LIMIT 30')->fetch_all(MYSQLI_ASSOC);
     $batchOffset = ($batchPage - 1) * 100;
     $batches = $conn->query("SELECT batch, SUM(state <> 'split') AS total, MAX(uploaded_at) AS latest,
-        SUM(state IN ('ready','review','processing')) AS pending FROM global_document_files
+        SUM(state IN ('ready','review','processing')) AS pending,
+        GROUP_CONCAT(DISTINCT CASE WHEN upload_source = 'shared_link' THEN 'Shared link (no sign-in)'
+            ELSE COALESCE(uploaded_by_name, 'Uploader not recorded') END SEPARATOR ', ') AS uploaders
+        FROM global_document_files
         GROUP BY batch ORDER BY latest DESC, MAX(id) DESC LIMIT 101 OFFSET $batchOffset")->fetch_all(MYSQLI_ASSOC);
     $hasMoreBatches = count($batches) === 101;
     if ($hasMoreBatches) {
@@ -196,6 +206,7 @@ if (!$public) {
     if (preg_match('/^[a-f0-9]{32}$/D', $batch)) {
         $pending = [];
         foreach ($conn->execute_query('SELECT *, uploaded_at >= NOW() - INTERVAL 10 MINUTE AS in_progress FROM global_document_files WHERE batch = ? ORDER BY id', [$batch]) as $file) {
+            $batchPending += (int)in_array($file['state'], ['ready', 'review', 'processing'], true);
             if ($file['state'] === 'split') {
                 $packets[] = $file;
             } elseif (in_array($file['state'], ['attached', 'duplicate'], true)) {
@@ -210,7 +221,8 @@ if (!$public) {
             }
         }
         $groups = pcvc_global_groups($pending);
-        foreach ($conn->execute_query('SELECT a.file_id, a.application_id, a.document_key, a.created_application
+        foreach ($conn->execute_query('SELECT a.file_id, a.application_id, a.document_key, a.created_application,
+            a.attached_by_name, a.attachment_method, a.attached_at
             FROM global_document_attachments a JOIN global_document_files f ON f.id = a.file_id
             WHERE f.batch = ? ORDER BY a.application_id', [$batch]) as $destination) {
             $destinations[(int)$destination['file_id']][] = $destination;
@@ -293,6 +305,7 @@ $types = pcvc_app_document_types();
             <?php foreach ($batches as $item): ?>
                 <a class="batch<?= $batch === $item['batch'] ? ' selected' : '' ?>" href="?<?= $escape(http_build_query(['batch' => $item['batch'], 'batch_page' => $batchPage])) ?>">
                     <strong><?= $escape($item['latest']) ?></strong><span><?= (int)$item['total'] ?> files · <?= (int)$item['pending'] ?> pending</span>
+                    <small><?= $escape($item['uploaders']) ?></small>
                 </a>
             <?php endforeach; ?>
             </div>
@@ -306,12 +319,20 @@ $types = pcvc_app_document_types();
         <?php if ($groups || $saved || $packets || $processing): ?>
             <div class="report-actions batch-report-actions">
                 <a class="batch-report-link" href="?<?= $escape(http_build_query(['batch' => $batch, 'action' => 'report'])) ?>">Download upload report (PDF)</a>
+                <?php if ($batchPending): ?>
+                    <form method="post">
+                        <input type="hidden" name="csrf" value="<?= $escape($csrf) ?>">
+                        <button type="submit" name="action" value="retry_batch">Retry verified matches (<?= $batchPending ?> pending)</button>
+                    </form>
+                <?php endif; ?>
             </div>
         <?php endif; ?>
         <?php if ($packets): ?>
             <section class="panel"><h2>Original PDF packets</h2>
                 <ul class="file-list"><?php foreach ($packets as $packet): $packetStatus = pcvc_global_document_status($packet); ?>
-                    <li><a href="?file=<?= (int)$packet['id'] ?>"><?= $escape($packet['original_name']) ?></a> · Split into <?= $packetStatus['split_count'] ?> documents</li>
+                    <li><a href="?file=<?= (int)$packet['id'] ?>"><?= $escape($packet['original_name']) ?></a> · Split into <?= $packetStatus['split_count'] ?> documents
+                        <span class="action-meta">Uploaded by <?= $escape(pcvc_global_uploaded_by($packet)) ?></span>
+                    </li>
                 <?php endforeach; ?></ul>
             </section>
         <?php endif; ?>
@@ -345,6 +366,7 @@ $types = pcvc_app_document_types();
                                 <?php endforeach; ?>
                             </select>
                         </div>
+                        <p class="action-meta">Uploaded by <?= $escape(pcvc_global_uploaded_by($file)) ?> · <?= $escape($file['uploaded_at']) ?></p>
                         <?php if ($file['split_review']): ?><p class="file-warning">The original PDF needs review. Check its page boundaries and upload any individual documents that need to be filed separately.</p>
                         <?php elseif ($file['owner'] !== 'single'): ?><p class="file-warning">Gemini could not identify a single applicant. Open the file and verify who it belongs to.</p><?php endif; ?>
                     <?php endforeach; ?>
@@ -373,6 +395,7 @@ $types = pcvc_app_document_types();
                     </fieldset>
                     <?php endif; ?>
                     <label data-manual>Application reference or MIS record ID<input name="application_ref" maxlength="100"></label>
+                    <label data-identity-override hidden><input type="checkbox" name="ignore_extracted_identity" value="1"> I checked the original document and confirmed that the entered MIS record is correct. Ignore conflicting AI-extracted details.</label>
                     <div class="name-fields" data-new>
                         <?php foreach (['first_name' => 'Given name', 'middle_name' => 'Middle name', 'last_name' => 'Family name'] as $key => $label): ?>
                             <label><?= $escape($label) ?><input name="names[<?= $key ?>]" value="<?= $escape($profile[$key] ?? '') ?>" maxlength="100"></label>
@@ -394,8 +417,10 @@ $types = pcvc_app_document_types();
                     $status = pcvc_global_document_status($file); ?>
                     <li><a href="?file=<?= (int)$file['id'] ?>"><?= $escape($file['original_name']) ?></a>
                         <span><?= $escape($status['type']) ?> · <?= $status['created'] ? 'Application created' : ($status['state'] === 'duplicate' ? 'Already on file' : 'Attached') ?></span>
+                        <span class="action-meta">Uploaded by <?= $escape(pcvc_global_uploaded_by($file)) ?> · <?= $escape($file['uploaded_at']) ?></span>
                         <?php foreach ($placements as $destination): ?>
                             <a href="application-list.php?application=<?= (int)$destination['application_id'] ?>">MIS #<?= (int)$destination['application_id'] ?></a>
+                            <span class="action-meta">Filed by <?= $escape(pcvc_global_filed_by($destination)) ?> · <?= $escape($destination['attached_at']) ?></span>
                         <?php endforeach; ?>
                     </li>
                 <?php endforeach; ?></ul>

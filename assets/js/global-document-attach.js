@@ -17,6 +17,8 @@ document.querySelectorAll(".review").forEach(form => {
     const target = form.elements.target;
     const setFields = () => {
         form.querySelector("[data-manual]").hidden = target.value !== "manual";
+        const override = form.querySelector("[data-identity-override]");
+        if (override) override.hidden = target.value !== "manual";
         form.querySelector("[data-new]").hidden = target.value !== "new";
         form.querySelector("[data-existing]").hidden = !target.value || target.value === "new";
         const matches = form.querySelector("[data-matches]");
@@ -52,6 +54,7 @@ if (uploadForm) {
     const files = [];
     let busy = false;
     let pollTimer;
+    const retriedReadyFiles = new Set();
 
     function renderQueue() {
         queue.replaceChildren();
@@ -130,6 +133,18 @@ if (uploadForm) {
                 updateStatus(entry, file);
             }
             renderQueue();
+            const ready = result.files.filter(file => file.state === "ready" && !retriedReadyFiles.has(file.id));
+            if (ready.length) {
+                ready.forEach(file => retriedReadyFiles.add(file.id));
+                status.textContent = "Resuming attachment for the files already uploaded…";
+                try {
+                    await fileBatch();
+                    void refreshProgress();
+                    return;
+                } catch {
+                    status.textContent = "Files received. Staff can retry the remaining attachments.";
+                }
+            }
             if (files.length && !files.some(entry => entry.file && !entry.id)
                 && files.every(entry => ["attached", "duplicate", "split"].includes(entry.state))) {
                 status.textContent = "All files are on file in MIS.";
@@ -144,6 +159,13 @@ if (uploadForm) {
     function scheduleProgress() {
         clearTimeout(pollTimer);
         pollTimer = setTimeout(refreshProgress, 6000);
+    }
+
+    async function fileBatch() {
+        const body = new FormData(uploadForm);
+        body.set("action", "file_batch");
+        const response = await fetch(location.href, { method: "POST", body });
+        if (!response.ok || !(await response.json()).ok) throw new Error("Attachment unavailable");
     }
 
     function uploadFile(entry) {
@@ -236,11 +258,8 @@ if (uploadForm) {
         let filingError = false;
         if (pending.length > failed) {
             status.textContent = "Matching applicants and attaching documents to MIS…";
-            const body = new FormData(uploadForm);
-            body.set("action", "file_batch");
             try {
-                const response = await fetch(location.href, { method: "POST", body });
-                if (!response.ok || !(await response.json()).ok) filingError = true;
+                await fileBatch();
             } catch {
                 filingError = true;
             }

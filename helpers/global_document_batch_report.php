@@ -8,9 +8,9 @@ function pcvc_global_batch_report_pdf(mysqli $conn, string $batch, ?int $linkId)
 {
     $scope = $linkId === null ? '' : ' AND f.link_id = ?';
     $params = $linkId === null ? [$batch] : [$batch, $linkId];
-    $rows = $conn->execute_query("SELECT f.id, f.original_name, f.analysis, f.state, f.document_key,
+    $rows = $conn->execute_query("SELECT f.id, f.original_name, f.analysis, f.state, f.document_key, f.upload_source, f.uploaded_by_name,
         f.uploaded_at >= NOW() - INTERVAL 10 MINUTE AS in_progress,
-        a.application_id, a.created_application, s.application_id AS reference,
+        a.application_id, a.created_application, a.attached_by_name, a.attachment_method, s.application_id AS reference,
         s.first_name, s.middle_name, s.last_name, s.submitted, s.incomplete_app
         FROM global_document_files f
         LEFT JOIN global_document_attachments a ON a.file_id = f.id
@@ -21,7 +21,8 @@ function pcvc_global_batch_report_pdf(mysqli $conn, string $batch, ?int $linkId)
     $created = [];
     foreach ($rows as $row) {
         $id = (int)$row['id'];
-        $documents[$id] ??= ['file' => pcvc_global_document_status($row), 'analysis' => $row['analysis'], 'owner' => '', 'references' => []];
+        $documents[$id] ??= ['file' => pcvc_global_document_status($row), 'analysis' => $row['analysis'], 'owner' => '',
+            'references' => [], 'uploaded_by' => pcvc_global_uploaded_by($row), 'filed_by' => []];
         if ($row['application_id'] === null) {
             continue;
         }
@@ -32,6 +33,7 @@ function pcvc_global_batch_report_pdf(mysqli $conn, string $batch, ?int $linkId)
             $documents[$id]['owner'] = $name;
         }
         $documents[$id]['references'][$appId] = $reference;
+        $documents[$id]['filed_by'][$appId] = pcvc_global_filed_by($row);
         if ($row['created_application']) {
             $created[$appId] = [
                 'name' => $name !== '' ? $name : 'Name unavailable',
@@ -93,13 +95,20 @@ function pcvc_global_batch_report_pdf(mysqli $conn, string $batch, ?int $linkId)
         };
         ?>
         <tr>
-            <td><?= $escape($file['name']) ?></td>
+            <td><?= $escape($file['name']) ?>
+                <?php if ($linkId === null): ?><br><span class="meta">Uploaded by <?= $escape($document['uploaded_by']) ?></span><?php endif; ?>
+            </td>
             <td><?= $escape($file['type'] ?? 'Pending') ?></td>
             <td><?= $escape($file['state'] === 'split' ? 'See the individual documents' : ($owner !== '' ? $owner : ($extracted !== '' ? $extracted : (($analysis['owner'] ?? '') === 'multiple' ? 'Multiple applicants detected' : 'Unidentified')))) ?>
                 <?php if ($extracted !== ''): ?><br><span class="meta">From AI analysis</span><?php endif; ?>
             </td>
             <td><?= $escape($status) ?>
                 <?php if ($document['references']): ?><br><span class="meta"><?= $escape(implode(', ', $document['references'])) ?></span><?php endif; ?>
+                <?php if ($linkId === null): ?>
+                    <?php foreach ($document['filed_by'] as $appId => $actor): ?>
+                        <br><span class="meta"><?= $escape($document['references'][$appId]) ?> · Filed by <?= $escape($actor) ?></span>
+                    <?php endforeach; ?>
+                <?php endif; ?>
             </td>
         </tr>
     <?php endforeach; ?>
