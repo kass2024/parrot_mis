@@ -810,6 +810,20 @@ if ($clearanceSegment === 'agent' && $actingCompanyId <= 0) {
         pcvc_agent_allowed_menu_keys()
     ));
 }
+// Weekly focus Study Application Platforms: superadmin updates it; internal staff always see it.
+$pcvcShowWeeklyFocusPlatforms = false;
+if ($actingCompanyId <= 0 && $clearanceSegment !== 'agent' && $clearanceSegment !== 'company') {
+    $wfAdminId = (int) $admin_id;
+    if ($wfAdminId > 0 && function_exists('pcvc_wfsp_can_view')) {
+        $pcvcShowWeeklyFocusPlatforms = pcvc_wfsp_can_view($conn, $wfAdminId);
+    } elseif ($wfAdminId > 0) {
+        require_once __DIR__ . '/helpers/weekly_focus_study_platforms.php';
+        $pcvcShowWeeklyFocusPlatforms = pcvc_wfsp_can_view($conn, $wfAdminId);
+    }
+}
+if ($pcvcShowWeeklyFocusPlatforms) {
+    $pcvcSidebarGroupOpen['study'] = true;
+}
 if (pcvc_admin_row_is_akayezu_sonia($admin)) {
     $allowedSidebarItems = array_values(array_diff($allowedSidebarItems, ['website_management']));
 }
@@ -2546,6 +2560,12 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
         <i class="bi bi-chevron-down arrow"></i>
       </a>
       <div class="sidebar-group" id="group_study">
+  <?php if (!empty($pcvcShowWeeklyFocusPlatforms)): ?>
+        <a href="#" class="sidebar-link" onclick="loadInFrame('weekly-focus-study-application-platforms.php', 'Weekly focus Study Application Platforms')">
+          <i class="bi bi-calendar-week"></i>
+          <span>Weekly focus Study Application Platforms</span>
+        </a>
+  <?php endif; ?>
   <?php if (in_array('all_admissions', $allowedSidebarItems)): ?>
         <!-- All university admissions -->
         <a href="#all_admissions" class="sidebar-link" onclick="toggleSidebarMenu('all_admissions')">
