@@ -247,15 +247,3 @@ function italy_scholarship_send_receipt(mysqli $conn, int $id): void
         }
     });
 }
-
-function italy_scholarship_approval_phone(string $entered): string
-{
-    if (!preg_match('/^\+[1-9][0-9 ()-]{7,26}$/D', $entered)) {
-        throw new InvalidArgumentException('Enter one WhatsApp number with its country code, starting with +.');
-    }
-    $number = preg_replace('/\D/', '', $entered);
-    if (strlen($number) < 8 || strlen($number) > 15) {
-        throw new InvalidArgumentException('Enter a valid international WhatsApp number.');
-    }
-    return $number;
-}

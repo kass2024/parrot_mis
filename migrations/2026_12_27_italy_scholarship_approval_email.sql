@@ -1,0 +1,8 @@
+ALTER TABLE italy_scholarship_settings
+    ADD COLUMN IF NOT EXISTS approval_recipients JSON DEFAULT NULL;
+
+ALTER TABLE italy_scholarship_applications
+    ADD COLUMN IF NOT EXISTS approval_recipients JSON DEFAULT NULL,
+    ADD COLUMN IF NOT EXISTS email_attempted_at DATETIME DEFAULT NULL,
+    ADD COLUMN IF NOT EXISTS email_parts_sent SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS emailed_at DATETIME DEFAULT NULL;

@@ -7,7 +7,7 @@ const EDU_MANDATE_APPROVAL_EMAIL = 'ukipi2023@gmail.com';
 const EDU_MANDATE_APPROVAL_CC = 'infos@visaconsultantcanada.com';
 const EDU_MANDATE_MAIL_PART_BYTES = 15 * 1024 * 1024;
 
-function edu_mandate_recipients(string $value, bool $allowEmpty = false): array
+function edu_mandate_recipients(string $value, bool $allowEmpty = false, bool $includesOfficeCc = true): array
 {
     $list = preg_split('/[\s,;]+/', strtolower(trim($value)), -1, PREG_SPLIT_NO_EMPTY) ?: [];
     $list = array_values(array_unique($list));
@@ -15,8 +15,10 @@ function edu_mandate_recipients(string $value, bool $allowEmpty = false): array
         throw new InvalidArgumentException('Enter one to five approval email addresses.');
     }
     foreach ($list as $email) {
-        if (strlen($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL) || $email === EDU_MANDATE_APPROVAL_CC) {
-            throw new InvalidArgumentException('Enter valid approval recipient addresses. The office CC is added automatically.');
+        if (strlen($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL)
+            || ($includesOfficeCc && $email === EDU_MANDATE_APPROVAL_CC)) {
+            throw new InvalidArgumentException('Enter valid approval recipient addresses.'
+                . ($includesOfficeCc ? ' The office CC is added automatically.' : ''));
         }
     }
     return $list;
@@ -135,12 +137,15 @@ function edu_mandate_application_pdf(array $application, array $documents): stri
     return $pdf->output();
 }
 
-function edu_mandate_attachment_parts(string $pdfPath, string $reference, array $documents): array
+function edu_mandate_attachment_parts(string $pdfPath, string $reference, array $documents, ?string $storageDirectory = null): array
 {
     $parts = [[['path' => $pdfPath, 'name' => $reference . '.pdf']]];
-    $size = 256 * 1024;
+    $size = filesize($pdfPath);
+    if ($size === false) {
+        throw new RuntimeException('The application PDF is unavailable.');
+    }
     foreach ($documents as $index => $document) {
-        $path = edu_mandate_document_path($document['filename']);
+        $path = edu_mandate_document_path($document['filename'], $storageDirectory);
         $bytes = $path !== null ? filesize($path) : false;
         if ($bytes === false) {
             throw new RuntimeException('A supporting document is unavailable.');

@@ -49,6 +49,25 @@ try {
     error_log('Italy Scholarship receipt queue lookup failed (' . $error->getCode() . ')');
 }
 
+try {
+    require_once dirname(__DIR__) . '/helpers/italy_scholarship_review.php';
+    $italyApprovals = $conn->query(
+        "SELECT id FROM italy_scholarship_applications
+         WHERE status = 'approved' AND emailed_at IS NULL AND approval_recipients IS NOT NULL
+           AND (email_attempted_at IS NULL OR email_attempted_at < NOW() - INTERVAL 10 MINUTE)
+         ORDER BY email_attempted_at, id LIMIT 10"
+    )->fetch_all(MYSQLI_ASSOC);
+    foreach ($italyApprovals as $row) {
+        try {
+            italy_scholarship_review($conn, (int) $row['id'], 0, 'retry');
+        } catch (Throwable $error) {
+            error_log('Italy Scholarship approval retry failed for application ' . $row['id'] . ' (' . $error->getCode() . ')');
+        }
+    }
+} catch (Throwable $error) {
+    error_log('Italy Scholarship approval queue lookup failed (' . $error->getCode() . ')');
+}
+
 $approvals = $conn->query(
     "SELECT id FROM edu_mandate_applications
      WHERE status = 'approved' AND emailed_at IS NULL

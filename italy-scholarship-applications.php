@@ -62,16 +62,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 [$id, $viewer['id'], (int) $canApprove]
             );
             $flash['message'] = $conn->affected_rows ? 'Private link revoked.' : 'This private link is unavailable.';
-        } elseif ($canApprove && in_array($action, ['save_default', 'remove_default'], true)) {
-            $phone = $action === 'save_default' ? italy_scholarship_approval_phone(italy_scholarship_text($_POST, 'phone')) : null;
+        } elseif ($canApprove && $action === 'save_defaults') {
+            $entered = $_POST['recipients'] ?? [];
+            if (!is_array($entered) || count($entered) !== count(array_filter($entered, 'is_string'))) {
+                throw new InvalidArgumentException('Enter valid approval recipient addresses.');
+            }
+            $recipients = edu_mandate_recipients(implode(',', $entered), true, false);
             $conn->execute_query(
-                'INSERT INTO italy_scholarship_settings (id, approval_phone) VALUES (1, ?)
-                 ON DUPLICATE KEY UPDATE approval_phone = VALUES(approval_phone)',
-                [$phone]
+                'INSERT INTO italy_scholarship_settings (id, approval_recipients) VALUES (1, ?)
+                 ON DUPLICATE KEY UPDATE approval_recipients = VALUES(approval_recipients)',
+                [json_encode($recipients, JSON_THROW_ON_ERROR)]
             );
-            $flash['message'] = $phone === null ? 'Approval WhatsApp default removed.' : 'Approval WhatsApp default saved.';
+            $flash['message'] = 'Approval email defaults saved.';
         } elseif ($canApprove && $id && in_array($action, ['approve', 'reject', 'retry'], true)) {
-            $flash['message'] = italy_scholarship_review($conn, $id, $viewer['id'], $action, italy_scholarship_text($_POST, 'phone'));
+            $recipients = [];
+            if ($action === 'approve') {
+                $entered = italy_scholarship_text($_POST, 'recipients');
+                $recipients = $entered === '' ? italy_scholarship_default_recipients($conn)
+                    : edu_mandate_recipients($entered, false, false);
+            }
+            $flash['message'] = italy_scholarship_review($conn, $id, $viewer['id'], $action, $recipients);
         } else {
             http_response_code(403);
             exit('Admissions reviewer access required.');
@@ -138,9 +148,7 @@ $invites = $conn->execute_query(
 $shareInvite = italy_scholarship_invite($conn, $lastInvite);
 $shareUrl = $shareInvite && $shareInvite['active'] && $shareInvite['reference_id'] === null
     ? 'italy-scholarship-application.php?t=' . $lastInvite : '';
-$defaultPhone = $canApprove
-    ? ($conn->query('SELECT approval_phone FROM italy_scholarship_settings WHERE id = 1')->fetch_row()[0] ?? null)
-    : null;
+$defaultRecipients = $canApprove ? italy_scholarship_default_recipients($conn) : [];
 $h = 'edu_mandate_html';
 ?>
 <!doctype html>
@@ -201,23 +209,31 @@ $h = 'edu_mandate_html';
 
     <?php if ($canApprove): ?>
     <section class="panel review-settings" aria-labelledby="approval-default-title">
-        <h2 id="approval-default-title">Approval WhatsApp default</h2>
-        <p class="hint">This number is prefilled when you approve an application. You can change it for that application.</p>
+        <h2 id="approval-default-title">Approval email defaults</h2>
         <form method="post">
             <input type="hidden" name="csrf" value="<?= $h($csrf) ?>">
-            <div class="recipient-list">
+            <input type="hidden" name="action" value="save_defaults">
+            <p class="hint" id="recipient-description">Recipients of the approved PDF and supporting documents.</p>
+            <div id="recipient-list" class="recipient-list" aria-describedby="recipient-description">
+                <?php foreach ($defaultRecipients as $email): ?>
                 <div class="recipient-row">
-                    <input type="tel" name="phone" aria-label="Default approval WhatsApp number" placeholder="+ country code and number"
-                        maxlength="27" value="<?= $h($defaultPhone === null ? '' : '+' . $defaultPhone) ?>" required>
-                    <?php if ($defaultPhone !== null): ?>
-                        <button class="button secondary" name="action" value="remove_default" formnovalidate>Remove</button>
-                    <?php endif; ?>
+                    <input type="email" name="recipients[]" aria-label="Default approval recipient" maxlength="254" value="<?= $h($email) ?>" required>
+                    <button type="button" class="button secondary" data-remove-email>Remove</button>
                 </div>
+                <?php endforeach; ?>
             </div>
+            <p class="hint" id="no-default-recipients" role="status" <?= $defaultRecipients !== [] ? 'hidden' : '' ?>>Enter a recipient when you approve an application.</p>
             <div class="recipient-actions">
-                <button class="button" name="action" value="save_default">Save default</button>
+                <button type="button" id="add-recipient" class="button secondary">Add email</button>
+                <button type="submit" class="button">Save defaults</button>
             </div>
         </form>
+        <template id="recipient-template">
+            <div class="recipient-row">
+                <input type="email" name="recipients[]" aria-label="Default approval recipient" maxlength="254" placeholder="name@example.com" required>
+                <button type="button" class="button secondary" data-remove-email>Remove</button>
+            </div>
+        </template>
     </section>
     <?php endif; ?>
 
@@ -241,32 +257,37 @@ $h = 'edu_mandate_html';
         <div class="review-table"><table>
             <thead><tr><th scope="col">Applicant</th><th scope="col">Submitted</th><th scope="col">Status</th><th scope="col">Application</th><?php if ($canApprove): ?><th scope="col">Actions</th><?php endif; ?></tr></thead>
             <tbody>
-            <?php foreach ($rows as $row): $id = (int) $row['id']; ?>
+            <?php foreach ($rows as $row):
+                $id = (int) $row['id'];
+                $savedRecipients = $row['approval_recipients'] === null ? [] : json_decode($row['approval_recipients'], true, 512, JSON_THROW_ON_ERROR);
+            ?>
                 <tr>
                     <td data-label="Applicant"><strong><?= $h($row['full_name']) ?></strong><br><?= $h($row['email']) ?><br><small><?= $h($row['reference_id']) ?></small></td>
                     <td data-label="Submitted"><?= $h($row['created_at']) ?></td>
                     <td data-label="Status">
                         <span class="review-status <?= $h($row['status']) ?>"><?= $statuses[$row['status']] ?></span>
                         <?php if ($row['status'] === 'approved'): ?>
-                            <small class="delivery"><?= $row['whatsapp_sent_at'] ? 'WhatsApp sent' : 'WhatsApp delivery pending' ?></small>
-                            <?php if ($canApprove): ?><small class="delivery-address">+<?= $h((string) $row['approval_phone']) ?></small><?php endif; ?>
+                            <small class="delivery"><?= $row['emailed_at'] ? 'Email sent' : ($savedRecipients ? 'Email delivery pending' : 'Awaiting email recipients') ?></small>
+                            <?php if ($canApprove && $savedRecipients): ?><small class="delivery-address"><?= $h(implode(', ', $savedRecipients)) ?></small><?php endif; ?>
                         <?php endif; ?>
                     </td>
                     <td data-label="Application"><a href="?pdf=<?= $id ?>" target="_blank" rel="noopener">View PDF and documents</a></td>
                     <?php if ($canApprove): ?>
                     <td data-label="Actions">
-                        <?php if ($row['status'] === 'pending' || ($row['status'] === 'approved' && !$row['whatsapp_sent_at'])): ?>
+                        <?php if ($row['status'] === 'pending' || ($row['status'] === 'approved' && !$row['emailed_at'])): ?>
                         <form method="post" class="review-actions">
                             <input type="hidden" name="csrf" value="<?= $h($csrf) ?>">
                             <input type="hidden" name="id" value="<?= $id ?>">
-                            <?php if ($row['status'] === 'pending'): ?>
-                                <label for="approval-<?= $id ?>">Approval WhatsApp number</label>
-                                <input id="approval-<?= $id ?>" name="phone" type="tel" placeholder="+ country code and number" maxlength="27"
-                                    value="<?= $h($defaultPhone === null ? '' : '+' . $defaultPhone) ?>" required>
-                                <button class="button small" name="action" value="approve">Approve &amp; send</button>
+                            <?php if (!$savedRecipients): ?>
+                                <label for="approval-<?= $id ?>">Approval email recipients</label>
+                                <input id="approval-<?= $id ?>" name="recipients" type="text" inputmode="email" maxlength="1280"
+                                    value="<?= $h(implode(', ', $defaultRecipients)) ?>" placeholder="Email addresses, separated by commas">
+                                <button class="button small" name="action" value="approve"><?= $row['status'] === 'pending' ? 'Approve &amp; email' : 'Email approved application' ?></button>
+                                <?php if ($row['status'] === 'pending'): ?>
                                 <button class="button secondary small" name="action" value="reject" formnovalidate>Reject</button>
+                                <?php endif; ?>
                             <?php else: ?>
-                                <button class="button secondary small" name="action" value="retry">Retry WhatsApp</button>
+                                <button class="button secondary small" name="action" value="retry">Retry email</button>
                             <?php endif; ?>
                         </form>
                         <?php endif; ?>
@@ -298,6 +319,31 @@ $h = 'edu_mandate_html';
             status.textContent = 'Copy the selected link.';
         }
     });
+    const recipients = document.getElementById('recipient-list');
+    if (recipients) {
+        const add = document.getElementById('add-recipient');
+        const empty = document.getElementById('no-default-recipients');
+        function updateRecipientControls() {
+            add.disabled = recipients.children.length >= 5;
+            empty.hidden = recipients.children.length > 0;
+        }
+        add.addEventListener('click', () => {
+            const row = document.getElementById('recipient-template').content.firstElementChild.cloneNode(true);
+            recipients.append(row);
+            row.querySelector('input').focus();
+            updateRecipientControls();
+        });
+        recipients.addEventListener('click', event => {
+            const button = event.target.closest('[data-remove-email]');
+            if (!button) return;
+            const row = button.closest('.recipient-row');
+            const next = row.nextElementSibling || row.previousElementSibling;
+            row.remove();
+            updateRecipientControls();
+            (next?.querySelector('input') || add).focus();
+        });
+        updateRecipientControls();
+    }
 </script>
 </body>
 </html>
