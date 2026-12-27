@@ -9,6 +9,7 @@ require_once __DIR__ . '/helpers/contract_price_highlight.php';
 require_once __DIR__ . '/helpers/contract_signature_image.php';
 require_once __DIR__ . '/helpers/country_flag.php';
 require_once __DIR__ . '/helpers/tcf_coaching_packages.php';
+require_once __DIR__ . '/helpers/canada_study_promotion.php';
 require_once __DIR__ . '/helpers/student_contract_pdf.php';
 require_once __DIR__ . '/helpers/canada_visa_consultant_notice.php';
 /* =====================================================
@@ -85,6 +86,9 @@ function contractPdfRenderPackageLines(array $lines): string
 ===================================================== */
 function getPackageDetails(string $code): array
 {
+    if ($code === PCVC_CANADA_STUDY_PROMOTION_CODE) {
+        return pcvc_canada_study_promotion('en');
+    }
     $packages = [
 
         /* =========================

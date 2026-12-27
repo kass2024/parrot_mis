@@ -41,6 +41,7 @@ $contractPackageOrder = [
   'p70' => 1,
   'p74' => 2,
   'p75' => 3,
+  'p75promo' => 3.1,
   'p76' => 4,
   'p77loa' => 5,
   'p77loalawyer' => 6,

@@ -1304,6 +1304,8 @@ button {
   </div>
 </div>
 
+<?php $canadaStudyPromotionLanguage = 'fr'; require __DIR__ . '/includes/student_contract_canada_study_promotion.php'; ?>
+
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p76')">
