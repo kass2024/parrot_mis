@@ -585,6 +585,13 @@ $cards = [
       'edu-mandate-applications.php' => 'View applications',
     ]
   ],
+  'italy_scholarship' => [
+    'title' => 'ITALIAN FULL FUNDED SCHOLARSHIP 2027',
+    'icon' => 'bi-mortarboard',
+    'links' => [
+      'italy-scholarship-applications.php' => 'Private links and applications',
+    ]
+  ],
   'turkish_aviation' => [
     'title' => 'Turkish Aviation Training by UK Company',
     'icon' => 'bi-journal-richtext',
@@ -718,6 +725,10 @@ $dashboardRoleKey = pcvc_resolve_dashboard_role_key($role, $sidebarAccess, 'stan
 $allowedSidebarItems = $sidebarAccess[$dashboardRoleKey] ?? $sidebarAccess['standard'];
 if (in_array('canada_short_courses', $allowedSidebarItems, true)) {
     $allowedSidebarItems[] = 'edu_mandate';
+}
+if (!$isCompanyScopedHome && $actingCompanyId <= 0
+    && (pcvc_is_superadmin_role($role) || pcvc_is_staff_role($role) || pcvc_is_admission_manager_role($role))) {
+    $allowedSidebarItems[] = 'italy_scholarship';
 }
 if (in_array('eci_malta', $allowedSidebarItems, true)) {
     $allowedSidebarItems[] = 'rotman_applications';
@@ -2528,7 +2539,7 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
 
     <?php
     $pcvcSidebarGroups = [
-      'study' => ['all_admissions', 'loan_applications', 'I-20_applications', 'credit_transfer', 'german_language_contracts', 'noble_education', 'malta_courses', 'eci_malta', 'canada_short_courses', 'edu_mandate', 'turkish_aviation', 'rotman_applications', 'korea_language_applications', 'korea_graduate_applications', 'eterna_school_management', 'contracts', 'student_consent'],
+      'study' => ['all_admissions', 'loan_applications', 'I-20_applications', 'credit_transfer', 'german_language_contracts', 'noble_education', 'malta_courses', 'eci_malta', 'canada_short_courses', 'edu_mandate', 'italy_scholarship', 'turkish_aviation', 'rotman_applications', 'korea_language_applications', 'korea_graduate_applications', 'eterna_school_management', 'contracts', 'student_consent'],
       'work' => ['jobsabrod', 'francophonie_mobility', 'bbls_c16', 'canada_workers', 'employment_opportunities', 'employment_agreement', 'country_work_contract'],
       'visit' => ['visit_study_visa', 'canada_medical', 'korea_event_participation', 'korea_invitation_contracts', 'client_consent', 'immigration_records'],
       'partners' => ['staff_reporting', 'staff_attendance', 'commission_request', 'marketing', 'smart_brochure', 'meeting_invitation', 'refund_requests'],
@@ -2832,6 +2843,12 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
           <?php endif; ?>
         </div>
         <?php endif; ?>
+  <?php if (in_array('italy_scholarship', $allowedSidebarItems, true)): ?>
+        <a href="#" class="sidebar-link" onclick="return loadInFrame('italy-scholarship-applications.php', 'ITALIAN FULL FUNDED SCHOLARSHIP 2027')">
+          <i class="bi bi-mortarboard"></i>
+          <span>ITALIAN FULL FUNDED SCHOLARSHIP 2027</span>
+        </a>
+  <?php endif; ?>
   <?php if (in_array('turkish_aviation', $allowedSidebarItems, true)): ?>
         <a href="#turkish_aviation" class="sidebar-link" onclick="toggleSidebarMenu('turkish_aviation')">
           <i class="bi bi-journal-richtext"></i>

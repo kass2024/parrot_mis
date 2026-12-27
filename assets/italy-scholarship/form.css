@@ -1,0 +1,45 @@
+* { box-sizing: border-box; }
+html { color: #000; background: #f2f2f2; font: 12pt/1.45 "Times New Roman", Times, serif; }
+body { margin: 0; }
+.scholarship-paper {
+    max-width: 840px;
+    margin: 2rem auto;
+    padding: clamp(1rem, 5vw, 3.5rem);
+    background: #fff;
+    border: 1px solid #d7d7d7;
+}
+.scholarship-brand { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.scholarship-brand img { display: block; object-fit: contain; }
+h1 { font-size: 18pt; line-height: 1.2; margin: 1.15rem 0 .3rem; }
+h2, legend { color: #000; font-size: 14pt; font-weight: bold; margin: 0 0 .65rem; }
+p { margin: 0 0 .8rem; }
+section, fieldset { padding: 1.1rem 0; margin: 1.15rem 0 0; border: 0; border-top: 1px solid #ccc; min-width: 0; }
+fieldset { padding-top: .25rem; }
+legend { padding: 0 .45rem 0 0; }
+.scholarship-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .8rem 1.15rem; }
+label { display: block; min-width: 0; font-weight: bold; }
+label[hidden] { display: none; }
+input:not([type="checkbox"], [type="radio"]) {
+    display: block;
+    width: 100%;
+    min-height: 2.7rem;
+    margin-top: .25rem;
+    padding: .44rem .5rem;
+    border: 1px solid #777;
+    border-radius: 3px;
+    background: #fff;
+    color: #000;
+    font: inherit;
+}
+input[type="file"] { font-size: .9rem; }
+.scholarship-choice { display: flex; align-items: baseline; gap: .55rem; font-weight: normal; margin: .4rem 0; }
+.scholarship-choice input { flex: 0 0 auto; }
+button { margin-top: .6rem; padding: .6rem 1rem; color: #fff; background: #202020; border: 1px solid #000; border-radius: 4px; font: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid #204b76; outline-offset: 2px; }
+.scholarship-error, .scholarship-message { padding: .85rem; border: 1px solid currentColor; }
+.scholarship-error { color: #9a2424; }
+.scholarship-message p:last-child { margin-bottom: 0; }
+@media (max-width: 620px) {
+    .scholarship-paper { margin: 0; border: 0; }
+    .scholarship-grid { grid-template-columns: minmax(0,1fr); }
+}

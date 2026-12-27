@@ -30,6 +30,25 @@ foreach ($receipts as $row) {
     }
 }
 
+try {
+    require_once dirname(__DIR__) . '/helpers/italy_scholarship.php';
+    $italyReceipts = $conn->query(
+        'SELECT id FROM italy_scholarship_applications
+         WHERE receipt_sent_at IS NULL
+         AND (receipt_attempted_at IS NULL OR receipt_attempted_at < NOW() - INTERVAL 10 MINUTE)
+         ORDER BY receipt_attempted_at, id LIMIT 10'
+    )->fetch_all(MYSQLI_ASSOC);
+    foreach ($italyReceipts as $row) {
+        try {
+            italy_scholarship_send_receipt($conn, (int) $row['id']);
+        } catch (Throwable $error) {
+            error_log('Italy Scholarship receipt retry failed for application ' . $row['id'] . ' (' . $error->getCode() . ')');
+        }
+    }
+} catch (Throwable $error) {
+    error_log('Italy Scholarship receipt queue lookup failed (' . $error->getCode() . ')');
+}
+
 $approvals = $conn->query(
     "SELECT id FROM edu_mandate_applications
      WHERE status = 'approved' AND emailed_at IS NULL
