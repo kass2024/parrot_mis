@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS italy_scholarship_settings (
+    id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
+    approval_phone VARCHAR(16) CHARACTER SET ascii DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -28,6 +28,22 @@ const ITALY_SCHOLARSHIP_DOCUMENTS = [
 const ITALY_SCHOLARSHIP_DECLARATION = 'I confirm that the information and documents provided are accurate and complete to the best of my knowledge.';
 const ITALY_SCHOLARSHIP_TYPES = ['pdf' => 'application/pdf', 'jpg' => 'image/jpeg', 'png' => 'image/png'];
 
+function italy_scholarship_staff(mysqli $conn): array
+{
+    if (empty($_SESSION['id']) && empty($_SESSION['admin_id'])) {
+        header('Location: admin-login.php');
+        exit;
+    }
+    require_once __DIR__ . '/role.php';
+    $viewer = pcvc_application_report_viewer($conn);
+    if (!edu_mandate_can_review($viewer)
+        || (function_exists('pcvc_is_viewing_as_company') && pcvc_is_viewing_as_company())) {
+        http_response_code(403);
+        exit('Admissions staff access required.');
+    }
+    return $viewer;
+}
+
 function italy_scholarship_storage(): string
 {
     $directory = dirname(edu_mandate_storage_dir()) . '/italy-scholarship';
@@ -137,7 +153,7 @@ function italy_scholarship_store_document(string $label, array $file): string
     return $filename;
 }
 
-function italy_scholarship_submit(mysqli $conn, string $token, array $values, array $files): array
+function italy_scholarship_submit(mysqli $conn, string $token, array $values, array $files, int $staffId = 0): array
 {
     $saved = [];
     try {
@@ -149,15 +165,24 @@ function italy_scholarship_submit(mysqli $conn, string $token, array $values, ar
         $conn->begin_transaction();
         try {
             $invite = italy_scholarship_invite($conn, $token, true);
-            if (!$invite || !$invite['active'] || $invite['reference_id'] !== null) {
+            if ($staffId > 0 && !$invite) {
+                $conn->execute_query(
+                    "INSERT INTO italy_scholarship_invites (token_hash, label, created_by, expires_at)
+                     VALUES (?, 'Staff entry', ?, NOW())",
+                    [hash('sha256', $token), $staffId]
+                );
+                $inviteId = (int) $conn->insert_id;
+            } elseif (!$invite || !$invite['active'] || $invite['reference_id'] !== null) {
                 throw new InvalidArgumentException('This private link is no longer available.');
+            } else {
+                $inviteId = (int) $invite['id'];
             }
             $reference = 'ITALY27-' . strtoupper(bin2hex(random_bytes(6)));
             $conn->execute_query(
                 'INSERT INTO italy_scholarship_applications
                  (invite_id, reference_id, full_name, birth_date, nationality, email, phone, qualification, previous_field, program_level, signature, signed_on)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                [$invite['id'], $reference, $values['full_name'], $values['birth_date'], $values['nationality'],
+                [$inviteId, $reference, $values['full_name'], $values['birth_date'], $values['nationality'],
                     $values['email'], $values['phone'], $values['qualification'], $values['previous_field'],
                     $values['program_level'], $values['signature'], $values['signed_on']]
             );

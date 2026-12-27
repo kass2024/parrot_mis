@@ -11,20 +11,15 @@ if (empty($_SESSION['id']) && empty($_SESSION['admin_id'])) {
 }
 
 require_once __DIR__ . '/db.php';
-require_once __DIR__ . '/helpers/role.php';
 require_once __DIR__ . '/helpers/italy_scholarship_review.php';
 
-$viewer = pcvc_application_report_viewer($conn);
-if (!edu_mandate_can_review($viewer)
-    || (function_exists('pcvc_is_viewing_as_company') && pcvc_is_viewing_as_company())) {
-    http_response_code(403);
-    exit('Admissions staff access required.');
-}
+$viewer = italy_scholarship_staff($conn);
 $canApprove = pcvc_is_superadmin_role($viewer['role']) || pcvc_is_admission_manager_role($viewer['role']);
 $_SESSION['italy_scholarship_review_csrf'] ??= bin2hex(random_bytes(32));
 $csrf = $_SESSION['italy_scholarship_review_csrf'];
 $flash = $_SESSION['italy_scholarship_review_flash'] ?? [];
 unset($_SESSION['italy_scholarship_review_flash']);
+$lastInvite = $_SESSION['italy_scholarship_last_invite'] ?? '';
 
 $statuses = ['all' => 'All', 'pending' => 'Pending', 'approved' => 'Approved', 'rejected' => 'Rejected'];
 $filter = italy_scholarship_text($_GET, 'status');
@@ -44,6 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $id = filter_var($_POST['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     session_write_close();
     $flash = [];
+    $newInvite = '';
     try {
         if ($action === 'invite') {
             $label = italy_scholarship_text($_POST, 'label');
@@ -56,7 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                  VALUES (?, ?, ?, NOW() + INTERVAL 30 DAY)',
                 [hash('sha256', $token), $label, $viewer['id']]
             );
-            $flash['invite'] = 'italy-scholarship-application.php?t=' . $token;
+            $newInvite = $token;
             $flash['message'] = 'Private link created. Copy it and send it to one applicant.';
         } elseif ($id && $action === 'revoke') {
             $conn->execute_query(
@@ -66,6 +62,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 [$id, $viewer['id'], (int) $canApprove]
             );
             $flash['message'] = $conn->affected_rows ? 'Private link revoked.' : 'This private link is unavailable.';
+        } elseif ($canApprove && in_array($action, ['save_default', 'remove_default'], true)) {
+            $phone = $action === 'save_default' ? italy_scholarship_approval_phone(italy_scholarship_text($_POST, 'phone')) : null;
+            $conn->execute_query(
+                'INSERT INTO italy_scholarship_settings (id, approval_phone) VALUES (1, ?)
+                 ON DUPLICATE KEY UPDATE approval_phone = VALUES(approval_phone)',
+                [$phone]
+            );
+            $flash['message'] = $phone === null ? 'Approval WhatsApp default removed.' : 'Approval WhatsApp default saved.';
         } elseif ($canApprove && $id && in_array($action, ['approve', 'reject', 'retry'], true)) {
             $flash['message'] = italy_scholarship_review($conn, $id, $viewer['id'], $action, italy_scholarship_text($_POST, 'phone'));
         } else {
@@ -80,6 +84,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     session_start();
     $_SESSION['italy_scholarship_review_flash'] = $flash;
+    if ($newInvite !== '') {
+        $_SESSION['italy_scholarship_last_invite'] = $newInvite;
+    }
     header('Location: ' . $url($status, $page), true, 303);
     exit;
 }
@@ -128,6 +135,12 @@ $invites = $conn->execute_query(
      ORDER BY i.id DESC LIMIT 25',
     [$viewer['id'], (int) $canApprove]
 )->fetch_all(MYSQLI_ASSOC);
+$shareInvite = italy_scholarship_invite($conn, $lastInvite);
+$shareUrl = $shareInvite && $shareInvite['active'] && $shareInvite['reference_id'] === null
+    ? 'italy-scholarship-application.php?t=' . $lastInvite : '';
+$defaultPhone = $canApprove
+    ? ($conn->query('SELECT approval_phone FROM italy_scholarship_settings WHERE id = 1')->fetch_row()[0] ?? null)
+    : null;
 $h = 'edu_mandate_html';
 ?>
 <!doctype html>
@@ -141,11 +154,22 @@ $h = 'edu_mandate_html';
 </head>
 <body>
 <main class="mandate-shell review-shell">
-    <header class="review-header"><h1><?= ITALY_SCHOLARSHIP_TITLE ?></h1></header>
+    <header class="review-header">
+        <h1>Italy Scholarship Applications</h1>
+        <a href="italy-scholarship-application.php?staff=1" target="_blank" rel="noopener" class="button secondary">Open student form</a>
+    </header>
     <?php if (isset($flash['message'])): ?><p class="panel review-notice" role="status"><?= $h($flash['message']) ?></p><?php endif; ?>
     <section class="panel review-settings" aria-labelledby="invite-title">
-        <h2 id="invite-title">Private application links</h2>
+        <h2 id="invite-title">Share the application</h2>
         <p class="hint">Each link accepts one application and expires after 30 days.</p>
+        <?php if ($shareUrl !== ''): ?>
+            <label for="private-link">Private application link</label>
+            <div class="inline-controls">
+                <input id="private-link" value="<?= $h($shareUrl) ?>" readonly>
+                <button type="button" id="copy-link" class="button secondary">Copy link</button>
+            </div>
+            <p id="copy-status" class="hint" role="status"></p>
+        <?php endif; ?>
         <form method="post">
             <input type="hidden" name="csrf" value="<?= $h($csrf) ?>">
             <label for="invite-label">Applicant label <span class="optional">Optional</span></label>
@@ -154,15 +178,6 @@ $h = 'edu_mandate_html';
                 <button class="button" name="action" value="invite">Create private link</button>
             </div>
         </form>
-        <?php if (isset($flash['invite'])): ?>
-            <label for="private-link">Application link</label>
-            <div class="inline-controls">
-                <input id="private-link" value="<?= $h($flash['invite']) ?>" readonly>
-                <button type="button" id="copy-link" class="button secondary">Copy link</button>
-                <a href="<?= $h($flash['invite']) ?>" target="_blank" rel="noopener noreferrer" class="button secondary">Open form</a>
-            </div>
-            <p id="copy-status" class="hint" role="status"></p>
-        <?php endif; ?>
         <?php if ($invites): ?>
             <details>
                 <summary>Recent links</summary>
@@ -183,6 +198,28 @@ $h = 'edu_mandate_html';
             </details>
         <?php endif; ?>
     </section>
+
+    <?php if ($canApprove): ?>
+    <section class="panel review-settings" aria-labelledby="approval-default-title">
+        <h2 id="approval-default-title">Approval WhatsApp default</h2>
+        <p class="hint">This number is prefilled when you approve an application. You can change it for that application.</p>
+        <form method="post">
+            <input type="hidden" name="csrf" value="<?= $h($csrf) ?>">
+            <div class="recipient-list">
+                <div class="recipient-row">
+                    <input type="tel" name="phone" aria-label="Default approval WhatsApp number" placeholder="+ country code and number"
+                        maxlength="27" value="<?= $h($defaultPhone === null ? '' : '+' . $defaultPhone) ?>" required>
+                    <?php if ($defaultPhone !== null): ?>
+                        <button class="button secondary" name="action" value="remove_default" formnovalidate>Remove</button>
+                    <?php endif; ?>
+                </div>
+            </div>
+            <div class="recipient-actions">
+                <button class="button" name="action" value="save_default">Save default</button>
+            </div>
+        </form>
+    </section>
+    <?php endif; ?>
 
     <section class="panel" aria-labelledby="applications-title">
         <h2 id="applications-title">Applications</h2>
@@ -224,7 +261,8 @@ $h = 'edu_mandate_html';
                             <input type="hidden" name="id" value="<?= $id ?>">
                             <?php if ($row['status'] === 'pending'): ?>
                                 <label for="approval-<?= $id ?>">Approval WhatsApp number</label>
-                                <input id="approval-<?= $id ?>" name="phone" type="tel" placeholder="+ country code and number" maxlength="27" required>
+                                <input id="approval-<?= $id ?>" name="phone" type="tel" placeholder="+ country code and number" maxlength="27"
+                                    value="<?= $h($defaultPhone === null ? '' : '+' . $defaultPhone) ?>" required>
                                 <button class="button small" name="action" value="approve">Approve &amp; send</button>
                                 <button class="button secondary small" name="action" value="reject" formnovalidate>Reject</button>
                             <?php else: ?>

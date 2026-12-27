@@ -1,7 +1,10 @@
 <?php
 declare(strict_types=1);
 
-session_name('ITALY_SCHOLARSHIP_FORM');
+$staffMode = ($_GET['staff'] ?? null) === '1';
+if (!$staffMode) {
+    session_name('ITALY_SCHOLARSHIP_FORM');
+}
 session_start();
 header('Cache-Control: private, no-store');
 header('Referrer-Policy: no-referrer');
@@ -11,21 +14,37 @@ require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/helpers/italy_scholarship.php';
 
 $isPost = $_SERVER['REQUEST_METHOD'] === 'POST';
-if (!$isPost && isset($_GET['t'])) {
+$staffId = $staffMode ? (int) italy_scholarship_staff($conn)['id'] : 0;
+$formUrl = 'italy-scholarship-application.php' . ($staffMode ? '?staff=1' : '');
+if (!$staffMode && !$isPost && isset($_GET['t'])) {
     $_SESSION['italy_scholarship_invite'] = italy_scholarship_text($_GET, 't');
-    header('Location: italy-scholarship-application.php', true, 303);
+    header('Location: ' . $formUrl, true, 303);
     exit;
 }
-$token = $isPost && $_POST !== [] ? italy_scholarship_text($_POST, 'invite') : ($_SESSION['italy_scholarship_invite'] ?? '');
+$sessionKey = $staffMode ? 'italy_scholarship_staff_token' : 'italy_scholarship_invite';
+if ($staffMode) {
+    $_SESSION[$sessionKey] ??= bin2hex(random_bytes(32));
+}
+$token = $isPost && $_POST !== [] ? italy_scholarship_text($_POST, 'invite') : ($_SESSION[$sessionKey] ?? '');
+if ($staffMode && !hash_equals($_SESSION[$sessionKey], $token)) {
+    http_response_code(403);
+    exit('Reopen the student form from the MIS and try again.');
+}
 $invite = italy_scholarship_invite($conn, $token);
 $reference = $invite['reference_id'] ?? '';
+$canSubmit = $staffMode || ($invite && $invite['active']);
+if ($staffMode && !$isPost && $reference !== '' && ($_GET['new'] ?? null) === '1') {
+    unset($_SESSION[$sessionKey]);
+    header('Location: ' . $formUrl, true, 303);
+    exit;
+}
 $error = '';
 $values = [];
 $declaration = italy_scholarship_text($_POST, 'declaration');
 $_SESSION['italy_scholarship_csrf'] ??= bin2hex(random_bytes(32));
 $csrf = $_SESSION['italy_scholarship_csrf'];
 
-if (!$invite || (!$invite['active'] && $reference === '')) {
+if (!$canSubmit && $reference === '') {
     http_response_code(404);
 } elseif ($isPost && $reference === '') {
     foreach (array_keys(ITALY_SCHOLARSHIP_FIELDS) as $key) {
@@ -42,7 +61,7 @@ if (!$invite || (!$invite['active'] && $reference === '')) {
             throw new InvalidArgumentException('Your form session expired. Reopen your private link and try again.');
         }
         italy_scholarship_validate($values, $declaration);
-        [$id] = italy_scholarship_submit($conn, $token, $values, $_FILES);
+        [$id] = italy_scholarship_submit($conn, $token, $values, $_FILES, $staffId);
     } catch (InvalidArgumentException $exception) {
         $error = $exception->getMessage();
     } catch (Throwable $exception) {
@@ -50,9 +69,9 @@ if (!$invite || (!$invite['active'] && $reference === '')) {
         $error = 'The application could not be saved. Please try again.';
     }
     if ($error === '') {
-        $_SESSION['italy_scholarship_invite'] = $token;
+        $_SESSION[$sessionKey] = $token;
         session_write_close();
-        header('Location: italy-scholarship-application.php', true, 303);
+        header('Location: ' . $formUrl, true, 303);
         if (function_exists('fastcgi_finish_request')) {
             fastcgi_finish_request();
         }
@@ -91,8 +110,9 @@ $today = date('Y-m-d');
     <section class="scholarship-message" role="status">
         <h2>Application received</h2>
         <p>Your reference number is <strong><?= $h($reference) ?></strong>. We’ll send confirmation to the email address you entered.</p>
+        <?php if ($staffMode): ?><p><a href="<?= $h($formUrl . '&new=1') ?>">Start a new application</a></p><?php endif; ?>
     </section>
-    <?php elseif (!$invite || !$invite['active']): ?>
+    <?php elseif (!$canSubmit): ?>
     <section class="scholarship-message">
         <h2>Private application</h2>
         <p>Ask Parrot Canada Visa Consultant for a valid one-time application link.</p>
@@ -100,7 +120,7 @@ $today = date('Y-m-d');
     <?php else: ?>
     <p>Complete this form and attach copies of the documents listed below.</p>
     <?php if ($error !== ''): ?><p class="scholarship-error" role="alert"><?= $h($error) ?></p><?php endif; ?>
-    <form method="post" action="italy-scholarship-application.php" enctype="multipart/form-data">
+    <form method="post" action="<?= $h($formUrl) ?>" enctype="multipart/form-data">
         <input type="hidden" name="invite" value="<?= $h($token) ?>">
         <input type="hidden" name="csrf" value="<?= $h($csrf) ?>">
         <section aria-labelledby="applicant-heading">

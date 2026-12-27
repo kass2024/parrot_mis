@@ -589,7 +589,7 @@ $cards = [
     'title' => 'ITALIAN FULL FUNDED SCHOLARSHIP 2027',
     'icon' => 'bi-mortarboard',
     'links' => [
-      'italy-scholarship-applications.php' => 'Private links and applications',
+      'italy-scholarship-applications.php' => 'View applications',
     ]
   ],
   'turkish_aviation' => [
@@ -2844,10 +2844,19 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
         </div>
         <?php endif; ?>
   <?php if (in_array('italy_scholarship', $allowedSidebarItems, true)): ?>
-        <a href="#" class="sidebar-link" onclick="return loadInFrame('italy-scholarship-applications.php', 'ITALIAN FULL FUNDED SCHOLARSHIP 2027')">
+        <a href="#italy_scholarship" class="sidebar-link" onclick="toggleSidebarMenu('italy_scholarship'); return false;">
           <i class="bi bi-mortarboard"></i>
           <span>ITALIAN FULL FUNDED SCHOLARSHIP 2027</span>
+          <i class="bi bi-chevron-down arrow"></i>
         </a>
+        <div class="sidebar-submenu" id="submenu_italy_scholarship">
+          <a href="italy-scholarship-application.php?staff=1" target="_blank" rel="noopener">
+            <i class="bi bi-box-arrow-up-right"></i> Open student form
+          </a>
+          <a href="#" onclick="return loadInFrame('italy-scholarship-applications.php', 'Italy Scholarship Applications')">
+            <i class="bi bi-list-ul"></i> View applications
+          </a>
+        </div>
   <?php endif; ?>
   <?php if (in_array('turkish_aviation', $allowedSidebarItems, true)): ?>
         <a href="#turkish_aviation" class="sidebar-link" onclick="toggleSidebarMenu('turkish_aviation')">
