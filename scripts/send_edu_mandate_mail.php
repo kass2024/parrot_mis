@@ -30,42 +30,45 @@ foreach ($receipts as $row) {
     }
 }
 
-try {
-    require_once dirname(__DIR__) . '/helpers/italy_scholarship.php';
-    $italyReceipts = $conn->query(
-        'SELECT id FROM italy_scholarship_applications
-         WHERE receipt_sent_at IS NULL
-         AND (receipt_attempted_at IS NULL OR receipt_attempted_at < NOW() - INTERVAL 10 MINUTE)
-         ORDER BY receipt_attempted_at, id LIMIT 10'
-    )->fetch_all(MYSQLI_ASSOC);
-    foreach ($italyReceipts as $row) {
-        try {
-            italy_scholarship_send_receipt($conn, (int) $row['id']);
-        } catch (Throwable $error) {
-            error_log('Italy Scholarship receipt retry failed for application ' . $row['id'] . ' (' . $error->getCode() . ')');
+require_once dirname(__DIR__) . '/helpers/scholarship_review.php';
+foreach (['italy', 'china'] as $country) {
+    $program = scholarship_program($country);
+    $table = $program['tables'] . '_applications';
+    try {
+        $scholarshipReceipts = $conn->query(
+            "SELECT id FROM {$table}
+             WHERE receipt_sent_at IS NULL
+               AND (receipt_attempted_at IS NULL OR receipt_attempted_at < NOW() - INTERVAL 10 MINUTE)
+             ORDER BY receipt_attempted_at, id LIMIT 10"
+        )->fetch_all(MYSQLI_ASSOC);
+        foreach ($scholarshipReceipts as $row) {
+            try {
+                scholarship_send_receipt($program, $conn, (int) $row['id']);
+            } catch (Throwable $error) {
+                error_log($program['name'] . ' receipt retry failed for application ' . $row['id'] . ' (' . $error->getCode() . ')');
+            }
         }
+    } catch (Throwable $error) {
+        error_log($program['name'] . ' receipt queue lookup failed (' . $error->getCode() . ')');
     }
-} catch (Throwable $error) {
-    error_log('Italy Scholarship receipt queue lookup failed (' . $error->getCode() . ')');
-}
 
-try {
-    require_once dirname(__DIR__) . '/helpers/italy_scholarship_review.php';
-    $italyApprovals = $conn->query(
-        "SELECT id FROM italy_scholarship_applications
-         WHERE status = 'approved' AND emailed_at IS NULL AND approval_recipients IS NOT NULL
-           AND (email_attempted_at IS NULL OR email_attempted_at < NOW() - INTERVAL 10 MINUTE)
-         ORDER BY email_attempted_at, id LIMIT 10"
-    )->fetch_all(MYSQLI_ASSOC);
-    foreach ($italyApprovals as $row) {
-        try {
-            italy_scholarship_review($conn, (int) $row['id'], 0, 'retry');
-        } catch (Throwable $error) {
-            error_log('Italy Scholarship approval retry failed for application ' . $row['id'] . ' (' . $error->getCode() . ')');
+    try {
+        $scholarshipApprovals = $conn->query(
+            "SELECT id FROM {$table}
+             WHERE status = 'approved' AND emailed_at IS NULL AND approval_recipients IS NOT NULL
+               AND (email_attempted_at IS NULL OR email_attempted_at < NOW() - INTERVAL 10 MINUTE)
+             ORDER BY email_attempted_at, id LIMIT 10"
+        )->fetch_all(MYSQLI_ASSOC);
+        foreach ($scholarshipApprovals as $row) {
+            try {
+                scholarship_review($program, $conn, (int) $row['id'], 0, 'retry');
+            } catch (Throwable $error) {
+                error_log($program['name'] . ' approval retry failed for application ' . $row['id'] . ' (' . $error->getCode() . ')');
+            }
         }
+    } catch (Throwable $error) {
+        error_log($program['name'] . ' approval queue lookup failed (' . $error->getCode() . ')');
     }
-} catch (Throwable $error) {
-    error_log('Italy Scholarship approval queue lookup failed (' . $error->getCode() . ')');
 }
 
 $approvals = $conn->query(

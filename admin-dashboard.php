@@ -592,6 +592,13 @@ $cards = [
       'italy-scholarship-applications.php' => 'View applications',
     ]
   ],
+  'china_scholarship' => [
+    'title' => 'CHINESE FULLY FUNDED SCHOLARSHIP 2027',
+    'icon' => 'bi-mortarboard',
+    'links' => [
+      'china-scholarship-applications.php' => 'View applications',
+    ]
+  ],
   'turkish_aviation' => [
     'title' => 'Turkish Aviation Training by UK Company',
     'icon' => 'bi-journal-richtext',
@@ -729,6 +736,7 @@ if (in_array('canada_short_courses', $allowedSidebarItems, true)) {
 if (!$isCompanyScopedHome && $actingCompanyId <= 0
     && (pcvc_is_superadmin_role($role) || pcvc_is_staff_role($role) || pcvc_is_admission_manager_role($role))) {
     $allowedSidebarItems[] = 'italy_scholarship';
+    $allowedSidebarItems[] = 'china_scholarship';
 }
 if (in_array('eci_malta', $allowedSidebarItems, true)) {
     $allowedSidebarItems[] = 'rotman_applications';
@@ -2539,7 +2547,7 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
 
     <?php
     $pcvcSidebarGroups = [
-      'study' => ['all_admissions', 'loan_applications', 'I-20_applications', 'credit_transfer', 'german_language_contracts', 'noble_education', 'malta_courses', 'eci_malta', 'canada_short_courses', 'edu_mandate', 'italy_scholarship', 'turkish_aviation', 'rotman_applications', 'korea_language_applications', 'korea_graduate_applications', 'eterna_school_management', 'contracts', 'student_consent'],
+      'study' => ['all_admissions', 'loan_applications', 'I-20_applications', 'credit_transfer', 'german_language_contracts', 'noble_education', 'malta_courses', 'eci_malta', 'canada_short_courses', 'edu_mandate', 'italy_scholarship', 'china_scholarship', 'turkish_aviation', 'rotman_applications', 'korea_language_applications', 'korea_graduate_applications', 'eterna_school_management', 'contracts', 'student_consent'],
       'work' => ['jobsabrod', 'francophonie_mobility', 'bbls_c16', 'canada_workers', 'employment_opportunities', 'employment_agreement', 'country_work_contract'],
       'visit' => ['visit_study_visa', 'canada_medical', 'korea_event_participation', 'korea_invitation_contracts', 'client_consent', 'immigration_records'],
       'partners' => ['staff_reporting', 'staff_attendance', 'commission_request', 'marketing', 'smart_brochure', 'meeting_invitation', 'refund_requests'],
@@ -2854,6 +2862,21 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
             <i class="bi bi-box-arrow-up-right"></i> Open student form
           </a>
           <a href="#" onclick="return loadInFrame('italy-scholarship-applications.php', 'Italy Scholarship Applications')">
+            <i class="bi bi-list-ul"></i> View applications
+          </a>
+        </div>
+  <?php endif; ?>
+  <?php if (in_array('china_scholarship', $allowedSidebarItems, true)): ?>
+        <a href="#china_scholarship" class="sidebar-link" onclick="toggleSidebarMenu('china_scholarship'); return false;">
+          <i class="bi bi-mortarboard"></i>
+          <span>CHINESE FULLY FUNDED SCHOLARSHIP 2027</span>
+          <i class="bi bi-chevron-down arrow"></i>
+        </a>
+        <div class="sidebar-submenu" id="submenu_china_scholarship">
+          <a href="china-scholarship-application.php?staff=1" target="_blank" rel="noopener">
+            <i class="bi bi-box-arrow-up-right"></i> Open student form
+          </a>
+          <a href="#" onclick="return loadInFrame('china-scholarship-applications.php', 'China Scholarship Applications')">
             <i class="bi bi-list-ul"></i> View applications
           </a>
         </div>

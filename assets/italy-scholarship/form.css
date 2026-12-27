@@ -19,6 +19,7 @@ legend { padding: 0 .45rem 0 0; }
 .scholarship-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .8rem 1.15rem; }
 label { display: block; min-width: 0; font-weight: bold; }
 label[hidden] { display: none; }
+.document-optional { font-size: .85em; font-weight: normal; }
 input:not([type="checkbox"], [type="radio"]) {
     display: block;
     width: 100%;

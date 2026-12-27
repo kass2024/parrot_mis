@@ -3,32 +3,11 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/edu_mandate_review.php';
 
-const ITALY_SCHOLARSHIP_TITLE = 'ITALIAN FULL FUNDED SCHOLARSHIP 2027';
-const ITALY_SCHOLARSHIP_FIELDS = [
-    'full_name' => ['Full name', 'text', 180, 'name'],
-    'birth_date' => ['Date of birth', 'date', 10, 'bday'],
-    'nationality' => ['Nationality', 'text', 100, 'country-name'],
-    'email' => ['Email address', 'email', 254, 'email'],
-    'phone' => ['Phone / WhatsApp', 'tel', 42, 'tel'],
-    'qualification' => ['Highest qualification', 'text', 180, 'off'],
-    'previous_field' => ['Previous field of study', 'text', 180, 'off'],
-];
-const ITALY_SCHOLARSHIP_LEVELS = [
-    'bachelor' => 'Bachelor’s degree related to my previous education',
-    'master' => 'Master’s degree related to my previous education',
-];
-const ITALY_SCHOLARSHIP_DOCUMENTS = [
-    'passport' => ['Valid passport (personal information page)', null],
-    'photo' => ['Recent passport-size photograph', null],
-    'high_school_diploma' => ['High school diploma (Bachelor’s applicants)', 'bachelor'],
-    'bachelor_certificate' => ['Bachelor’s degree certificate (Master’s applicants)', 'master'],
-    'transcripts' => ['Academic transcripts or school/university reports', null],
-    'english_proof' => ['English language proficiency certificate or other accepted proof', null],
-];
-const ITALY_SCHOLARSHIP_DECLARATION = 'I confirm that the information and documents provided are accurate and complete to the best of my knowledge.';
-const ITALY_SCHOLARSHIP_TYPES = ['pdf' => 'application/pdf', 'jpg' => 'image/jpeg', 'png' => 'image/png'];
+require_once __DIR__ . '/scholarship_program.php';
 
-function italy_scholarship_staff(mysqli $conn): array
+const SCHOLARSHIP_FILE_TYPES = ['pdf' => 'application/pdf', 'jpg' => 'image/jpeg', 'png' => 'image/png'];
+
+function scholarship_staff(mysqli $conn): array
 {
     if (empty($_SESSION['id']) && empty($_SESSION['admin_id'])) {
         header('Location: admin-login.php');
@@ -44,45 +23,45 @@ function italy_scholarship_staff(mysqli $conn): array
     return $viewer;
 }
 
-function italy_scholarship_storage(): string
+function scholarship_storage(array $program): string
 {
-    $directory = dirname(edu_mandate_storage_dir()) . '/italy-scholarship';
+    $directory = dirname(edu_mandate_storage_dir()) . '/' . $program['route'];
     if (!is_dir($directory) && !@mkdir($directory, 0700, true) && !is_dir($directory)) {
         throw new RuntimeException('The scholarship document storage is unavailable.');
     }
     return $directory;
 }
 
-function italy_scholarship_temp(): string
+function scholarship_temp(array $program): string
 {
-    $path = tempnam(italy_scholarship_storage(), 'tmp-');
+    $path = tempnam(scholarship_storage($program), 'tmp-');
     if ($path === false) {
         throw new RuntimeException('Could not create a temporary application file.');
     }
     return $path;
 }
 
-function italy_scholarship_invite(mysqli $conn, string $token, bool $lock = false): ?array
+function scholarship_invite(array $program, mysqli $conn, string $token, bool $lock = false): ?array
 {
     if (!preg_match('/^[a-f0-9]{64}$/D', $token)) {
         return null;
     }
     return $conn->execute_query(
-        'SELECT i.id, (i.expires_at > NOW() AND i.revoked_at IS NULL) AS active, a.reference_id
-         FROM italy_scholarship_invites i LEFT JOIN italy_scholarship_applications a ON a.invite_id = i.id
-         WHERE i.token_hash = ?' . ($lock ? ' FOR UPDATE' : ''),
+        "SELECT i.id, (i.expires_at > NOW() AND i.revoked_at IS NULL) AS active, a.reference_id
+         FROM {$program['tables']}_invites i LEFT JOIN {$program['tables']}_applications a ON a.invite_id = i.id
+         WHERE i.token_hash = ?" . ($lock ? ' FOR UPDATE' : ''),
         [hash('sha256', $token)]
     )->fetch_assoc();
 }
 
-function italy_scholarship_text(array $input, string $key): string
+function scholarship_text(array $input, string $key): string
 {
     return is_string($input[$key] ?? null) ? trim($input[$key]) : '';
 }
 
-function italy_scholarship_validate(array $values, string $declaration): void
+function scholarship_validate(array $program, array $values, string $declaration): void
 {
-    foreach (ITALY_SCHOLARSHIP_FIELDS + [
+    foreach ($program['fields'] + [
         'signature' => ['Signature', 'text', 180], 'signed_on' => ['Date', 'date', 10],
     ] as $key => [$label, $type, $length]) {
         $value = $values[$key];
@@ -102,7 +81,7 @@ function italy_scholarship_validate(array $values, string $declaration): void
     if (!preg_match('/^\+?[0-9 ()-]{7,42}$/D', $values['phone']) || strlen(preg_replace('/\D/', '', $values['phone'])) < 7) {
         throw new InvalidArgumentException('Enter a valid phone or WhatsApp number.');
     }
-    if (!isset(ITALY_SCHOLARSHIP_LEVELS[$values['program_level']])) {
+    if (!isset($program['levels'][$values['program_level']])) {
         throw new InvalidArgumentException('Choose your program level.');
     }
     if ($declaration !== '1') {
@@ -110,14 +89,14 @@ function italy_scholarship_validate(array $values, string $declaration): void
     }
 }
 
-function italy_scholarship_store_document(string $label, array $file): string
+function scholarship_store_document(array $program, string $label, array $file): string
 {
     if (($file['error'] ?? null) !== UPLOAD_ERR_OK || !is_string($file['tmp_name'] ?? null) || !is_uploaded_file($file['tmp_name'])) {
         throw new InvalidArgumentException('Upload ' . $label . ' as a PDF, JPG, or PNG up to 8 MB.');
     }
     $source = $file['tmp_name'];
     $bytes = filesize($source);
-    $type = array_search((new finfo(FILEINFO_MIME_TYPE))->file($source), ITALY_SCHOLARSHIP_TYPES, true);
+    $type = array_search((new finfo(FILEINFO_MIME_TYPE))->file($source), SCHOLARSHIP_FILE_TYPES, true);
     if ($bytes === false || $bytes === 0 || $bytes > EDU_MANDATE_MAX_FILE_BYTES || $type === false) {
         throw new InvalidArgumentException('Upload ' . $label . ' as a PDF, JPG, or PNG up to 8 MB.');
     }
@@ -129,7 +108,7 @@ function italy_scholarship_store_document(string $label, array $file): string
     }
 
     $filename = bin2hex(random_bytes(16)) . '.' . $type;
-    $target = italy_scholarship_storage() . '/' . $filename;
+    $target = scholarship_storage($program) . '/' . $filename;
     if ($type === 'pdf') {
         require_once __DIR__ . '/global_document_pdf.php';
         try {
@@ -153,23 +132,27 @@ function italy_scholarship_store_document(string $label, array $file): string
     return $filename;
 }
 
-function italy_scholarship_submit(mysqli $conn, string $token, array $values, array $files, int $staffId = 0): array
+function scholarship_submit(array $program, mysqli $conn, string $token, array $values, array $files, int $staffId = 0, bool $shared = false): array
 {
     $saved = [];
     try {
-        foreach (ITALY_SCHOLARSHIP_DOCUMENTS as $key => [$label, $level]) {
-            if ($level === null || $level === $values['program_level']) {
-                $saved[$key] = italy_scholarship_store_document($label, $files[$key] ?? []);
+        foreach ($program['documents'] as $key => [$label, $levels, $required]) {
+            if ($levels !== [] && !in_array($values['program_level'], $levels, true)) {
+                continue;
+            }
+            $file = $files[$key] ?? [];
+            if ($required || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+                $saved[$key] = scholarship_store_document($program, $label, $file);
             }
         }
         $conn->begin_transaction();
         try {
-            $invite = italy_scholarship_invite($conn, $token, true);
-            if ($staffId > 0 && !$invite) {
+            $invite = scholarship_invite($program, $conn, $token, true);
+            if (($staffId > 0 || $shared) && !$invite) {
                 $conn->execute_query(
-                    "INSERT INTO italy_scholarship_invites (token_hash, label, created_by, expires_at)
-                     VALUES (?, 'Staff entry', ?, NOW())",
-                    [hash('sha256', $token), $staffId]
+                    "INSERT INTO {$program['tables']}_invites (token_hash, label, created_by, expires_at)
+                     VALUES (?, ?, ?, NOW())",
+                    [hash('sha256', $token), $shared ? 'Shared link' : 'Staff entry', $staffId]
                 );
                 $inviteId = (int) $conn->insert_id;
             } elseif (!$invite || !$invite['active'] || $invite['reference_id'] !== null) {
@@ -177,17 +160,17 @@ function italy_scholarship_submit(mysqli $conn, string $token, array $values, ar
             } else {
                 $inviteId = (int) $invite['id'];
             }
-            $reference = 'ITALY27-' . strtoupper(bin2hex(random_bytes(6)));
+            $reference = $program['reference'] . strtoupper(bin2hex(random_bytes(6)));
             $conn->execute_query(
-                'INSERT INTO italy_scholarship_applications
+                "INSERT INTO {$program['tables']}_applications
                  (invite_id, reference_id, full_name, birth_date, nationality, email, phone, qualification, previous_field, program_level, signature, signed_on)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [$inviteId, $reference, $values['full_name'], $values['birth_date'], $values['nationality'],
                     $values['email'], $values['phone'], $values['qualification'], $values['previous_field'],
                     $values['program_level'], $values['signature'], $values['signed_on']]
             );
             $id = (int) $conn->insert_id;
-            $insert = $conn->prepare('INSERT INTO italy_scholarship_documents (application_id, kind, filename) VALUES (?, ?, ?)');
+            $insert = $conn->prepare("INSERT INTO {$program['tables']}_documents (application_id, kind, filename) VALUES (?, ?, ?)");
             foreach ($saved as $key => $filename) {
                 $insert->execute([$id, $key, $filename]);
             }
@@ -199,20 +182,20 @@ function italy_scholarship_submit(mysqli $conn, string $token, array $values, ar
         }
     } catch (Throwable $error) {
         foreach ($saved as $filename) {
-            unlink(italy_scholarship_storage() . '/' . $filename);
+            unlink(scholarship_storage($program) . '/' . $filename);
         }
         throw $error;
     }
 }
 
-function italy_scholarship_application(mysqli $conn, int $id): ?array
+function scholarship_application(array $program, mysqli $conn, int $id): ?array
 {
-    return $conn->execute_query('SELECT * FROM italy_scholarship_applications WHERE id = ?', [$id])->fetch_assoc();
+    return $conn->execute_query("SELECT * FROM {$program['tables']}_applications WHERE id = ?", [$id])->fetch_assoc();
 }
 
-function italy_scholarship_with_lock(mysqli $conn, int $id, callable $work): mixed
+function scholarship_with_lock(array $program, mysqli $conn, int $id, callable $work): mixed
 {
-    $name = 'italy-scholarship:' . substr(hash('sha256', (string) $conn->query('SELECT DATABASE()')->fetch_row()[0]), 0, 20) . ':' . $id;
+    $name = $program['route'] . ':' . substr(hash('sha256', (string) $conn->query('SELECT DATABASE()')->fetch_row()[0]), 0, 20) . ':' . $id;
     if ((int) $conn->execute_query('SELECT GET_LOCK(?, 0)', [$name])->fetch_row()[0] !== 1) {
         return null;
     }
@@ -223,27 +206,42 @@ function italy_scholarship_with_lock(mysqli $conn, int $id, callable $work): mix
     }
 }
 
-function italy_scholarship_send_receipt(mysqli $conn, int $id): void
+function scholarship_send_receipt(array $program, mysqli $conn, int $id): void
 {
-    italy_scholarship_with_lock($conn, $id, static function () use ($conn, $id): void {
-        $row = italy_scholarship_application($conn, $id);
+    scholarship_with_lock($program, $conn, $id, static function () use ($program, $conn, $id): void {
+        $row = scholarship_application($program, $conn, $id);
         if (!$row || $row['receipt_sent_at'] !== null) {
             return;
         }
-        $conn->execute_query('UPDATE italy_scholarship_applications SET receipt_attempted_at = NOW() WHERE id = ?', [$id]);
+        $conn->execute_query("UPDATE {$program['tables']}_applications SET receipt_attempted_at = NOW() WHERE id = ?", [$id]);
         require_once __DIR__ . '/mail_smtp.php';
         $reference = $row['reference_id'];
         $result = sendSMTPMailDetailed(
             $row['email'],
             'Italy scholarship application received · ' . $reference,
             '<p>Hello ' . edu_mandate_html($row['full_name']) . ',</p>'
-                . '<p>We received your Italy Scholarship application for academic year 2027/2028.</p>'
+                . '<p>We received your ' . edu_mandate_html($program['name']) . ' application for academic year 2027/2028.</p>'
                 . '<p>Your reference number is <strong>' . edu_mandate_html($reference) . '</strong>.</p>'
                 . '<p>Parrot Canada Visa Consultant Co. Ltd.</p>',
             [], [], 'edu_mandate_mailer', []
         );
         if ($result['ok']) {
-            $conn->execute_query('UPDATE italy_scholarship_applications SET receipt_sent_at = NOW() WHERE id = ?', [$id]);
+            $conn->execute_query("UPDATE {$program['tables']}_applications SET receipt_sent_at = NOW() WHERE id = ?", [$id]);
         }
     });
+}
+
+function scholarship_shared_token(array $program, mysqli $conn, bool $create = false): string
+{
+    $read = "SELECT shared_token FROM {$program['tables']}_settings WHERE id = 1";
+    $token = $conn->query($read)->fetch_row()[0] ?? '';
+    if ($token !== '' || !$create) {
+        return $token;
+    }
+    $conn->execute_query(
+        "INSERT INTO {$program['tables']}_settings (id, shared_token) VALUES (1, ?)
+         ON DUPLICATE KEY UPDATE shared_token = COALESCE(shared_token, VALUES(shared_token))",
+        [bin2hex(random_bytes(32))]
+    );
+    return $conn->query($read)->fetch_row()[0];
 }
