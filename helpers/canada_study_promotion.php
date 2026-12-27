@@ -8,8 +8,8 @@ function pcvc_canada_study_promotion(string $language): array
     $french = $language === 'fr';
     return [
         'title' => $french
-            ? '7.3A Études au Canada – Tarifs promotionnels'
-            : '7.3A Study in Canada – Promotional Fee Structure',
+            ? '7.4 Études au Canada – Tarifs promotionnels'
+            : '7.4 Study in Canada – Promotional Fee Structure',
         'lines' => $french ? [
             'Frais d’inscription et de dossier : CAD 450 (à payer).',
             'Frais de service : CAD 2,050, entièrement offerts.',

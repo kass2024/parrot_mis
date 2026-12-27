@@ -15,7 +15,7 @@ function pcvc_tcf_coaching_packages(string $language = 'en'): array
         ? ['À payer avant le début du coaching.', 'À payer 72 heures avant de passer l’examen du TCF Canada.']
         : ['Payable before starting the coaching.', 'Payable 72 hours before taking the TCF Canada examination.'];
 
-    $section = '7.13';
+    $section = '7.14';
     $currency = 'USD';
     $options = [
         'p7tcf1' => [2250, $french ? 'Formule 1 : connaissances de base en français' : 'Package 1: Basic French knowledge'],

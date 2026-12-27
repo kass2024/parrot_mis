@@ -1309,7 +1309,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p76')">
-    7.4 <?= pcvc_country_flag('ca') ?>  Canada – Diplômé du secondaire (avec prêt)
+    7.5 <?= pcvc_country_flag('ca') ?>  Canada – Diplômé du secondaire (avec prêt)
   </label>
   <div id="p76" class="package-details">
     ➤ Frais d’inscription et de dossier : CAD 450<br>
@@ -1336,7 +1336,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p77loa')">
-    7.5 <?= pcvc_country_flag('ca') ?>  Études au Canada avec lettre d’admission (sans consultation d’avocat)
+    7.6 <?= pcvc_country_flag('ca') ?>  Études au Canada avec lettre d’admission (sans consultation d’avocat)
   </label>
   <div id="p77loa" class="package-details">
     ➤ Frais d’inscription au système : 225 CAD<br>
@@ -1352,7 +1352,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p77loalawyer')">
-    7.6 <?= pcvc_country_flag('ca') ?>  Études au Canada avec lettre d’admission (avec consultation d’avocat)
+    7.7 <?= pcvc_country_flag('ca') ?>  Études au Canada avec lettre d’admission (avec consultation d’avocat)
   </label>
   <div id="p77loalawyer" class="package-details">
     ➤ Frais d’inscription au système : 225 CAD<br>
@@ -1369,7 +1369,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p714')">
-    7.7 COURS DE COURTE DURÉE – CANADA
+    7.8 COURS DE COURTE DURÉE – CANADA
   </label>
   <div id="p714" class="package-details">
     ➤ Frais d’inscription et de dossier : 450 CAD (remboursables si l’admission n’est pas obtenue dans les 2 semaines)<br>
@@ -1395,7 +1395,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p719')">
-    7.8 <?= pcvc_country_flag('ca') ?>  Études au secondaire au Canada (sans prêt)
+    7.9 <?= pcvc_country_flag('ca') ?>  Études au secondaire au Canada (sans prêt)
   </label>
   <div id="p719" class="package-details">
     ➤ Frais d’inscription et de dossier : 450 CAD (remboursables si l’admission n’est pas obtenue dans un délai de 4 mois).<br>
@@ -1419,7 +1419,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p720')">
-    7.9 <?= pcvc_country_flag('ca') ?>  Études au primaire au Canada (sans prêt)
+    7.10 <?= pcvc_country_flag('ca') ?>  Études au primaire au Canada (sans prêt)
   </label>
   <div id="p720" class="package-details">
     ➤ Frais d’inscription et de dossier : 450 CAD (remboursables si l’admission n’est pas obtenue dans un délai de 4 mois).<br>
@@ -1444,7 +1444,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p710')">
-    7.10 <?= pcvc_country_flag('ca') ?>  Visa de visiteur pour le Canada
+    7.11 <?= pcvc_country_flag('ca') ?>  Visa de visiteur pour le Canada
   </label>
   <div id="p710" class="package-details">
     ➤ Documents et lettre d’invitation : 1 000 USD<br>
@@ -1460,7 +1460,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p710b')">
-    7.11 <?= pcvc_country_flag('ca') ?>  Visa de visiteur pour le Canada – avec lettre d’invitation
+    7.12 <?= pcvc_country_flag('ca') ?>  Visa de visiteur pour le Canada – avec lettre d’invitation
   </label>
   <div id="p710b" class="package-details">
     ➤ Lettre d’invitation : déjà fournie par le demandeur<br>
@@ -1477,7 +1477,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p710promo')">
-    7.12 <?= pcvc_country_flag('ca') ?>  Visiter le Canada avec invitation, tarif promotionnel
+    7.13 <?= pcvc_country_flag('ca') ?>  Visiter le Canada avec invitation, tarif promotionnel
   </label>
   <div id="p710promo" class="package-details">
     ➤ Frais de lettre d’invitation : 360 CAD<br>
@@ -1495,7 +1495,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p716')">
-    7.14 ÉVALUATION WES – ÉQUIVALENCE INTERNATIONALE
+    7.15 ÉVALUATION WES – ÉQUIVALENCE INTERNATIONALE
   </label>
   <div id="p716" class="package-details">
     <strong>1. Honoraires professionnels : 200 CAD</strong><br>
@@ -1515,7 +1515,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p717')">
-    7.15 ACCOMPAGNEMENT GARANTI POUR L’ÉVALUATION
+    7.16 ACCOMPAGNEMENT GARANTI POUR L’ÉVALUATION
   </label>
   <div id="p717" class="package-details">
     <strong>1. Honoraires professionnels : 200 CAD</strong><br>
@@ -1536,7 +1536,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p71')">
-    7.16 <?= pcvc_country_flag('us') ?>  Études aux États-Unis (avec prêt)
+    7.17 <?= pcvc_country_flag('us') ?>  Études aux États-Unis (avec prêt)
   </label>
   <div id="p71" class="package-details">
     ✔ Accompagnement à l’admission<br>
@@ -1552,7 +1552,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p72')">
-    7.17 <?= pcvc_country_flag('us') ?>  Études aux États-Unis (sans prêt)
+    7.18 <?= pcvc_country_flag('us') ?>  Études aux États-Unis (sans prêt)
   </label>
   <div id="p72" class="package-details">
     ✔ Accompagnement à l’admission<br>
@@ -1566,7 +1566,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p711')">
-    7.18 <?= pcvc_country_flag('us') ?>  Visa de visiteur pour les États-Unis
+    7.19 <?= pcvc_country_flag('us') ?>  Visa de visiteur pour les États-Unis
   </label>
   <div id="p711" class="package-details">
     ➤ Documents et lettre d’invitation : 1 000 USD<br>
@@ -1578,7 +1578,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p73')">
-    7.19 <?= pcvc_country_flag('eu') ?>  Études en Europe (sans prêt)
+    7.20 <?= pcvc_country_flag('eu') ?>  Études en Europe (sans prêt)
   </label>
   <div id="p73" class="package-details">
     ➤ Frais d’inscription et de dossier : EUR 250 (remboursables si l’admission n’est pas obtenue dans les 4 mois)<br>
@@ -1591,7 +1591,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p712')">
-    7.20 <?= pcvc_country_flag('eu') ?>  Visa de visiteur pour l’Europe
+    7.21 <?= pcvc_country_flag('eu') ?>  Visa de visiteur pour l’Europe
   </label>
   <div id="p712" class="package-details">
     ➤ Documents et lettre d’invitation : 600 €<br>
@@ -1603,7 +1603,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p718')">
-    7.21 🇲🇹 Cours professionnels à Malte – pays européen de l’espace Schengen
+    7.22 🇲🇹 Cours professionnels à Malte – pays européen de l’espace Schengen
   </label>
   <div id="p718" class="package-details">
     ➤ Frais d’inscription et de dossier : 250 EUR<br>
@@ -1631,7 +1631,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p77')">
-    7.22 <?= pcvc_country_flag('kr') ?>  Études en Corée du Sud (autofinancées)
+    7.23 <?= pcvc_country_flag('kr') ?>  Études en Corée du Sud (autofinancées)
   </label>
   <div id="p77" class="package-details">
     ➤ Frais d’inscription et de suivi du dossier : 500 USD (à payer avant le début de l’admission ; remboursables si la lettre d’admission n’est pas obtenue)<br>
@@ -1646,7 +1646,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p721')">
-    7.23 <?= pcvc_country_flag('kr') ?>  Études de langue coréenne en Corée du Sud (autofinancées)
+    7.24 <?= pcvc_country_flag('kr') ?>  Études de langue coréenne en Corée du Sud (autofinancées)
   </label>
   <div id="p721" class="package-details">
     Durée du programme : 6 mois ou 1 an.<br>
@@ -1659,7 +1659,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p78')">
-    7.24 <?= pcvc_country_flag('kr') ?>  Visa de visiteur pour la Corée du Sud
+    7.25 <?= pcvc_country_flag('kr') ?>  Visa de visiteur pour la Corée du Sud
   </label>
   <div id="p78" class="package-details">
     ➤ Frais d’inscription et de dossier : USD 500<br>
@@ -1671,7 +1671,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p713')">
-    7.25 Visa de visiteur pour l’Asie
+    7.26 Visa de visiteur pour l’Asie
   </label>
   <div id="p713" class="package-details">
     ➤ Documents et lettre d’invitation : 800 USD<br>
@@ -1683,7 +1683,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p79')">
-    7.26 Transfert de crédits (baccalauréat, maîtrise, doctorat)
+    7.27 Transfert de crédits (baccalauréat, maîtrise, doctorat)
   </label>
   <div id="p79" class="package-details">
     ➤ Baccalauréat : 920 USD<br>
@@ -1695,7 +1695,7 @@ button {
 <div class="package-item">
   <label class="package-label">
     <input type="radio" name="package" onclick="showPkg('p715')">
-    7.27 DOCTORAT AU CANADA, AUX ÉTATS-UNIS, EN EUROPE ET EN ASIE
+    7.28 DOCTORAT AU CANADA, AUX ÉTATS-UNIS, EN EUROPE ET EN ASIE
   </label>
   <div id="p715" class="package-details">
     ➤ Frais d’inscription et de dossier pour le Canada : 500 CAD (remboursables si l’admission n’est pas obtenue dans les 9 mois)<br>
