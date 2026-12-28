@@ -49,6 +49,7 @@ if (empty($_SESSION['applicant_add_csrf'])) {
     $_SESSION['applicant_add_csrf'] = bin2hex(random_bytes(16));
 }
 $applicantAddCsrf = (string) $_SESSION['applicant_add_csrf'];
+$_SESSION['admission_mail_csrf'] ??= bin2hex(random_bytes(32));
 $applicantAddFlash = $_SESSION['applicant_add_flash'] ?? null;
 unset($_SESSION['applicant_add_flash']);
 
@@ -1725,6 +1726,7 @@ if ($uq) {
         <div class="modal-body">
           <input type="hidden" name="student_id" id="modal_student_id">
           <input type="hidden" name="table" id="modal_table">
+          <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['admission_mail_csrf'], ENT_QUOTES, 'UTF-8') ?>">
 
           <div class="mb-3">
             <label class="form-label">Email</label>

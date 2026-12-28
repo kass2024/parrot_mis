@@ -1,258 +1,188 @@
 <?php
-/**
- * Send one email with multiple admission PDFs (one per selected university).
- * POST: student_id, table, email, university_id[] (parallel), letters[] (PDF files)
- */
+declare(strict_types=1);
+
+/** Email the admission letters and retain a copy on the application. */
 header('Content-Type: text/plain; charset=UTF-8');
+session_start();
 
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/helpers/admission_report.php';
 require_once __DIR__ . '/helpers/mailer.php';
 
 use PHPMailer\PHPMailer\Exception as MailException;
 
-$id    = (int) ($_POST['student_id'] ?? 0);
-$table = preg_replace('/[^a-zA-Z0-9_]/', '', (string) ($_POST['table'] ?? ''));
-$email = trim((string) ($_POST['email'] ?? ''));
-
-$allowed_tables = ['student_applications', 'malta_applications', 'turkey_applications'];
-
-if ($id < 1 || $table === '' || !in_array($table, $allowed_tables, true)) {
-    exit('Invalid input');
+$expected = $_SESSION['admission_mail_csrf'] ?? '';
+$submitted = $_POST['csrf'] ?? null;
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' || $expected === '' || !is_string($submitted) || !hash_equals($expected, $submitted)) {
+    http_response_code(403);
+    exit('Refresh Applicants Management and try again.');
 }
+$viewer = pcvc_application_report_viewer($conn);
 
-if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-    exit('Invalid email address');
+$id = filter_var($_POST['student_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+$table = is_string($_POST['table'] ?? null) ? $_POST['table'] : '';
+$email = is_string($_POST['email'] ?? null) ? trim($_POST['email']) : '';
+if (!$id || !isset(PCVC_ADMISSION_SOURCES[$table])) {
+    exit('Choose a valid application.');
 }
-
-$uniIds = isset($_POST['university_id']) ? (array) $_POST['university_id'] : [];
-if (!isset($_FILES['letters'])) {
-    exit('No admission files uploaded');
+$allowed = $viewer['id'] > 0 && $viewer['role'] !== '' && stripos($viewer['role'], 'university') === false && (
+    $table === 'student_applications'
+        ? pcvc_viewer_can_see_application($conn, $id, $viewer)
+        : pcvc_admission_report_can_view($viewer)
+);
+if (!$allowed) {
+    http_response_code(403);
+    exit('You do not have access to this application.');
 }
+$uploader = (int) ($_SESSION['id'] ?? $_SESSION['admin_id'] ?? 0);
+session_write_close();
 
-$files = $_FILES['letters'];
-if (!is_array($files['name'] ?? null)) {
-    exit('Invalid file upload format');
-}
-
-/** @var array<int, array{uid:int, name:string, path:string, attach:string}> */
-$admissions = [];
-$nInputs = max(count($uniIds), count($files['name']));
-
-for ($i = 0; $i < $nInputs; $i++) {
-    $uid = (int) ($uniIds[$i] ?? 0);
-    $err = (int) ($files['error'][$i] ?? UPLOAD_ERR_NO_FILE);
-
-    if ($uid < 1 && $err === UPLOAD_ERR_NO_FILE) {
-        continue;
-    }
-
-    if ($uid < 1) {
-        exit('Each admission letter needs a university selected.');
-    }
-
-    if ($err !== UPLOAD_ERR_OK) {
-        exit('PDF upload failed (error code ' . $err . '). Try again or use a smaller file.');
-    }
-
-    $tmp = (string) ($files['tmp_name'][$i] ?? '');
-    $origName = (string) ($files['name'][$i] ?? 'letter.pdf');
-
-    if ($tmp === '' || !is_uploaded_file($tmp)) {
-        exit('Invalid upload for one of the PDF files.');
-    }
-
-    $mime = '';
-    if (function_exists('finfo_open')) {
-        $fi = finfo_open(FILEINFO_MIME_TYPE);
-        if ($fi) {
-            $mime = (string) finfo_file($fi, $tmp);
-            finfo_close($fi);
-        }
-    }
-    if ($mime !== '' && stripos($mime, 'pdf') === false && $mime !== 'application/octet-stream') {
-        exit('Only PDF files are allowed for admission letters.');
-    }
-
-    $uploadDir = __DIR__ . '/admission_letters/';
-    if (!is_dir($uploadDir)) {
-        mkdir($uploadDir, 0777, true);
-    }
-    $filename = uniqid('admission_', true) . '.pdf';
-    $filepath = $uploadDir . $filename;
-
-    if (!move_uploaded_file($tmp, $filepath)) {
-        exit('Failed to save one of the uploaded letters on the server.');
-    }
-
-    $stmtU = $conn->prepare('SELECT name FROM universities WHERE id = ? LIMIT 1');
-    if (!$stmtU) {
-        exit('Database error loading universities.');
-    }
-    $stmtU->bind_param('i', $uid);
-    $stmtU->execute();
-    $stmtU->bind_result($uniName);
-    if (!$stmtU->fetch()) {
-        $stmtU->close();
-        @unlink($filepath);
-        exit('Unknown university selected (ID ' . $uid . ').');
-    }
-    $stmtU->close();
-
-    $safeBase = preg_replace('/[^a-zA-Z0-9_\-\s]/', '_', pathinfo($origName, PATHINFO_FILENAME));
-    $safeBase = trim(preg_replace('/_+/', '_', $safeBase), '_');
-    if ($safeBase === '') {
-        $safeBase = 'Admission';
-    }
-    $attachName = $safeBase . '_' . preg_replace('/[^\w\-]/', '_', $uniName) . '.pdf';
-    if (strlen($attachName) > 180) {
-        $attachName = substr($attachName, 0, 180) . '.pdf';
-    }
-
-    $admissions[] = [
-        'uid' => $uid,
-        'name' => $uniName,
-        'path' => $filepath,
-        'attach' => $attachName,
-    ];
-}
-
-if (count($admissions) < 1) {
-    exit('Add at least one university and attach its PDF letter.');
-}
-
-// Fetch student name and program
-if ($table === 'student_applications') {
-    $stmt = $conn->prepare('SELECT first_name, last_name, masters_program FROM student_applications WHERE id = ?');
-} elseif ($table === 'malta_applications') {
-    $stmt = $conn->prepare('SELECT name AS first_name, surname AS last_name, degree_program AS masters_program FROM malta_applications WHERE id = ?');
-} else {
-    $stmt = $conn->prepare('SELECT first_name, last_name, NULL AS masters_program FROM turkey_applications WHERE id = ?');
-}
-
-if (!$stmt) {
-    foreach ($admissions as $a) {
-        @unlink($a['path']);
-    }
-    exit('Database error.');
-}
-
-$stmt->bind_param('i', $id);
-$stmt->execute();
-$stmt->bind_result($firstName, $lastName, $program);
-if (!$stmt->fetch()) {
-    $stmt->close();
-    foreach ($admissions as $a) {
-        @unlink($a['path']);
-    }
+$fields = match ($table) {
+    'student_applications' => 'first_name, last_name, masters_program',
+    'malta_applications' => 'name AS first_name, surname AS last_name, degree_program AS masters_program',
+    'turkey_applications' => 'first_name, last_name, NULL AS masters_program',
+};
+$row = $conn->execute_query("SELECT {$fields}, email FROM {$table} WHERE id = ?", [$id])->fetch_assoc();
+if (!$row) {
     exit('Application record not found.');
 }
-$stmt->close();
-
-$studentName = trim($firstName . ' ' . $lastName);
-
-$uniListHtml = '';
-foreach ($admissions as $a) {
-    $uniListHtml .= '<li><strong>' . htmlspecialchars($a['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</strong></li>';
+if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strcasecmp($email, trim((string) $row['email'])) !== 0) {
+    exit('Confirm the applicant email in Applicants Management and try again.');
 }
 
-$programHtml = $program
-    ? '<p>Program context: <em>' . htmlspecialchars((string) $program, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</em></p>'
-    : '';
+$universityIds = $_POST['university_id'] ?? [];
+$files = $_FILES['letters'] ?? [];
+if (!is_array($universityIds) || !is_array($files['error'] ?? null)) {
+    exit('Add a university and attach its PDF admission letter.');
+}
 
 xander_load_env_file();
 if (xander_env_get('SMTP_PASSWORD') === '') {
-    foreach ($admissions as $a) {
-        @unlink($a['path']);
-    }
-    error_log('Admission email failed: SMTP_PASSWORD is not set in .env');
-    exit('Email is not configured. Set SMTP_PASSWORD in .env and try again.');
+    error_log('Admission email failed: SMTP_PASSWORD is not configured.');
+    exit('The admission email service is not configured.');
 }
 
+$admissions = [];
+$committed = false;
+$transaction = false;
+
 try {
+    $directory = pcvc_admission_letter_directory();
+    if (!is_dir($directory) && !@mkdir($directory, 0700, true) && !is_dir($directory)) {
+        throw new RuntimeException('Admission letter storage is unavailable.');
+    }
+    $university = $conn->prepare('SELECT name FROM universities WHERE id = ?');
+    $mime = new finfo(FILEINFO_MIME_TYPE);
+    $inputs = max(count($universityIds), count($files['error']));
+    for ($index = 0; $index < $inputs; $index++) {
+        $uid = (int) ($universityIds[$index] ?? 0);
+        $error = $files['error'][$index] ?? UPLOAD_ERR_NO_FILE;
+        if ($uid < 1 && $error === UPLOAD_ERR_NO_FILE) {
+            continue;
+        }
+        if ($uid < 1) {
+            throw new InvalidArgumentException('Each admission letter needs a university selected.');
+        }
+        $temporary = $files['tmp_name'][$index] ?? null;
+        if ($error !== UPLOAD_ERR_OK || !is_string($temporary) || !is_uploaded_file($temporary)) {
+            throw new InvalidArgumentException('Upload a PDF admission letter for each selected university.');
+        }
+        if ($mime->file($temporary) !== 'application/pdf') {
+            throw new InvalidArgumentException('Only PDF files are allowed for admission letters.');
+        }
+        $university->execute([$uid]);
+        $name = $university->get_result()->fetch_column();
+        if (!is_string($name) || $name === '') {
+            throw new InvalidArgumentException('Choose a valid university for each admission letter.');
+        }
+
+        $original = (string) ($files['name'][$index] ?? '');
+        $original = preg_replace('/[^a-zA-Z0-9 _-]+/', '_', pathinfo($original, PATHINFO_FILENAME)) ?? '';
+        $safeUniversity = preg_replace('/[^a-zA-Z0-9_-]+/', '_', $name) ?: 'university';
+        $attachment = substr(trim($original, ' _') ?: 'Admission', 0, 85) . '_' . substr($safeUniversity, 0, 85) . '.pdf';
+        $storage = bin2hex(random_bytes(16)) . '.pdf';
+        $path = $directory . '/' . $storage;
+        if (!move_uploaded_file($temporary, $path)) {
+            throw new RuntimeException('Could not save an uploaded admission letter.');
+        }
+        $admissions[] = [
+            'name' => $name, 'path' => $path, 'attachment' => $attachment, 'storage' => $storage,
+        ];
+    }
+    if ($admissions === []) {
+        throw new InvalidArgumentException('Add at least one university and attach its PDF letter.');
+    }
+
+    $name = trim($row['first_name'] . ' ' . $row['last_name']);
+    $h = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $universities = '';
+    foreach ($admissions as $admission) {
+        $universities .= '<li><strong>' . $h($admission['name']) . '</strong></li>';
+    }
+    $program = $row['masters_program'] ? '<p>Program context: <em>' . $h($row['masters_program']) . '</em></p>' : '';
+
     $mail = app_admission_mailer();
-    $mail->addAddress($email, $studentName);
-
+    $mail->addAddress($email, $name);
     $count = count($admissions);
-    $subjectBase = $count > 1
-        ? "Your admission letters ($count universities)"
-        : ('Your admission letter — ' . $admissions[0]['name']);
-    $mail->Subject = '=?UTF-8?B?' . base64_encode($subjectBase) . '?=';
-
-    $mail->Body = '
-        <p>Dear ' . htmlspecialchars($studentName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . ',</p>
-        <p>Congratulations! You have been <strong>admitted</strong> to the following institution(s):</p>
-        <ul>' . $uniListHtml . '</ul>
-        ' . $programHtml . '
-        <p>Please find your official admission letter(s) attached to this email.</p>
-        <p>If you have any questions, feel free to reach out.</p>
-        <p>Warm regards,<br><strong>Parrot Canada Visa Consultant Team</strong></p>
-    ';
-
-    foreach ($admissions as $a) {
-        $mail->addAttachment($a['path'], $a['attach']);
+    $mail->Subject = $count > 1 ? "Your admission letters ({$count} universities)" : 'Your admission letter — ' . $admissions[0]['name'];
+    $mail->Body = '<p>Dear ' . $h($name) . ',</p>'
+        . '<p>Congratulations! You have been <strong>admitted</strong> to the following institution(s):</p>'
+        . '<ul>' . $universities . '</ul>' . $program
+        . '<p>Please find your official admission letter(s) attached to this email.</p>'
+        . '<p>If you have any questions, feel free to reach out.</p>'
+        . '<p>Warm regards,<br><strong>Parrot Canada Visa Consultant Team</strong></p>';
+    foreach ($admissions as $admission) {
+        $mail->addAttachment($admission['path'], $admission['attachment']);
     }
 
-    $mail->send();
-
-    // Mark applicant as admitted only after the email is sent successfully.
-    $allFlags = [
-        'incomplete_app', 'submitted', 'sent_to_platform', 'app_paid', 'admit', 'caq', 'i20_sent', 'sevis_paid',
-        'visa_scheduled', 'visa_approved', 'enrolled', 'addn_doc', 'deny', 'app_start',
-    ];
-    $existing = [];
-    foreach ($allFlags as $f) {
-        $chk = $conn->query("SHOW COLUMNS FROM `$table` LIKE '" . $conn->real_escape_string($f) . "'");
-        if ($chk && $chk->num_rows > 0) {
-            $existing[] = $f;
-        }
+    $columns = array_column($conn->query("SHOW COLUMNS FROM {$table}")->fetch_all(MYSQLI_ASSOC), 'Field');
+    $reset = array_intersect(pcvc_application_status_priority(), $columns);
+    if (!in_array('admit', $reset, true)) {
+        throw new RuntimeException('The Admit status is unavailable.');
     }
-    if ($existing === []) {
-        foreach ($admissions as $a) {
-            @unlink($a['path']);
-        }
-        exit('Email sent, but status columns are missing.');
+    $assignments = array_map(static fn (string $flag): string => $flag . ($flag === 'admit' ? ' = 1' : ' = 0'), $reset);
+    $conn->begin_transaction();
+    $transaction = true;
+    $locked = $conn->execute_query("SELECT email FROM {$table} WHERE id = ? FOR UPDATE", [$id])->fetch_row();
+    if (!$locked || strcasecmp($email, trim((string) $locked[0])) !== 0) {
+        throw new InvalidArgumentException('The application changed. Refresh Applicants Management and try again.');
     }
-    $resetFlags = implode(', ', array_map(static fn ($f) => "`$f` = 0", $existing));
-    $updateSQL = "UPDATE `$table` SET $resetFlags, `admit` = 1 WHERE id = ?";
-    $stmtUp = $conn->prepare($updateSQL);
-    if (!$stmtUp) {
-        foreach ($admissions as $a) {
-            @unlink($a['path']);
-        }
-        error_log('Admission email sent but DB update prepare failed: ' . $conn->error);
-        exit('Email sent, but failed to update applicant status. Please refresh and check the record.');
+    $save = $conn->prepare(
+        'INSERT INTO applicant_admission_letters (application_source, application_id, university_name, original_name, storage_name, uploaded_by)
+         VALUES (?, ?, ?, ?, ?, ?)'
+    );
+    foreach ($admissions as $admission) {
+        $save->execute([$table, $id, $admission['name'], $admission['attachment'], $admission['storage'], $uploader]);
     }
-    $stmtUp->bind_param('i', $id);
-    if (!$stmtUp->execute()) {
-        $stmtUp->close();
-        foreach ($admissions as $a) {
-            @unlink($a['path']);
-        }
-        error_log('Admission email sent but DB update failed: ' . $conn->error);
-        exit('Email sent, but failed to update applicant status. Please refresh and check the record.');
+    if (!$mail->send()) {
+        throw new RuntimeException('The admission email could not be sent.');
     }
-    $stmtUp->close();
-
-    foreach ($admissions as $a) {
-        @unlink($a['path']);
-    }
+    $conn->execute_query("UPDATE {$table} SET " . implode(', ', $assignments) . ' WHERE id = ?', [$id]);
+    $conn->commit();
+    $committed = true;
     echo 'ok';
-} catch (MailException $e) {
-    foreach ($admissions as $a) {
-        @unlink($a['path']);
+} catch (InvalidArgumentException $error) {
+    echo $error->getMessage();
+} catch (MailException $error) {
+    error_log('Admission email failed: ' . $error->getMessage());
+    if (stripos($error->getMessage(), 'authenticate') !== false || stripos($error->getMessage(), '535') !== false) {
+        echo 'The admission email service could not sign in.';
+    } else {
+        echo 'mail_error';
     }
-    $info = $e->getMessage();
-    error_log('Admission email failed: ' . $info);
-
-    if (stripos($info, 'authenticate') !== false || stripos($info, '535') !== false) {
-        exit('Email server login failed. Update SMTP_PASSWORD in .env with the current admission@ mailbox password.');
+} catch (Throwable $error) {
+    error_log('Admission email or archive failed for application ' . $id . ': ' . $error->getCode());
+    echo 'The admission letters could not be sent and saved. Please try again.';
+} finally {
+    if (!$committed) {
+        try {
+            if ($transaction) {
+                $conn->rollback();
+            }
+        } finally {
+            foreach ($admissions as $admission) {
+                @unlink($admission['path']);
+            }
+        }
     }
-
-    exit('mail_error');
-} catch (Throwable $e) {
-    foreach ($admissions as $a) {
-        @unlink($a['path']);
-    }
-    error_log('Admission email failed: ' . $e->getMessage());
-    exit('mail_error');
 }

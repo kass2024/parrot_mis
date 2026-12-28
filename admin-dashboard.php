@@ -2615,6 +2615,12 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
             <i class="bi bi-gear"></i>
             Applicants Management
           </a>
+          <?php if ($actingCompanyId <= 0 && !$isCompanyScopedHome && !pcvc_is_agent_role($role) && stripos($role, 'university') === false): ?>
+          <a href="#" onclick="loadInFrame('admission-report.php', 'Admission Report'); return false;">
+            <i class="bi bi-file-earmark-text"></i>
+            Admission Report
+          </a>
+          <?php endif; ?>
           <a href="#" onclick="loadInFrame('receipt_viewer.php', 'Check Payment Receipt')">
             <i class="bi bi-receipt"></i>
             Check payment Receipt
