@@ -170,12 +170,12 @@ function pcvc_admission_report_letter_groups(mysqli $conn, array $rows): array
     foreach ($sources as $source => $ids) {
         $in = implode(',', $ids);
         $result = $conn->execute_query(
-            "SELECT id, application_id, university_name, storage_name FROM applicant_admission_letters
+            "SELECT id, application_id, university_name, storage_name, pcloud_file_id FROM applicant_admission_letters
              WHERE application_source = ? AND application_id IN ({$in}) ORDER BY id",
             [$source]
         );
         while ($letter = $result->fetch_assoc()) {
-            if (pcvc_admission_letter_path($letter['storage_name']) !== null) {
+            if ($letter['pcloud_file_id'] !== null || pcvc_admission_letter_path($letter['storage_name']) !== null) {
                 $groups[$source][$letter['application_id']][] = $letter;
             }
         }

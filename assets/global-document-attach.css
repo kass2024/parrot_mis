@@ -54,6 +54,14 @@ progress { width: 100%; height: .65rem; accent-color: #217158; }
 .batch.selected, .batch:hover { background: #e3f1e7; border-color: #79a391; }
 .batch span { font-size: .9rem; }
 .batch small, .action-meta { overflow-wrap: anywhere; font-size: .82rem; color: #52675e; }
+.batch-filter { display: grid; grid-template-columns: 1fr 1fr minmax(0, 1.8fr) auto auto; gap: 10px; align-items: end; margin: 14px 0 7px; }
+.batch-filter input { margin-top: 4px; }
+.batch-filter > a { align-self: center; }
+.batch-students h3 { font-size: 1rem; margin: 16px 0 9px; }
+.student-uploads { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); }
+.student-uploads li { display: grid; gap: 4px; align-content: start; padding: 10px; border: 1px solid #d7e5db; border-radius: 8px; overflow-wrap: anywhere; }
+.student-uploads small { color: #52675e; }
+.student-batch-links { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: .84rem; }
 .action-meta { margin: 0; }
 .review { display: grid; gap: 14px; margin-top: 14px; }
 .review button { justify-self: start; }
@@ -73,4 +81,6 @@ dd { margin: 0; overflow-wrap: anywhere; }
     main { width: calc(100% - 24px); margin-top: 12px; }
     .doc-row, .name-fields { grid-template-columns: 1fr; }
     .inline { align-items: stretch; flex-direction: column; }
+    .batch-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .batch-filter label:last-of-type { grid-column: 1 / -1; }
 }

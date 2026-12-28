@@ -6,6 +6,7 @@ require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/helpers/role.php';
 require_once __DIR__ . '/helpers/company_view_as.php';
 require_once __DIR__ . '/helpers/global_document_attach.php';
+require_once __DIR__ . '/helpers/global_document_batch_filter.php';
 
 header('Cache-Control: no-store');
 header('Referrer-Policy: no-referrer');
@@ -42,6 +43,16 @@ $batch = (string)($_GET['batch'] ?? '');
 $batchMatchesLink = $link && ($_SESSION['global_upload_batches'][$batch] ?? null) === (int)$link['id'];
 $reapply = ($_GET['reapply'] ?? '') === '1';
 $error = '';
+$filters = ['query' => [], 'times' => [], 'student' => ''];
+$filterError = '';
+if ($manage && !$public) {
+    try {
+        $filters = pcvc_global_upload_filters($_GET);
+    } catch (DomainException $exception) {
+        $filterError = $exception->getMessage();
+    }
+}
+$batchUrl = static fn(array $params = []): string => '?' . http_build_query($params + $filters['query']);
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && ($_GET['action'] ?? '') === 'report') {
     if ($public ? !$batchMatchesLink : !$manage) {
@@ -153,7 +164,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             throw new DomainException('Choose a valid action.');
         }
-        header('Location: global-document-attach.php' . (preg_match('/^[a-f0-9]{32}$/D', $batch) ? '?batch=' . $batch : ''), true, 303);
+        header('Location: global-document-attach.php' . $batchUrl(preg_match('/^[a-f0-9]{32}$/D', $batch) ? ['batch' => $batch] : []), true, 303);
         exit;
     } catch (DomainException $exception) {
         $error = $exception->getMessage();
@@ -190,15 +201,38 @@ $batchPending = 0;
 $destinations = [];
 $batchPage = filter_var($_GET['batch_page'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 1000000]]) ?: 1;
 $hasMoreBatches = false;
+$studentView = ['students' => [], 'batches' => [], 'unidentified' => 0];
+$showStudents = $filters['query'] !== [] && $filterError === '';
+$studentPage = filter_var($_GET['student_page'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 1;
+$studentPages = 1;
 if (!$public) {
     $links = $conn->query('SELECT id, expires_at FROM global_document_links WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at > NOW()) ORDER BY expires_at IS NULL DESC, id DESC LIMIT 30')->fetch_all(MYSQLI_ASSOC);
     $batchOffset = ($batchPage - 1) * 100;
-    $batches = $conn->query("SELECT batch, SUM(state <> 'split') AS total, MAX(uploaded_at) AS latest,
+    $batchFilters = [];
+    $batchParams = $filters['times'];
+    if ($batchParams) {
+        $batchFilters[] = 'uploaded_at >= ? AND uploaded_at < ?';
+    }
+    if ($showStudents) {
+        $studentView = pcvc_global_upload_students($conn, $filters);
+        $studentPages = max(1, (int)ceil(count($studentView['students']) / 30));
+        $studentPage = min($studentPage, $studentPages);
+    }
+    if ($filters['student'] !== '') {
+        if (!$studentView['batches']) {
+            $batchFilters[] = '1 = 0';
+        } else {
+            $batchFilters[] = 'batch IN (' . implode(',', array_fill(0, count($studentView['batches']), '?')) . ')';
+            array_push($batchParams, ...$studentView['batches']);
+        }
+    }
+    $batchWhere = $batchFilters ? 'WHERE ' . implode(' AND ', $batchFilters) : '';
+    $batches = $filterError !== '' ? [] : $conn->execute_query("SELECT batch, SUM(state <> 'split') AS total, MAX(uploaded_at) AS latest,
         SUM(state IN ('ready','review','processing')) AS pending,
         GROUP_CONCAT(DISTINCT CASE WHEN upload_source = 'shared_link' THEN 'Shared link (no sign-in)'
             ELSE COALESCE(uploaded_by_name, 'Uploader not recorded') END SEPARATOR ', ') AS uploaders
-        FROM global_document_files
-        GROUP BY batch ORDER BY latest DESC, MAX(id) DESC LIMIT 101 OFFSET $batchOffset")->fetch_all(MYSQLI_ASSOC);
+        FROM global_document_files {$batchWhere}
+        GROUP BY batch ORDER BY latest DESC, MAX(id) DESC LIMIT 101 OFFSET $batchOffset", $batchParams)->fetch_all(MYSQLI_ASSOC);
     $hasMoreBatches = count($batches) === 101;
     if ($hasMoreBatches) {
         array_pop($batches);
@@ -299,11 +333,51 @@ $types = pcvc_app_document_types();
             </details><?php endif; ?>
         </section>
         <section class="panel">
-            <div class="link-row"><h2>Upload batches</h2><a href="?<?= $escape(http_build_query(['batch' => $batch, 'batch_page' => $batchPage])) ?>">Refresh</a></div>
-            <?php if (!$batches): ?><p>No upload batches on this page.</p><?php endif; ?>
+            <div class="link-row"><h2>Upload batches</h2><a href="<?= $escape($batchUrl(['batch' => $batch, 'batch_page' => $batchPage, 'student_page' => $studentPage])) ?>">Refresh</a></div>
+            <form method="get" class="batch-filter" aria-label="Filter upload batches">
+                <label>From date (UTC)<input name="from" type="date" value="<?= $escape($filters['query']['from'] ?? '') ?>"></label>
+                <label>Through date (UTC)<input name="to" type="date" value="<?= $escape($filters['query']['to'] ?? '') ?>"></label>
+                <label>Student<input name="student" type="search" maxlength="150" placeholder="Name, email, or reference" value="<?= $escape($filters['student']) ?>"></label>
+                <button>Apply filters</button>
+                <?php if ($showStudents || $filterError !== ''): ?><a href="global-document-attach.php">Clear filters</a><?php endif; ?>
+            </form>
+            <p class="action-meta">Pick one date for a single day, or both dates for an inclusive range.</p>
+            <?php if ($filterError !== ''): ?><p class="message error" role="alert"><?= $escape($filterError) ?></p>
+            <?php elseif (!$batches): ?><p>No upload batches match these filters.</p><?php endif; ?>
+            <?php if ($showStudents): ?>
+            <section class="batch-students" aria-labelledby="batch-students-title">
+                <h3 id="batch-students-title">Students with uploaded documents (<?= count($studentView['students']) ?>)</h3>
+                <?php if (!$studentView['students']): ?><p>No identified students match these filters.</p><?php endif; ?>
+                <?php if ($studentView['unidentified'] && $filters['student'] === ''): ?>
+                    <p class="action-meta"><?= $studentView['unidentified'] ?> document(s) still need an applicant identified.</p>
+                <?php endif; ?>
+                <ul class="student-uploads">
+                    <?php foreach (array_slice($studentView['students'], ($studentPage - 1) * 30, 30) as $student): ?>
+                    <li>
+                        <strong><?= $escape($student['name']) ?></strong>
+                        <?php if ($student['email'] !== ''): ?><small><?= $escape($student['email']) ?></small><?php endif; ?>
+                        <?php if ($student['references']): ?><small><?= $escape(implode(', ', array_keys($student['references']))) ?></small><?php endif; ?>
+                        <small><?= count($student['files']) ?> document(s)<?= $student['pending'] ? ' · ' . count($student['pending']) . ' awaiting a verified match' : '' ?></small>
+                        <div class="student-batch-links">
+                            <?php foreach ($student['batches'] as $studentBatch => $uploaded): ?>
+                                <a href="<?= $escape($batchUrl(['batch' => $studentBatch, 'batch_page' => $batchPage, 'student_page' => $studentPage])) ?>#batch-details"><?= $escape(substr($uploaded, 0, 16)) ?></a>
+                            <?php endforeach; ?>
+                        </div>
+                    </li>
+                    <?php endforeach; ?>
+                </ul>
+                <?php if ($studentPages > 1): ?>
+                    <nav class="report-actions" aria-label="Student upload pages">
+                        <?php if ($studentPage > 1): ?><a href="<?= $escape($batchUrl(['student_page' => $studentPage - 1, 'batch_page' => $batchPage])) ?>#batch-students-title">Previous students</a><?php endif; ?>
+                        <span>Page <?= $studentPage ?> of <?= $studentPages ?></span>
+                        <?php if ($studentPage < $studentPages): ?><a href="<?= $escape($batchUrl(['student_page' => $studentPage + 1, 'batch_page' => $batchPage])) ?>#batch-students-title">Next students</a><?php endif; ?>
+                    </nav>
+                <?php endif; ?>
+            </section>
+            <?php endif; ?>
             <div class="batch-list">
             <?php foreach ($batches as $item): ?>
-                <a class="batch<?= $batch === $item['batch'] ? ' selected' : '' ?>" href="?<?= $escape(http_build_query(['batch' => $item['batch'], 'batch_page' => $batchPage])) ?>">
+                <a class="batch<?= $batch === $item['batch'] ? ' selected' : '' ?>" href="<?= $escape($batchUrl(['batch' => $item['batch'], 'batch_page' => $batchPage, 'student_page' => $studentPage])) ?>#batch-details">
                     <strong><?= $escape($item['latest']) ?></strong><span><?= (int)$item['total'] ?> files · <?= (int)$item['pending'] ?> pending</span>
                     <small><?= $escape($item['uploaders']) ?></small>
                 </a>
@@ -311,13 +385,13 @@ $types = pcvc_app_document_types();
             </div>
             <?php if ($batchPage > 1 || $hasMoreBatches): ?>
             <nav class="report-actions" aria-label="Upload batch pages">
-                <?php if ($batchPage > 1): ?><a href="?batch_page=<?= $batchPage - 1 ?>">Newer batches</a><?php endif; ?>
-                <?php if ($hasMoreBatches): ?><a href="?batch_page=<?= $batchPage + 1 ?>">Older batches</a><?php endif; ?>
+                <?php if ($batchPage > 1): ?><a href="<?= $escape($batchUrl(['batch_page' => $batchPage - 1, 'student_page' => $studentPage])) ?>">Newer batches</a><?php endif; ?>
+                <?php if ($hasMoreBatches): ?><a href="<?= $escape($batchUrl(['batch_page' => $batchPage + 1, 'student_page' => $studentPage])) ?>">Older batches</a><?php endif; ?>
             </nav>
             <?php endif; ?>
         </section>
         <?php if ($groups || $saved || $packets || $processing): ?>
-            <div class="report-actions batch-report-actions">
+            <div class="report-actions batch-report-actions" id="batch-details">
                 <a class="batch-report-link" href="?<?= $escape(http_build_query(['batch' => $batch, 'action' => 'report'])) ?>">Download upload report (PDF)</a>
                 <?php if ($batchPending): ?>
                     <form method="post">
@@ -410,7 +484,7 @@ $types = pcvc_app_document_types();
         <?php endforeach; ?>
         <?php if ($saved): ?>
             <section class="panel"><h2>Processed documents</h2>
-                <?php if (!$reapply): ?><p><a href="?batch=<?= $escape($batch) ?>&amp;reapply=1">Check processed files for more matching applications</a></p><?php endif; ?>
+                <?php if (!$reapply): ?><p><a href="<?= $escape($batchUrl(['batch' => $batch, 'reapply' => 1])) ?>#batch-details">Check processed files for more matching applications</a></p><?php endif; ?>
                 <ul class="file-list"><?php foreach ($saved as $file):
                     $placements = $destinations[(int)$file['id']] ?? [];
                     $file['created_application'] = in_array(1, array_map('intval', array_column($placements, 'created_application')), true);

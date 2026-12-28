@@ -22,23 +22,40 @@ session_write_close();
 if (isset($_GET['letter'])) {
     $id = filter_var($_GET['letter'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     $letter = $id ? $conn->execute_query(
-        'SELECT application_source, application_id, storage_name, original_name FROM applicant_admission_letters WHERE id = ?',
+        'SELECT application_source, application_id, storage_name, original_name, pcloud_file_id, content_sha256
+         FROM applicant_admission_letters WHERE id = ?',
         [$id]
     )->fetch_assoc() : null;
     $path = $letter && isset(PCVC_ADMISSION_SOURCES[$letter['application_source']])
         ? pcvc_admission_letter_path($letter['storage_name']) : null;
-    if ($path === null || !$conn->execute_query(
+    if (!$letter || !isset(PCVC_ADMISSION_SOURCES[$letter['application_source']])
+        || ($path === null && !$letter['pcloud_file_id']) || !$conn->execute_query(
         'SELECT 1 FROM ' . $letter['application_source'] . ' WHERE id = ?', [(int) $letter['application_id']]
     )->fetch_row()) {
         http_response_code(404);
         exit('Admission letter not found.');
     }
+    $cloudPdf = null;
+    if ($path === null) {
+        try {
+            require_once __DIR__ . '/helpers/admission_pcloud.php';
+            $cloudPdf = pcvc_admission_pcloud_read((string)$letter['pcloud_file_id'], (string)$letter['content_sha256']);
+        } catch (Throwable $error) {
+            error_log('Admission PDF retrieval failed for archive ID ' . $id . ': ' . $error->getCode());
+            http_response_code(503);
+            exit('Admission letter storage is temporarily unavailable.');
+        }
+    }
     $name = preg_replace('/[^a-zA-Z0-9 ._-]+/', '_', $letter['original_name']) ?: 'admission-letter.pdf';
     header('Content-Type: application/pdf');
     header('Content-Disposition: attachment; filename="' . $name . '"');
-    header('Content-Length: ' . filesize($path));
+    header('Content-Length: ' . ($cloudPdf === null ? filesize($path) : strlen($cloudPdf)));
     header('X-Content-Type-Options: nosniff');
-    readfile($path);
+    if ($cloudPdf === null) {
+        readfile($path);
+    } else {
+        echo $cloudPdf;
+    }
     exit;
 }
 

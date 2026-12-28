@@ -7,6 +7,7 @@ session_start();
 
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/helpers/admission_report.php';
+require_once __DIR__ . '/helpers/admission_pcloud.php';
 require_once __DIR__ . '/helpers/mailer.php';
 
 use PHPMailer\PHPMailer\Exception as MailException;
@@ -64,6 +65,7 @@ if (xander_env_get('SMTP_PASSWORD') === '') {
 
 $admissions = [];
 $committed = false;
+$mailSent = false;
 $transaction = false;
 
 try {
@@ -113,6 +115,16 @@ try {
         throw new InvalidArgumentException('Add at least one university and attach its PDF letter.');
     }
 
+    foreach ($admissions as $index => $admission) {
+        $admissions[$index]['hash'] = hash_file('sha256', $admission['path']);
+        try {
+            $admissions[$index]['pcloud'] = pcvc_admission_pcloud_upload($admission['path'], $admission['storage']);
+        } catch (Throwable $error) {
+            error_log('Admission pCloud upload failed for application ' . $id . ': ' . $error->getCode());
+            throw new InvalidArgumentException('Could not save the admission letters to pCloud. Try again before sending.');
+        }
+    }
+
     $name = trim($row['first_name'] . ' ' . $row['last_name']);
     $h = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     $universities = '';
@@ -148,15 +160,23 @@ try {
         throw new InvalidArgumentException('The application changed. Refresh Applicants Management and try again.');
     }
     $save = $conn->prepare(
-        'INSERT INTO applicant_admission_letters (application_source, application_id, university_name, original_name, storage_name, uploaded_by)
-         VALUES (?, ?, ?, ?, ?, ?)'
+        'INSERT INTO applicant_admission_letters
+         (application_source, application_id, university_name, original_name, storage_name, uploaded_by, pcloud_file_id, content_sha256)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
     );
+    $archiveIds = [];
     foreach ($admissions as $admission) {
-        $save->execute([$table, $id, $admission['name'], $admission['attachment'], $admission['storage'], $uploader]);
+        $save->execute([$table, $id, $admission['name'], $admission['attachment'], $admission['storage'], $uploader,
+            $admission['pcloud'], $admission['hash']]);
+        $archiveIds[] = (int)$conn->insert_id;
     }
     if (!$mail->send()) {
         throw new RuntimeException('The admission email could not be sent.');
     }
+    $mailSent = true;
+    $archiveList = implode(',', $archiveIds);
+    $conn->execute_query("UPDATE applicant_admission_letters SET sent_at = UTC_TIMESTAMP(), sent_message_id = ?
+        WHERE id IN ({$archiveList})", [$mail->getLastMessageID()]);
     $conn->execute_query("UPDATE {$table} SET " . implode(', ', $assignments) . ' WHERE id = ?', [$id]);
     $conn->commit();
     $committed = true;
@@ -172,7 +192,8 @@ try {
     }
 } catch (Throwable $error) {
     error_log('Admission email or archive failed for application ' . $id . ': ' . $error->getCode());
-    echo 'The admission letters could not be sent and saved. Please try again.';
+    echo $mailSent ? 'The email was sent, but the application archive could not be finalized.'
+        : 'The admission letters could not be sent and saved. Please try again.';
 } finally {
     if (!$committed) {
         try {
@@ -180,8 +201,17 @@ try {
                 $conn->rollback();
             }
         } finally {
-            foreach ($admissions as $admission) {
-                @unlink($admission['path']);
+            if (!$mailSent) {
+                foreach ($admissions as $admission) {
+                    @unlink($admission['path']);
+                    if (isset($admission['pcloud'])) {
+                        try {
+                            pcvc_admission_pcloud_request('deletefile', ['fileid' => $admission['pcloud']]);
+                        } catch (Throwable $error) {
+                            error_log('Could not remove an incomplete pCloud admission archive: ' . $error->getCode());
+                        }
+                    }
+                }
             }
         }
     }
