@@ -30,16 +30,10 @@ $lat      = floatval($_POST['lat'] ?? 0);
 $lng      = floatval($_POST['lng'] ?? 0);
 $is_mock  = intval($_POST['mock'] ?? 0);
 $location = trim($_POST['location'] ?? 'Unknown');
-$timezone = $_POST['timezone'] ?? 'UTC';
-
-date_default_timezone_set(
-    in_array($timezone, timezone_identifiers_list()) ? $timezone : 'UTC'
-);
-
-$now       = date("Y-m-d H:i:s");
-$today     = date("Y-m-d");
-$dayOfWeek = date("w");
-$isWeekend = ($dayOfWeek == 0 || $dayOfWeek == 6);
+$legacyTimezone = pcvc_attendance_legacy_timezone($_POST['timezone'] ?? null);
+$nowUtc = pcvc_attendance_now();
+$now = $nowUtc->format('Y-m-d H:i:s');
+$isWeekend = (int) $nowUtc->format('N') >= 6;
 
 // =============================================================
 // 4. BLOCK FAKE GPS
@@ -103,26 +97,17 @@ if ($distance > $officeRadius) {
 // 8. CHECK-IN LOGIC
 // =============================================================
 if ($action === "checkin") {
-
-    // prevent double check-in
-    $chk = $conn->prepare("SELECT id FROM attendance WHERE admin_id = ? AND date = ?");
-    $chk->bind_param("is", $admin_id, $today);
-    $chk->execute();
-    $chk->store_result();
-
-    if ($chk->num_rows > 0) {
+    try {
+        $saved = pcvc_attendance_record_checkin($conn, $admin_id, $nowUtc, $legacyTimezone, $location, $lat, $lng);
+    } catch (Throwable $error) {
+        error_log('Attendance check-in failed: ' . $error->getCode());
+        echo json_encode(['status' => 'error', 'message' => 'Could not save check-in. Please try again.']);
+        exit;
+    }
+    if (!$saved) {
         echo json_encode(["status" => "error", "message" => "Already checked in"]);
         exit;
     }
-
-    // insert check-in
-    $ins = $conn->prepare("
-        INSERT INTO attendance 
-        (admin_id, date, check_in_time, check_in_location, check_in_lat, check_in_lng)
-        VALUES (?, ?, ?, ?, ?, ?)
-    ");
-    $ins->bind_param("isssdd", $admin_id, $today, $now, $location, $lat, $lng);
-    $ins->execute();
 
     echo json_encode([
         "status" => "success",
@@ -137,26 +122,13 @@ if ($action === "checkin") {
 // =============================================================
 if ($action === "checkout") {
 
-    // get check-in
-    $get = $conn->prepare("SELECT id, check_in_time FROM attendance WHERE admin_id = ? AND date = ?");
-    $get->bind_param("is", $admin_id, $today);
-    $get->execute();
-    $get->bind_result($attendance_id, $check_in_time);
-    $get->fetch();
-    $get->close();
-
-    if (!$check_in_time) {
+    $entry = pcvc_attendance_current_entry($conn, $admin_id, $nowUtc, $legacyTimezone);
+    if ($entry === null) {
         echo json_encode(["status" => "error", "message" => "No check-in found"]);
         exit;
     }
 
-    $checkoutCheck = pcvc_validate_attendance_checkout(
-        $conn,
-        $admin_id,
-        $check_in_time,
-        $now,
-        $today
-    );
+    $checkoutCheck = pcvc_validate_attendance_checkout($conn, $admin_id, $entry, $nowUtc);
 
     if (!$checkoutCheck['ok']) {
         echo json_encode([
@@ -169,10 +141,10 @@ if ($action === "checkout") {
     $checkout = pcvc_attendance_save_checkout(
         $conn,
         $admin_id,
-        (int) $attendance_id,
-        $check_in_time,
-        $now,
-        $today,
+        (int) $entry['id'],
+        $entry['check_in_time'],
+        $nowUtc->setTimezone($entry['started_at']->getTimezone())->format('Y-m-d H:i:s'),
+        $entry['date'],
         $location,
         $lat,
         $lng,
@@ -185,7 +157,7 @@ if ($action === "checkout") {
         exit;
     }
 
-    $notify = pcvc_attendance_notify_after_checkout($conn, $admin_id, $today);
+    $notify = pcvc_attendance_notify_after_checkout($conn, $admin_id, $entry['date']);
 
     $message = $checkout['is_weekend']
         ? 'Weekend checkout recorded.'

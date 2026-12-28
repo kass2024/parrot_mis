@@ -10,6 +10,7 @@ require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/helpers/attendance_checkout.php';
 require_once __DIR__ . '/helpers/daily_attendance_notify.php';
 header("Content-Type: application/json");
+header("Cache-Control: private, no-store");
 
 // =====================================================
 // LOGGER (SILENT, SERVER-SIDE)
@@ -41,14 +42,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         exit;
     }
 
-    $timezone = $_GET['timezone'] ?? 'UTC';
-    if (in_array($timezone, timezone_identifiers_list(), true)) {
-        date_default_timezone_set($timezone);
-    }
-
-    $today = date('Y-m-d');
-    $now   = date('Y-m-d H:i:s');
-    $status = pcvc_attendance_checkout_status($conn, (int) $admin_id, $today, $now);
+    $now = pcvc_attendance_now();
+    $legacyTimezone = pcvc_attendance_legacy_timezone($_GET['timezone'] ?? null);
+    $status = pcvc_attendance_checkout_status($conn, (int) $admin_id, $now, $legacyTimezone);
 
     echo json_encode([
         "success" => true,
@@ -92,18 +88,11 @@ $action   = strtolower(trim($_POST['action'] ?? ''));
 $lat      = (float)($_POST['lat'] ?? 0);
 $lng      = (float)($_POST['lng'] ?? 0);
 $location = trim($_POST['location'] ?? 'Unknown');
-$timezone = $_POST['timezone'] ?? 'UTC';
-$isMock   = (int)($_POST['mock'] ?? 0);
-
-// =====================================================
-// TIMEZONE
-// =====================================================
-if (in_array($timezone, timezone_identifiers_list(), true)) {
-    date_default_timezone_set($timezone);
-}
-
-$now   = date('Y-m-d H:i:s');
-$today = date('Y-m-d');
+$legacyTimezone = pcvc_attendance_legacy_timezone($_POST['timezone'] ?? null);
+$timezone = $legacyTimezone->getName();
+$isMock = (int) ($_POST['mock'] ?? 0);
+$nowUtc = pcvc_attendance_now();
+$now = $nowUtc->format('Y-m-d H:i:s');
 
 log_event("INPUT_RECEIVED", compact(
     'action','lat','lng','location','timezone','isMock'
@@ -188,31 +177,18 @@ if ($distance > $officeRadius) {
 // CHECK-IN
 // =====================================================
 if ($action === 'checkin') {
-
-    $check = $conn->prepare("
-        SELECT id FROM attendance
-        WHERE admin_id = ? AND date = ?
-    ");
-    $check->bind_param("is", $admin_id, $today);
-    $check->execute();
-    $check->store_result();
-
-    if ($check->num_rows > 0) {
+    try {
+        $saved = pcvc_attendance_record_checkin($conn, $admin_id, $nowUtc, $legacyTimezone, $location, $lat, $lng);
+    } catch (Throwable $error) {
+        log_event('CHECKIN_SAVE_FAILED', ['code' => $error->getCode()]);
+        echo json_encode(['success' => false, 'message' => 'Could not save check-in. Please try again.']);
+        exit;
+    }
+    if (!$saved) {
         log_event("CHECKIN_DUPLICATE");
         echo json_encode(["success" => false, "message" => "Already checked in"]);
         exit;
     }
-
-    $stmt = $conn->prepare("
-        INSERT INTO attendance
-        (admin_id, date, check_in_time, check_in_location, check_in_lat, check_in_lng)
-        VALUES (?, ?, ?, ?, ?, ?)
-    ");
-    $stmt->bind_param(
-        "isssdd",
-        $admin_id, $today, $now, $location, $lat, $lng
-    );
-    $stmt->execute();
 
     log_event("CHECKIN_SUCCESS", ["time" => $now]);
 
@@ -230,30 +206,14 @@ if ($action === 'checkin') {
 // =====================================================
 if ($action === 'checkout') {
 
-    $get = $conn->prepare("
-        SELECT id, check_in_time
-        FROM attendance
-        WHERE admin_id = ? AND date = ?
-    ");
-    $get->bind_param("is", $admin_id, $today);
-    $get->execute();
-    $get->bind_result($attendance_id, $check_in_time);
-    $get->fetch();
-    $get->close();
-
-    if (!$check_in_time) {
+    $entry = pcvc_attendance_current_entry($conn, $admin_id, $nowUtc, $legacyTimezone);
+    if ($entry === null) {
         log_event("CHECKOUT_WITHOUT_CHECKIN");
         echo json_encode(["success" => false, "message" => "You must check in first"]);
         exit;
     }
 
-    $checkoutCheck = pcvc_validate_attendance_checkout(
-        $conn,
-        $admin_id,
-        $check_in_time,
-        $now,
-        $today
-    );
+    $checkoutCheck = pcvc_validate_attendance_checkout($conn, $admin_id, $entry, $nowUtc);
 
     if (!$checkoutCheck['ok']) {
         log_event("CHECKOUT_BLOCKED", [
@@ -271,10 +231,10 @@ if ($action === 'checkout') {
     $checkout = pcvc_attendance_save_checkout(
         $conn,
         $admin_id,
-        (int) $attendance_id,
-        $check_in_time,
-        $now,
-        $today,
+        (int) $entry['id'],
+        $entry['check_in_time'],
+        $nowUtc->setTimezone($entry['started_at']->getTimezone())->format('Y-m-d H:i:s'),
+        $entry['date'],
         $location,
         $lat,
         $lng,
@@ -288,7 +248,7 @@ if ($action === 'checkout') {
         exit;
     }
 
-    $notify = pcvc_attendance_notify_after_checkout($conn, $admin_id, $today);
+    $notify = pcvc_attendance_notify_after_checkout($conn, $admin_id, $entry['date']);
 
     log_event('CHECKOUT_SUCCESS', [
         'minutes'  => $checkout['worked_minutes'],

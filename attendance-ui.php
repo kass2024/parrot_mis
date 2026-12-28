@@ -302,6 +302,8 @@ const btnOut = document.getElementById("btnOut");
 const loader = document.getElementById("loader");
 
 let checkoutStatus = null;
+let attendancePending = false;
+let refreshId = 0;
 
 const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -313,24 +315,30 @@ function setStatus(text, cls) {
   statusText.className = "status " + cls;
 }
 
-function enableButtons(enable) {
-  btnIn.disabled = !enable;
-  const canCheckout = enable && checkoutStatus && checkoutStatus.can_checkout;
-  btnOut.disabled = !canCheckout;
+function syncAttendanceButtons() {
+  const ready = gpsReady && insideOffice && !attendancePending && checkoutStatus !== null;
+  btnIn.disabled = !ready || checkoutStatus.checked_in;
+  btnOut.disabled = !ready || !checkoutStatus.can_checkout;
 }
 
-function loadCheckoutStatus() {
-  fetch("attendance-records.php?timezone=" + encodeURIComponent(timezone))
-    .then(r => r.json())
-    .then(res => {
-      if (!res.success || !res.status) return;
-      checkoutStatus = res.status;
-      renderCheckoutHint();
-      if (gpsReady && insideOffice) {
-        enableButtons(true);
-      }
-    })
-    .catch(() => {});
+async function loadCheckoutStatus() {
+  const id = ++refreshId;
+  try {
+    const response = await fetch("attendance-records.php?timezone=" + encodeURIComponent(timezone), {cache: "no-store"});
+    const result = await response.json();
+    if (!response.ok || !result.success || !result.status) throw new Error("Could not load attendance");
+    if (id !== refreshId) return;
+    checkoutStatus = result.status;
+    renderCheckoutHint();
+  } catch {
+    if (id !== refreshId) return;
+    checkoutStatus = null;
+    checkoutHint.className = "checkout-hint warn";
+    checkoutHint.textContent = "Could not refresh attendance. Reopen this page to try again.";
+    checkoutHint.style.display = "block";
+  } finally {
+    syncAttendanceButtons();
+  }
 }
 
 function renderCheckoutHint() {
@@ -341,7 +349,10 @@ function renderCheckoutHint() {
 
   const jobs = checkoutStatus.jobs_completed + " / " + checkoutStatus.jobs_required;
   const hours = (checkoutStatus.elapsed_minutes / 60).toFixed(1);
-  let html = "<strong>Today's jobs completed:</strong> " + jobs;
+  let html = "<strong>Jobs completed:</strong> " + jobs;
+  if (checkoutStatus.work_date) {
+    html += " (" + checkoutStatus.work_date + " UTC)";
+  }
 
   if (checkoutStatus.checked_in) {
     const fullDayHours = checkoutStatus.full_day_hours || 7;
@@ -380,6 +391,9 @@ document.addEventListener("DOMContentLoaded", () => {
   startGPS();
   loadCheckoutStatus();
   setInterval(loadCheckoutStatus, 60000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && !attendancePending) loadCheckoutStatus();
+  });
 });
 
 /* ==============================
@@ -400,7 +414,10 @@ function startGPS() {
       else evaluate();
     },
     () => {
+      gpsReady = false;
+      insideOffice = false;
       setStatus("❌ GPS permission denied", "outside");
+      syncAttendanceButtons();
     },
     {enableHighAccuracy: true}
   );
@@ -429,59 +446,50 @@ function loadOffice() {
 function evaluate() {
   if (!gpsReady || !office) return;
 
-  const dist = Math.round(haversine(lat, lng, office.lat, office.lng));
-  distanceText.innerText = "Distance: " + dist + " m";
+  const dist = haversine(lat, lng, office.lat, office.lng);
+  distanceText.innerText = "Distance: " + Math.round(dist) + " m";
 
   if (dist <= office.radius) {
     insideOffice = true;
     setStatus("✅ Inside Office", "inside");
-    enableButtons(true);
   } else {
     insideOffice = false;
     setStatus("❌ Outside Office", "outside");
-    enableButtons(false);
   }
+  syncAttendanceButtons();
 }
 
 /* ==============================
    SUBMIT
 ================================ */
-function sendAttendance(action) {
-  if (!gpsReady || !insideOffice) return;
+async function sendAttendance(action) {
+  if (action === "checkin" ? btnIn.disabled : btnOut.disabled) return;
 
+  attendancePending = true;
+  refreshId++;
   loader.style.display = "block";
-  enableButtons(false);
-
-  fetch("attendance-records.php", {
-    method: "POST",
-    headers: {"Content-Type": "application/x-www-form-urlencoded"},
-    body: new URLSearchParams({
-      action, lat, lng, location: PCVC_LOCATION_LABEL, timezone, mock: 0
-    })
-  })
-  .then(r => r.json())
-  .then(res => {
-    if (res.success && action === "checkout") {
-      const worked = res.work_label || (res.worked_minutes + " min");
-      const salary = res.salary_label || ("RWF " + Number(res.daily_salary_rwf || res.salary || 0).toLocaleString());
-      let text = (res.message || "Checked out successfully.")
-        + "\n\nTime worked: " + worked
-        + "\nDaily salary: " + salary;
-      if (res.notify && res.notify.email) {
-        text += "\n\nSummary sent to your email.";
-      }
-      alert(text);
-    } else {
-      alert(res.message || (res.success ? "Done." : "Request failed."));
-    }
+  syncAttendanceButtons();
+  let message = "Could not save attendance. Please try again.";
+  try {
+    const response = await fetch("attendance-records.php", {
+      method: "POST",
+      headers: {"Content-Type": "application/x-www-form-urlencoded"},
+      body: new URLSearchParams({
+        action, lat, lng, location: PCVC_LOCATION_LABEL, timezone, mock: 0
+      })
+    });
+    const res = await response.json();
+    message = res.message || (res.success ? "Done." : message);
     logEvent("Attendance " + action, {lat, lng, distance: distanceText.innerText, salary: res.daily_salary_rwf});
-    loadCheckoutStatus();
-  })
-  .catch(() => alert("Network error"))
-  .finally(() => {
+  } catch {
+    message = "Could not confirm attendance. Refresh the page to check its status.";
+  } finally {
+    await loadCheckoutStatus();
+    attendancePending = false;
     loader.style.display = "none";
-    enableButtons(true);
-  });
+    syncAttendanceButtons();
+    alert(message);
+  }
 }
 
 btnIn.onclick = () => sendAttendance("checkin");

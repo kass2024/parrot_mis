@@ -72,7 +72,7 @@ function pcvc_infer_job_completed_at(int $jobId, string $createdAt, string $scre
     if ($path !== '' && preg_match('/job_' . $jobId . '_(\d{10,})_/', $path, $m)) {
         $ts = (int) $m[1];
         if ($ts > 0) {
-            return date('Y-m-d H:i:s', $ts);
+            return gmdate('Y-m-d H:i:s', $ts);
         }
     }
 
@@ -81,7 +81,7 @@ function pcvc_infer_job_completed_at(int $jobId, string $createdAt, string $scre
         return $created;
     }
 
-    return date('Y-m-d H:i:s');
+    return gmdate('Y-m-d H:i:s');
 }
 
 /**
@@ -133,7 +133,7 @@ function pcvc_backfill_job_list_completed_at(mysqli $conn): void
 function pcvc_job_list_mark_completed(mysqli $conn, int $jobId, ?string $completedAt = null): void
 {
     pcvc_ensure_job_list_completed_at($conn);
-    $stamp = $completedAt ?: date('Y-m-d H:i:s');
+    $stamp = $completedAt ?: gmdate('Y-m-d H:i:s');
     $stmt = $conn->prepare("UPDATE job_list SET status = 'completed', completed_at = ? WHERE id = ?");
     if (!$stmt) {
         return;
@@ -143,77 +143,120 @@ function pcvc_job_list_mark_completed(mysqli $conn, int $jobId, ?string $complet
     $stmt->close();
 }
 
-/**
- * Jobs completed on a specific calendar day for one admin (not previous dates).
- */
+/** Count task completions for the UTC work date used by the task submission forms. */
 function pcvc_count_jobs_completed_on_date(mysqli $conn, int $admin_id, string $date): int
 {
     pcvc_ensure_job_list_completed_at($conn);
-    pcvc_backfill_job_list_completed_at($conn);
+    $start = new DateTimeImmutable($date . ' 00:00:00', new DateTimeZone('UTC'));
+    $end = $start->modify('+1 day')->format('Y-m-d H:i:s');
+    $count = (int) $conn->execute_query(
+        "SELECT COUNT(*) FROM job_list
+         WHERE admin_id = ? AND status = 'completed' AND completed_at >= ? AND completed_at < ?",
+        [$admin_id, $start->format('Y-m-d H:i:s'), $end]
+    )->fetch_column();
 
-    $stmt = $conn->prepare("
-        SELECT COUNT(*)
-        FROM job_list
-        WHERE admin_id = ?
-          AND status = 'completed'
-          AND completed_at IS NOT NULL
-          AND DATE(completed_at) = ?
-    ");
-    if (!$stmt) {
-        return 0;
+    $legacy = $conn->execute_query(
+        "SELECT id, created_at, screenshot_path FROM job_list
+         WHERE admin_id = ? AND status = 'completed' AND completed_at IS NULL",
+        [$admin_id]
+    );
+    while ($job = $legacy->fetch_assoc()) {
+        $stamp = pcvc_infer_job_completed_at((int) $job['id'], (string) $job['created_at'], (string) $job['screenshot_path']);
+        if (substr($stamp, 0, 10) === $date) {
+            $count++;
+        }
     }
 
-    $stmt->bind_param('is', $admin_id, $date);
-    $stmt->execute();
-    $stmt->bind_result($count);
-    $stmt->fetch();
-    $stmt->close();
-
-    return (int) $count;
+    return $count;
 }
 
-/**
- * Validate checkout: requires at least 10 jobs completed today.
- *
- * @return array{
- *   ok: bool,
- *   message: string,
- *   jobs_completed: int,
- *   elapsed_minutes: int,
- *   salary_eligible: bool
- * }
- */
-function pcvc_validate_attendance_checkout(
-    mysqli $conn,
-    int $admin_id,
-    string $check_in_time,
-    string $now,
-    string $today
-): array {
-    $jobsCompleted = pcvc_count_jobs_completed_on_date($conn, $admin_id, $today);
-    $elapsedMinutes = max(0, (int) ceil((strtotime($now) - strtotime($check_in_time)) / 60));
-    $jobsRequired = pcvc_daily_job_target($conn, $admin_id);
-    $salaryEligible = $jobsCompleted >= $jobsRequired;
+function pcvc_attendance_now(): DateTimeImmutable
+{
+    return new DateTimeImmutable('now', new DateTimeZone('UTC'));
+}
 
-    if (!$salaryEligible) {
-        return [
-            'ok'              => false,
-            'message'         => sprintf(
-                'Complete at least %d jobs today before checking out. You have completed %d of %d.',
-                $jobsRequired,
-                $jobsCompleted,
-                $jobsRequired
-            ),
-            'jobs_completed'  => $jobsCompleted,
-            'elapsed_minutes' => $elapsedMinutes,
-            'salary_eligible' => false,
-        ];
+function pcvc_attendance_legacy_timezone(mixed $value): DateTimeZone
+{
+    return new DateTimeZone(is_string($value) && in_array($value, timezone_identifiers_list(), true) ? $value : 'UTC');
+}
+
+/** Resolve the active work date, including check-ins saved in a device timezone before the UTC change. */
+function pcvc_attendance_current_entry(mysqli $conn, int $adminId, DateTimeImmutable $now, DateTimeZone $legacyTimezone): ?array
+{
+    $utc = new DateTimeZone('UTC');
+    $utcDate = $now->setTimezone($utc)->format('Y-m-d');
+    $legacyDate = $now->setTimezone($legacyTimezone)->format('Y-m-d');
+    $rows = $conn->execute_query(
+        'SELECT id, date, check_in_time, check_in_timezone, check_out_time FROM attendance
+         WHERE admin_id = ? AND date IN (?, ?) AND check_in_time IS NOT NULL
+         ORDER BY (check_in_timezone IS NOT NULL) DESC, check_in_time DESC, id DESC',
+        [$adminId, $utcDate, $legacyDate]
+    );
+    $legacyEntry = null;
+    while ($row = $rows->fetch_assoc()) {
+        $storedTimezone = $row['check_in_timezone'] === null ? $legacyTimezone : pcvc_attendance_legacy_timezone($row['check_in_timezone']);
+        $started = new DateTimeImmutable($row['check_in_time'], $storedTimezone);
+        $row['started_at'] = $started;
+        $row['work_date'] = $started->setTimezone($utc)->format('Y-m-d');
+        if ($row['work_date'] === $utcDate) {
+            return $row;
+        }
+        // Finish a legacy same-day shift even when its local midnight differs from UTC.
+        if ($row['check_in_timezone'] === null && $row['date'] === $legacyDate && $started <= $now) {
+            $legacyEntry ??= $row;
+        }
     }
 
-    $messages = [];
-    $fullDayThreshold = PCVC_CHECKOUT_FULL_DAY_HOURS * 60;
-    if ($elapsedMinutes >= $fullDayThreshold) {
-        $messages[] = sprintf(
+    return $legacyEntry;
+}
+
+function pcvc_attendance_record_checkin(
+    mysqli $conn,
+    int $adminId,
+    DateTimeImmutable $now,
+    DateTimeZone $legacyTimezone,
+    string $location,
+    float $lat,
+    float $lng
+): bool {
+    $lock = 'pcvc-attendance-checkin:' . $adminId;
+    if ((int) $conn->execute_query('SELECT GET_LOCK(?, 3)', [$lock])->fetch_column() !== 1) {
+        throw new RuntimeException('Could not lock attendance check-in.');
+    }
+    try {
+        if (pcvc_attendance_current_entry($conn, $adminId, $now, $legacyTimezone) !== null) {
+            return false;
+        }
+        $utc = $now->setTimezone(new DateTimeZone('UTC'));
+        $conn->execute_query(
+            "INSERT INTO attendance (admin_id, date, check_in_time, check_in_timezone, check_in_location, check_in_lat, check_in_lng)
+             VALUES (?, ?, ?, 'UTC', ?, ?, ?)",
+            [$adminId, $utc->format('Y-m-d'), $utc->format('Y-m-d H:i:s'), $location, $lat, $lng]
+        );
+        return true;
+    } finally {
+        $conn->execute_query('SELECT RELEASE_LOCK(?)', [$lock]);
+    }
+}
+
+/** The daily target and worked-time rules used for checkout and its on-screen preview. */
+function pcvc_validate_attendance_checkout(mysqli $conn, int $adminId, array $entry, DateTimeImmutable $now): array
+{
+    $jobsCompleted = pcvc_count_jobs_completed_on_date($conn, $adminId, $entry['work_date']);
+    $jobsRequired = pcvc_daily_job_target($conn, $adminId);
+    $elapsed = max(0, (int) ceil(($now->getTimestamp() - $entry['started_at']->getTimestamp()) / 60));
+    $eligible = $jobsCompleted >= $jobsRequired;
+    $message = '';
+
+    if (!$eligible) {
+        $message = sprintf(
+            'Complete at least %d jobs before checking out. You have completed %d of %d.',
+            $jobsRequired,
+            $jobsCompleted,
+            $jobsRequired
+        );
+    } elseif ($elapsed >= PCVC_CHECKOUT_FULL_DAY_HOURS * 60) {
+        $message = sprintf(
             '%d+ hours worked. Salary will be calculated for %d hours.',
             PCVC_CHECKOUT_FULL_DAY_HOURS,
             (int) (PCVC_CHECKOUT_FULL_DAY_MINUTES / 60)
@@ -221,83 +264,40 @@ function pcvc_validate_attendance_checkout(
     }
 
     return [
-        'ok'              => true,
-        'message'         => implode(' ', $messages),
-        'jobs_completed'  => $jobsCompleted,
-        'elapsed_minutes' => $elapsedMinutes,
-        'salary_eligible' => true,
+        'ok' => $eligible,
+        'message' => $message,
+        'jobs_completed' => $jobsCompleted,
+        'jobs_required' => $jobsRequired,
+        'elapsed_minutes' => $elapsed,
+        'salary_eligible' => $eligible,
     ];
 }
 
-/**
- * Checkout eligibility snapshot for the attendance UI.
- *
- * @return array<string, mixed>
- */
-function pcvc_attendance_checkout_status(
-    mysqli $conn,
-    int $admin_id,
-    string $today,
-    string $now
-): array {
-    $jobsCompleted = pcvc_count_jobs_completed_on_date($conn, $admin_id, $today);
-    $jobsRequired = pcvc_daily_job_target($conn, $admin_id);
-
-    $stmt = $conn->prepare("
-        SELECT check_in_time, check_out_time
-        FROM attendance
-        WHERE admin_id = ? AND date = ?
-        LIMIT 1
-    ");
-    if (!$stmt) {
-        return [
-            'checked_in'       => false,
-            'check_in_time'    => null,
-            'check_out_time'   => null,
-            'jobs_completed'   => $jobsCompleted,
-            'jobs_required'    => $jobsRequired,
-            'elapsed_minutes'  => 0,
-            'full_day_hours'   => PCVC_CHECKOUT_FULL_DAY_HOURS,
-            'can_checkout'     => false,
-            'block_reason'     => 'You must check in first.',
-            'salary_eligible'  => false,
-        ];
-    }
-
-    $stmt->bind_param('is', $admin_id, $today);
-    $stmt->execute();
-    $stmt->bind_result($checkIn, $checkOut);
-    $hasRow = $stmt->fetch();
-    $stmt->close();
-
-    if (!$hasRow || empty($checkIn)) {
-        return [
-            'checked_in'       => false,
-            'check_in_time'    => null,
-            'check_out_time'   => null,
-            'jobs_completed'   => $jobsCompleted,
-            'jobs_required'    => $jobsRequired,
-            'elapsed_minutes'  => 0,
-            'full_day_hours'   => PCVC_CHECKOUT_FULL_DAY_HOURS,
-            'can_checkout'     => false,
-            'block_reason'     => 'You must check in first.',
-            'salary_eligible'  => false,
-        ];
-    }
-
-    $validation = pcvc_validate_attendance_checkout($conn, $admin_id, $checkIn, $now, $today);
+function pcvc_attendance_checkout_status(mysqli $conn, int $adminId, DateTimeImmutable $now, DateTimeZone $legacyTimezone): array
+{
+    $entry = pcvc_attendance_current_entry($conn, $adminId, $now, $legacyTimezone);
+    $workDate = $entry['work_date'] ?? $now->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d');
+    $validation = $entry === null ? [
+        'ok' => false,
+        'message' => 'You must check in first.',
+        'jobs_completed' => pcvc_count_jobs_completed_on_date($conn, $adminId, $workDate),
+        'jobs_required' => pcvc_daily_job_target($conn, $adminId),
+        'elapsed_minutes' => 0,
+        'salary_eligible' => false,
+    ] : pcvc_validate_attendance_checkout($conn, $adminId, $entry, $now);
 
     return [
-        'checked_in'       => true,
-        'check_in_time'    => $checkIn,
-        'check_out_time'   => $checkOut ?: null,
-        'jobs_completed'   => $jobsCompleted,
-        'jobs_required'    => $jobsRequired,
-        'elapsed_minutes'  => $validation['elapsed_minutes'],
-        'full_day_hours'   => PCVC_CHECKOUT_FULL_DAY_HOURS,
-        'can_checkout'     => $validation['ok'],
-        'block_reason'     => $validation['message'],
-        'salary_eligible'  => $validation['salary_eligible'],
+        'checked_in' => $entry !== null,
+        'check_in_time' => $entry['check_in_time'] ?? null,
+        'check_out_time' => $entry['check_out_time'] ?? null,
+        'work_date' => $workDate,
+        'jobs_completed' => $validation['jobs_completed'],
+        'jobs_required' => $validation['jobs_required'],
+        'elapsed_minutes' => $validation['elapsed_minutes'],
+        'full_day_hours' => PCVC_CHECKOUT_FULL_DAY_HOURS,
+        'can_checkout' => $validation['ok'],
+        'block_reason' => $validation['message'],
+        'salary_eligible' => $validation['salary_eligible'],
     ];
 }
 
