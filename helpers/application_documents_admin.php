@@ -9,6 +9,7 @@ require_once __DIR__ . '/env_load.php';
 require_once __DIR__ . '/student_status_notify.php';
 require_once __DIR__ . '/marketing_brochure_send.php';
 require_once __DIR__ . '/secure_file.php';
+require_once __DIR__ . '/missing_document_notification_history.php';
 
 /** Ensure the 5 newer document columns exist on student_applications (safe to call repeatedly). */
 function pcvc_app_ensure_document_columns(mysqli $conn): void
@@ -228,7 +229,8 @@ function pcvc_app_notify_missing_documents(
     bool $sendEmail = true,
     string $overridePhone = '',
     string $overrideEmail = '',
-    string $customMessage = ''
+    string $customMessage = '',
+    int $initiatedByAdminId = 0
 ): array {
     if (!$sendWhatsapp && !$sendEmail) {
         return ['ok' => false, 'error' => 'Select WhatsApp and/or email.', 'whatsapp' => [], 'email' => []];
@@ -276,6 +278,18 @@ function pcvc_app_notify_missing_documents(
         }
     }
 
+    $historyId = 0;
+    if ($initiatedByAdminId > 0) {
+        try {
+            $historyId = pcvc_missing_doc_history_begin(
+                $conn, $applicationId, $initiatedByAdminId, $name, $labels, $sendWhatsapp, $sendEmail, $phone, $email
+            );
+        } catch (Throwable $error) {
+            error_log('Could not start missing-document notification history (' . $error->getCode() . ').');
+            return ['ok' => false, 'error' => 'Notification history is unavailable. Try again shortly.', 'whatsapp' => [], 'email' => []];
+        }
+    }
+
     $docList = implode(', ', $labels);
     $portalUrl = pcvc_app_student_portal_url();
     $note = trim($customNote);
@@ -301,6 +315,7 @@ function pcvc_app_notify_missing_documents(
                 $waOut['error'] = 'This number is not on WhatsApp — message not delivered.';
             }
         }
+        pcvc_missing_doc_history_record_result($conn, $historyId, 'whatsapp', $waOut);
     }
 
     if ($sendEmail) {
@@ -315,6 +330,7 @@ function pcvc_app_notify_missing_documents(
                 $emOut['error'] = 'Email could not be sent.';
             }
         }
+        pcvc_missing_doc_history_record_result($conn, $historyId, 'email', $emOut);
     }
 
     $anySent = (!empty($waOut['sent'])) || (!empty($emOut['sent']));

@@ -947,14 +947,18 @@ th {
                                         Send a WhatsApp + email reminder to the student. Tick the documents that are still missing.
                                     </div>
                                 </div>
-                                <button
-                                    type="button"
-                                    id="btnNotifyMissingDocs"
-                                    class="shrink-0 rounded-lg bg-amber-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-amber-600 disabled:opacity-45"
-                                    disabled
-                                >
-                                    Notify student
-                                </button>
+                                <div class="flex flex-wrap items-center gap-3 sm:justify-end">
+                                    <a data-missing-docs-history class="text-sm font-semibold text-amber-900 underline underline-offset-2"
+                                        target="_blank" rel="noopener">Notification history</a>
+                                    <button
+                                        type="button"
+                                        id="btnNotifyMissingDocs"
+                                        class="shrink-0 rounded-lg bg-amber-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-amber-600 disabled:opacity-45"
+                                        disabled
+                                    >
+                                        Notify student
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </section>
@@ -1095,7 +1099,9 @@ th {
 
             <div id="missingDocsSendStatus" class="text-sm hidden"></div>
         </div>
-        <div class="flex justify-end gap-2 border-t border-slate-200 px-5 py-4">
+        <div class="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 px-5 py-4">
+            <a data-missing-docs-history class="mr-auto text-sm font-semibold text-emerald-700 underline underline-offset-2"
+                target="_blank" rel="noopener">Notification history</a>
             <button type="button" id="missingDocsCancel" class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
             <button type="button" id="missingDocsSendBtn" class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700">Send notification</button>
         </div>
