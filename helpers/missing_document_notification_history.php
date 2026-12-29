@@ -62,3 +62,48 @@ function pcvc_missing_doc_history_record_result(mysqli $conn, int $id, string $c
         error_log('Could not record missing-document notification result for event ' . $id . ' (' . $error->getCode() . ').');
     }
 }
+
+/** Convert a calendar period from the report's display timezone to UTC bounds. */
+function pcvc_missing_doc_history_period(array $query, DateTimeImmutable $today): array
+{
+    $mode = $query['period'] ?? 'today';
+    $params = ['period' => $mode];
+    $parse = static function (mixed $value, string $format) use ($today): DateTimeImmutable {
+        if (!is_string($value) || !preg_match('/^[1-9][0-9]{3}-[0-9]{2}(?:-[0-9]{2})?$/D', $value)) {
+            throw new InvalidArgumentException('Choose valid dates.');
+        }
+        $date = DateTimeImmutable::createFromFormat('!' . $format, $value, $today->getTimezone());
+        if (!$date || $date->format($format) !== $value) {
+            throw new InvalidArgumentException('Choose valid dates.');
+        }
+        return $date;
+    };
+
+    if ($mode === 'range') {
+        $first = $parse($query['from'] ?? $today->format('Y-m-d'), 'Y-m-d');
+        $last = $parse($query['to'] ?? $today->format('Y-m-d'), 'Y-m-d');
+        if ($last < $first) {
+            throw new InvalidArgumentException('Through date must be on or after From date.');
+        }
+        $end = $last->modify('+1 day');
+        $caption = $first->format('M j, Y') . ' to ' . $last->format('M j, Y');
+        $params += ['from' => $first->format('Y-m-d'), 'to' => $last->format('Y-m-d')];
+    } elseif ($mode === 'month') {
+        $first = $parse($query['month'] ?? $today->format('Y-m'), 'Y-m');
+        $end = $first->modify('first day of next month');
+        $caption = $first->format('F Y');
+        $params['month'] = $first->format('Y-m');
+    } else {
+        $first = $today->setTime(0, 0);
+        $end = $first->modify('+1 day');
+        $caption = $first->format('M j, Y');
+        $params['period'] = 'today';
+    }
+
+    $utc = new DateTimeZone('UTC');
+    return [
+        'query' => $params,
+        'caption' => $caption,
+        'bounds' => [$first->setTimezone($utc)->format('Y-m-d H:i:s'), $end->setTimezone($utc)->format('Y-m-d H:i:s')],
+    ];
+}

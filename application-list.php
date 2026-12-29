@@ -572,6 +572,12 @@ th {
             <p class="text-xs text-slate-300 mt-1"><?= htmlspecialchars($listSubtitle, ENT_QUOTES, 'UTF-8') ?></p>
             <p id="applicationListCount" class="mt-1 text-sm font-semibold text-slate-200" role="status"></p>
             <p class="mt-1 text-xs text-slate-300">Most recent activity first</p>
+            <?php if ($reportViewer['id'] > 0): ?>
+                <a href="missing-document-notification-history.php" target="_blank" rel="noopener"
+                    class="mt-3 inline-flex rounded-md bg-slate-700 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-600">
+                    Notification history
+                </a>
+            <?php endif; ?>
         </div>
 
         <div class="shrink-0 p-3 border-b">
@@ -947,18 +953,14 @@ th {
                                         Send a WhatsApp + email reminder to the student. Tick the documents that are still missing.
                                     </div>
                                 </div>
-                                <div class="flex flex-wrap items-center gap-3 sm:justify-end">
-                                    <a data-missing-docs-history class="text-sm font-semibold text-amber-900 underline underline-offset-2"
-                                        target="_blank" rel="noopener">Notification history</a>
-                                    <button
-                                        type="button"
-                                        id="btnNotifyMissingDocs"
-                                        class="shrink-0 rounded-lg bg-amber-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-amber-600 disabled:opacity-45"
-                                        disabled
-                                    >
-                                        Notify student
-                                    </button>
-                                </div>
+                                <button
+                                    type="button"
+                                    id="btnNotifyMissingDocs"
+                                    class="shrink-0 rounded-lg bg-amber-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-amber-600 disabled:opacity-45"
+                                    disabled
+                                >
+                                    Notify student
+                                </button>
                             </div>
                         </div>
                     </section>
@@ -1099,9 +1101,7 @@ th {
 
             <div id="missingDocsSendStatus" class="text-sm hidden"></div>
         </div>
-        <div class="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 px-5 py-4">
-            <a data-missing-docs-history class="mr-auto text-sm font-semibold text-emerald-700 underline underline-offset-2"
-                target="_blank" rel="noopener">Notification history</a>
+        <div class="flex justify-end gap-2 border-t border-slate-200 px-5 py-4">
             <button type="button" id="missingDocsCancel" class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
             <button type="button" id="missingDocsSendBtn" class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700">Send notification</button>
         </div>

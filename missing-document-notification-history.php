@@ -14,42 +14,54 @@ if (empty($_SESSION['id']) && empty($_SESSION['admin_id'])) {
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/helpers/role.php';
 require_once __DIR__ . '/helpers/datetime_utc.php';
+require_once __DIR__ . '/helpers/missing_document_notification_history.php';
 
 $viewer = pcvc_application_report_viewer($conn);
-$id = filter_var($_GET['application'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 session_write_close();
-if (!$id || $viewer['id'] < 1 || !pcvc_viewer_can_see_application($conn, $id, $viewer)) {
-    http_response_code(404);
-    exit('Application not found.');
+if ($viewer['id'] < 1) {
+    http_response_code(403);
+    exit('Sign in to view notification history.');
 }
 
-$application = $conn->execute_query(
-    'SELECT first_name, last_name, application_id FROM student_applications WHERE id = ? LIMIT 1', [$id]
-)->fetch_assoc();
-if (!$application) {
-    http_response_code(404);
-    exit('Application not found.');
+$displayZone = new DateTimeZone('Africa/Nairobi');
+$today = new DateTimeImmutable('today', $displayZone);
+$periodError = '';
+try {
+    $period = pcvc_missing_doc_history_period($_GET, $today);
+} catch (InvalidArgumentException $error) {
+    http_response_code(400);
+    $periodError = $error->getMessage();
+    $period = pcvc_missing_doc_history_period(['period' => $_GET['period'] ?? 'today'], $today);
 }
 
-$student = trim($application['first_name'] . ' ' . $application['last_name']) ?: 'Applicant';
-$reference = trim((string) $application['application_id']) ?: 'MIS #' . $id;
+$mode = $period['query']['period'];
 $limit = 25;
 $page = filter_var($_GET['page'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 1000000]]) ?: 1;
-$rows = $conn->execute_query(
-    'SELECT staff_name, student_name, requested_at, document_labels, whatsapp_recipient, email_recipient,
-        whatsapp_status, email_status, legacy_watcher_id,
-        requested_at < UTC_TIMESTAMP() - INTERVAL 5 MINUTE AS result_overdue
-     FROM missing_document_notifications WHERE application_id = ?
-     ORDER BY requested_at DESC, id DESC LIMIT ? OFFSET ?',
-    [$id, $limit + 1, ($page - 1) * $limit]
-)->fetch_all(MYSQLI_ASSOC);
-$hasNext = count($rows) > $limit;
-if ($hasNext) {
-    array_pop($rows);
+$rows = [];
+$total = 0;
+$pages = 1;
+if ($periodError === '') {
+    [$visibility, $accessParams] = pcvc_application_viewer_condition($conn, $viewer);
+    $from = "FROM missing_document_notifications n
+        JOIN student_applications ON student_applications.id = n.application_id
+        WHERE n.requested_at >= ? AND n.requested_at < ? AND ({$visibility})";
+    $params = [...$period['bounds'], ...$accessParams];
+    $total = (int) $conn->execute_query("SELECT COUNT(*) {$from}", $params)->fetch_column();
+    $pages = max(1, (int) ceil($total / $limit));
+    $page = min($page, $pages);
+    if ($total > 0) {
+        $rows = $conn->execute_query(
+            "SELECT n.application_id, n.staff_name, n.student_name, n.requested_at, n.document_labels,
+                n.whatsapp_recipient, n.email_recipient, n.whatsapp_status, n.email_status, n.legacy_watcher_id,
+                n.requested_at < UTC_TIMESTAMP() - INTERVAL 5 MINUTE AS result_overdue
+             {$from} ORDER BY n.requested_at DESC, n.id DESC LIMIT ? OFFSET ?",
+            [...$params, $limit, ($page - 1) * $limit]
+        )->fetch_all(MYSQLI_ASSOC);
+    }
 }
 $h = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-$link = static fn(int $number): string => '?application=' . $id . '&page=' . $number;
-$displayZone = new DateTimeZone('Africa/Nairobi');
+$link = static fn(int $number): string => '?' . http_build_query($period['query'] + ['page' => $number]);
+$modes = ['today' => 'Today', 'range' => 'Date range', 'month' => 'Month'];
 $channels = ['whatsapp' => 'WhatsApp', 'email' => 'Email'];
 $labels = ['sent' => 'Sent', 'failed' => 'Failed', 'skipped' => 'Skipped', 'pending' => 'Sending', 'unknown' => 'Result unconfirmed'];
 ?>
@@ -71,6 +83,16 @@ $labels = ['sent' => 'Sent', 'failed' => 'Failed', 'skipped' => 'Skipped', 'pend
         header p, .muted { color: #465f54; }
         article { margin-top: .85rem; }
         .record-heading, nav { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: .5rem; }
+        .period-tabs { justify-content: start; margin: 1rem 0 .55rem; }
+        .period-tabs a, .period-form button {
+            padding: .45rem .75rem; border: 1px solid #bbcfc2; border-radius: .45rem; background: white; text-decoration: none;
+        }
+        .period-tabs a[aria-current], .period-form button { background: #185440; color: white; }
+        .period-form { display: flex; flex-wrap: wrap; align-items: end; margin-block: .85rem; gap: .65rem; }
+        .period-form label { display: grid; gap: .2rem; font-size: .9rem; font-weight: 650; }
+        .period-form input { min-height: 2.55rem; padding: .4rem; border: 1px solid #96afa0; border-radius: .4rem; font: inherit; }
+        .period-form button { min-height: 2.55rem; font: inherit; font-weight: 650; cursor: pointer; }
+        .period-error { color: #982819; }
         .people { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin-block: .75rem; }
         dt { color: #465f54; font-size: .86rem; }
         dd { margin: .15rem 0 0; font-weight: 650; overflow-wrap: anywhere; }
@@ -86,12 +108,33 @@ $labels = ['sent' => 'Sent', 'failed' => 'Failed', 'skipped' => 'Skipped', 'pend
 <body>
 <main>
     <header>
-        <a href="application-list.php?application=<?= $id ?>">Open student application</a>
+        <a href="application-list.php">Student Application Report</a>
         <h1>Notification history</h1>
-        <p><?= $h($student) ?> · <?= $h($reference) ?></p>
+        <nav class="period-tabs" aria-label="Notification period">
+            <?php foreach ($modes as $value => $label): ?>
+                <a href="?period=<?= $value ?>"<?= $mode === $value ? ' aria-current="page"' : '' ?>><?= $label ?></a>
+            <?php endforeach; ?>
+        </nav>
+        <?php if ($mode !== 'today'): ?>
+            <form method="get" class="period-form" aria-label="Filter notifications by date">
+                <input type="hidden" name="period" value="<?= $mode ?>">
+                <?php if ($mode === 'range'): ?>
+                    <label>From date <input type="date" name="from" value="<?= $h($period['query']['from']) ?>" required></label>
+                    <label>Through date <input type="date" name="to" value="<?= $h($period['query']['to']) ?>" required></label>
+                <?php else: ?>
+                    <label>Month <input type="month" name="month" placeholder="YYYY-MM" value="<?= $h($period['query']['month']) ?>" required></label>
+                <?php endif; ?>
+                <button>Apply</button>
+            </form>
+        <?php endif; ?>
+        <?php if ($periodError !== ''): ?>
+            <p class="period-error" role="alert"><?= $h($periodError) ?></p>
+        <?php else: ?>
+            <p><?= $h($period['caption']) ?> · <?= number_format($total) ?> <?= $total === 1 ? 'request' : 'requests' ?> · East Africa Time</p>
+        <?php endif; ?>
     </header>
-    <?php if ($rows === []): ?>
-        <p class="empty"><?= $page > 1 ? 'No more notification records.' : 'No missing-document notifications are recorded for this application.' ?></p>
+    <?php if ($rows === [] && $periodError === ''): ?>
+        <p class="empty">No missing-document notifications were recorded for this period.</p>
     <?php endif; ?>
     <?php foreach ($rows as $row):
         $utc = pcvc_mysql_utc_to_iso8601_z($row['requested_at']);
@@ -105,7 +148,7 @@ $labels = ['sent' => 'Sent', 'failed' => 'Failed', 'skipped' => 'Skipped', 'pend
             </div>
             <dl class="people">
                 <div><dt>Staff who sent the request</dt><dd><?= $h($row['staff_name']) ?></dd></div>
-                <div><dt>Student</dt><dd><?= $h($row['student_name']) ?></dd></div>
+                <div><dt>Student</dt><dd><a href="application-list.php?application=<?= (int) $row['application_id'] ?>"><?= $h($row['student_name']) ?></a></dd></div>
             </dl>
             <h2>Documents requested</h2>
             <ul>
@@ -135,10 +178,11 @@ $labels = ['sent' => 'Sent', 'failed' => 'Failed', 'skipped' => 'Skipped', 'pend
             <?php endif; ?>
         </article>
     <?php endforeach; ?>
-    <?php if ($page > 1 || $hasNext): ?>
+    <?php if ($pages > 1): ?>
         <nav aria-label="Notification history pages">
             <?php if ($page > 1): ?><a href="<?= $h($link($page - 1)) ?>">Newer requests</a><?php endif; ?>
-            <?php if ($hasNext): ?><a href="<?= $h($link($page + 1)) ?>">Older requests</a><?php endif; ?>
+            <p>Page <?= $page ?> of <?= $pages ?></p>
+            <?php if ($page < $pages): ?><a href="<?= $h($link($page + 1)) ?>">Older requests</a><?php endif; ?>
         </nav>
     <?php endif; ?>
 </main>

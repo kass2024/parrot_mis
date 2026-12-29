@@ -1966,13 +1966,6 @@ function updateMissingDocsNotifyButton() {
     const btn = document.getElementById("btnNotifyMissingDocs");
     const bar = document.getElementById("missingDocsReminderBar");
     const hint = document.getElementById("missingDocsReminderHint");
-    for (const link of document.querySelectorAll("[data-missing-docs-history]")) {
-        if (currentViewApplicationId) {
-            link.href = projectApiPath(`missing-document-notification-history.php?application=${currentViewApplicationId}`);
-        } else {
-            link.removeAttribute("href");
-        }
-    }
     if (!btn) return;
 
     if (!currentViewApplicationId) {

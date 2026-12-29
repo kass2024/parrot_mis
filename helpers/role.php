@@ -875,9 +875,23 @@ function pcvc_viewer_can_see_application(mysqli $conn, int $applicationId, array
         return true;
     }
 
+    [$condition, $params] = pcvc_application_viewer_condition($conn, $viewer);
+    $result = $conn->execute_query(
+        "SELECT 1 FROM student_applications WHERE id = ? AND ({$condition}) LIMIT 1",
+        [$applicationId, ...$params]
+    );
+    return $result instanceof mysqli_result && (bool) $result->fetch_row();
+}
+
+/** Application visibility predicate for queries that use the unaliased student_applications table. */
+function pcvc_application_viewer_condition(mysqli $conn, array $viewer): array
+{
     $adminId = (int) ($viewer['id'] ?? 0);
     if ($adminId < 1) {
-        return false;
+        return ['0 = 1', []];
+    }
+    if (($viewer['scope'] ?? 'own') !== 'own') {
+        return ['1 = 1', []];
     }
 
     $memberIds = [$adminId];
@@ -903,8 +917,7 @@ function pcvc_viewer_can_see_application(mysqli $conn, int $applicationId, array
     }
 
     $accessParts = [];
-    $types = 'i';
-    $params = [$applicationId];
+    $params = [];
     if ($hasAssign && $inList !== '') {
         $accessParts[] = "assigned_to_admin_id IN ({$inList})";
     }
@@ -921,30 +934,14 @@ function pcvc_viewer_can_see_application(mysqli $conn, int $applicationId, array
     }
     foreach ($agentEmails as $em) {
         $accessParts[] = 'LOWER(TRIM(COALESCE(agent_email, \'\'))) = ?';
-        $types .= 's';
         $params[] = $em;
     }
     if (($viewer['account_type'] ?? '') === 'company' && function_exists('pcvc_company_app_shares_ensure_schema')) {
         pcvc_company_app_shares_ensure_schema($conn);
         $accessParts[] = 'EXISTS (SELECT 1 FROM application_company_shares acs WHERE acs.application_id = student_applications.id AND acs.company_admin_id = ?)';
-        $types .= 'i';
         $params[] = $adminId;
     }
-    if ($accessParts === []) {
-        return false;
-    }
-
-    $sql = 'SELECT id FROM student_applications WHERE id = ? AND (' . implode(' OR ', $accessParts) . ') LIMIT 1';
-    $st = $conn->prepare($sql);
-    if (!$st) {
-        return false;
-    }
-    $st->bind_param($types, ...$params);
-    $st->execute();
-    $ok = (bool) $st->get_result()->fetch_assoc();
-    $st->close();
-
-    return $ok;
+    return [implode(' OR ', $accessParts) ?: '0 = 1', $params];
 }
 
 function pcvc_ensure_account_status_column(mysqli $conn): void
