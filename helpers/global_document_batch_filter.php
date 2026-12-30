@@ -172,7 +172,7 @@ function pcvc_global_upload_status_label(array $document): string
         'duplicate' => $document['placements'] ? 'Already on file' : 'Application link unavailable',
         'processing' => 'Analyzing',
         'ready' => 'Awaiting attachment',
-        'review' => 'Needs staff review',
+        'review' => 'Saved in Other documents · Needs review',
         default => 'Pending',
     };
 }

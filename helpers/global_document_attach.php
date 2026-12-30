@@ -374,6 +374,45 @@ function pcvc_global_shared_identity_value(array $left, array $right, string $ke
     return $a !== '' && strcasecmp($a, pcvc_global_identity_value($right, $key)) === 0;
 }
 
+function pcvc_global_phone_key(array $person): string
+{
+    $phone = trim((string)($person['phone_number'] ?? ''));
+    if ($phone !== '' && !str_starts_with($phone, '+') && !str_starts_with($phone, '00')
+        && !empty($person['area_code'])) {
+        $area = preg_replace('/\D/', '', (string)$person['area_code']);
+        $digits = preg_replace('/\D/', '', $phone);
+        $phone = str_starts_with($digits, $area) ? $digits : $area . ltrim($digits, '0');
+    }
+    $digits = preg_replace('/\D/', '', $phone);
+    $digits = str_starts_with($digits, '00') ? substr($digits, 2) : $digits;
+    return strlen($digits) >= 7 ? $digits : '';
+}
+
+function pcvc_global_contact_conflicts(array $left, array $right): bool
+{
+    $leftPhone = pcvc_global_phone_key($left);
+    $rightPhone = pcvc_global_phone_key($right);
+    return (!empty($left['email']) && !empty($right['email']) && !pcvc_global_shared_identity_value($left, $right, 'email'))
+        || ($leftPhone !== '' && $rightPhone !== '' && $leftPhone !== $rightPhone);
+}
+
+function pcvc_global_complete_name(array $profile): bool
+{
+    return !empty($profile['first_name']) && !empty($profile['last_name'])
+        && count(array_unique(explode(' ', pcvc_global_sorted_name($profile)))) >= 2;
+}
+
+/** Allow a reordered name or omission of one name component when looking for candidates. */
+function pcvc_global_compatible_name(array $left, array $right): bool
+{
+    if (!pcvc_global_complete_name($left) || !pcvc_global_complete_name($right)) {
+        return false;
+    }
+    $a = explode(' ', pcvc_global_sorted_name($left));
+    $b = explode(' ', pcvc_global_sorted_name($right));
+    return abs(count($a) - count($b)) <= 1 && (!array_diff($a, $b) || !array_diff($b, $a));
+}
+
 function pcvc_global_identity_conflicts(array $left, array $right): bool
 {
     foreach (['passport_number', 'student_national_id'] as $key) {
@@ -412,7 +451,9 @@ function pcvc_global_verified_match(array $left, array $right): bool
         return $matchesName || (min(count($leftWords), count($rightWords)) >= 2
             && (!array_diff($leftWords, $rightWords) || !array_diff($rightWords, $leftWords)));
     }
-    return $matchesName && pcvc_global_shared_identity_value($left, $right, 'dob');
+    $phone = pcvc_global_phone_key($left);
+    return ($matchesName || pcvc_global_compatible_name($left, $right))
+        && (pcvc_global_shared_identity_value($left, $right, 'dob') || ($phone !== '' && $phone === pcvc_global_phone_key($right)));
 }
 
 function pcvc_global_groups(array $files): array
@@ -433,7 +474,7 @@ function pcvc_global_groups(array $files): array
         $profile = [];
         foreach ($sameName as $file) {
             if (pcvc_global_identity_conflicts($profile, $file['profile'])
-                || (!empty($profile['email']) && !empty($file['profile']['email'])
+                || (pcvc_global_contact_conflicts($profile, $file['profile'])
                     && !pcvc_global_verified_match($profile, $file['profile']))) {
                 foreach ($sameName as $separate) {
                     $groups[] = ['profile' => $separate['profile'], 'files' => [$separate], 'conflict' => true];
@@ -449,31 +490,49 @@ function pcvc_global_groups(array $files): array
 
 function pcvc_global_candidates(mysqli $conn, array $profile): array
 {
-    $full = pcvc_global_full_name($profile);
     $email = $profile['email'] ?? '';
-    $passport = $profile['passport_number'] ?? '';
-    $nationalId = $profile['student_national_id'] ?? '';
-    $first = $profile['first_name'] ?? '';
-    $last = $profile['last_name'] ?? '';
-    return $conn->execute_query(
-        "SELECT id, application_id, first_name, middle_name, last_name, email, dob, passport_number, student_national_id
-         FROM student_applications
-         WHERE (? <> '' AND TRIM(email) = ?) OR (? <> '' AND TRIM(passport_number) = ?)
-            OR (? <> '' AND student_national_id = ?)
-            OR (? <> '' AND TRIM(CONCAT_WS(' ', NULLIF(TRIM(first_name), ''), NULLIF(TRIM(middle_name), ''), NULLIF(TRIM(last_name), ''))) = ?)
-            OR (? <> '' AND ? <> '' AND ((TRIM(first_name) = ? AND TRIM(last_name) = ?)
-                                         OR (TRIM(first_name) = ? AND TRIM(last_name) = ?)))
-         ORDER BY id DESC",
-        [$email, $email, $passport, $passport, $nationalId, $nationalId, $full, $full, $first, $last, $first, $last, $last, $first]
-    )->fetch_all(MYSQLI_ASSOC);
+    $passport = pcvc_global_identity_value($profile, 'passport_number');
+    $nationalId = pcvc_global_identity_value($profile, 'student_national_id');
+    $where = [
+        "(? <> '' AND LOWER(TRIM(email)) = LOWER(?))",
+        "(? <> '' AND UPPER(REPLACE(REPLACE(TRIM(passport_number), ' ', ''), '-', '')) = ?)",
+        "(? <> '' AND UPPER(REPLACE(REPLACE(TRIM(student_national_id), ' ', ''), '-', '')) = ?)",
+    ];
+    $params = [$email, $email, $passport, $passport, $nationalId, $nationalId];
+    if (pcvc_global_complete_name($profile)) {
+        foreach (array_unique(explode(' ', pcvc_global_sorted_name($profile))) as $word) {
+            $where[] = "CONVERT(CONCAT_WS(' ', first_name, middle_name, last_name) USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ?";
+            $params[] = '%' . $word . '%';
+        }
+    }
+    $result = $conn->execute_query('SELECT id, application_id, first_name, middle_name, last_name, email, dob,
+            passport_number, student_national_id, phone_number, area_code
+        FROM student_applications WHERE ' . implode(' OR ', $where) . ' ORDER BY id DESC', $params);
+    $candidates = [];
+    foreach ($result as $row) {
+        if (pcvc_global_compatible_name($row, $profile)
+            || (pcvc_global_complete_name($row) && pcvc_global_complete_name($profile)
+                && pcvc_global_sorted_name($row, false) === pcvc_global_sorted_name($profile, false))
+            || pcvc_global_shared_identity_value($row, $profile, 'email')
+            || pcvc_global_shared_identity_value($row, $profile, 'passport_number')
+            || pcvc_global_shared_identity_value($row, $profile, 'student_national_id')) {
+            $candidates[] = $row;
+        }
+    }
+    return $candidates;
 }
 
 /** Plan filing from stored Gemini results. A browser cannot supply an automatic destination. */
-function pcvc_global_automatic_targets(mysqli $conn, array $group): array
+function pcvc_global_automatic_targets(mysqli $conn, array $group, int $linkId = 0, string $batch = '', bool $verifiedOnly = false): array
 {
     $profile = pcvc_global_profile($group['profile']);
-    if ($group['conflict'] || empty($profile['first_name']) || empty($profile['last_name'])) {
+    if ($group['conflict'] || !pcvc_global_complete_name($profile)) {
         return [];
+    }
+    foreach ($group['files'] as $file) {
+        if ($file['owner'] !== 'single' || $file['split_review']) {
+            return [];
+        }
     }
     $candidates = pcvc_global_candidates($conn, $profile);
     $verified = array_values(array_filter($candidates, static fn($candidate) => pcvc_global_verified_match($candidate, $profile)));
@@ -487,12 +546,35 @@ function pcvc_global_automatic_targets(mysqli $conn, array $group): array
         }
         return ['target' => 'existing', 'ids' => array_map('intval', array_column($verified, 'id'))];
     }
-    if (!$candidates && (!empty($profile['email']) || !empty($profile['dob'])
-        || pcvc_global_identity_value($profile, 'passport_number') !== ''
-        || pcvc_global_identity_value($profile, 'student_national_id') !== '')) {
-        return ['target' => 'new', 'ids' => []];
+    if ($verifiedOnly) {
+        return [];
     }
-    return [];
+    $staffUpload = count(array_filter($group['files'], static fn(array $file): bool =>
+        $file['upload_source'] === 'account' && (int)$file['uploaded_by_admin_id'] > 0)) === count($group['files']);
+    if (!$candidates) {
+        $hasEvidence = !empty($profile['email']) || !empty($profile['dob']) || pcvc_global_phone_key($profile) !== ''
+            || pcvc_global_identity_value($profile, 'passport_number') !== '' || pcvc_global_identity_value($profile, 'student_national_id') !== '';
+        return $staffUpload || $hasEvidence ? ['target' => 'new', 'ids' => []] : [];
+    }
+    $plausible = array_values(array_filter($candidates, static fn($candidate) =>
+        !pcvc_global_identity_conflicts($candidate, $profile) && !pcvc_global_contact_conflicts($candidate, $profile)));
+    if (!$plausible || count($plausible) !== count($candidates)) {
+        return [];
+    }
+    $anchor = $plausible[0];
+    $identity = $profile + $anchor;
+    foreach (array_slice($plausible, 1) as $candidate) {
+        if (!pcvc_global_verified_match($anchor, $candidate) || pcvc_global_identity_conflicts($identity, $candidate)) {
+            return [];
+        }
+        $identity += pcvc_global_profile($candidate);
+    }
+    $ids = array_map('intval', array_column($plausible, 'id'));
+    if ($staffUpload && pcvc_global_sorted_name($anchor) === pcvc_global_sorted_name($profile)) {
+        return ['target' => 'existing', 'ids' => $ids];
+    }
+    return $linkId > 0 && pcvc_global_companion_target($conn, $profile, $anchor, $linkId, $batch)
+        ? ['target' => 'existing', 'ids' => $ids] : [];
 }
 
 /** Recognize exact repeats already attached through this upload link. */
@@ -530,39 +612,26 @@ function pcvc_global_mark_repeat_uploads(mysqli $conn, int $linkId, string $batc
     }
 }
 
-/** A same-name companion may use the sole candidate established by a stronger document in this batch. */
-function pcvc_global_companion_target(mysqli $conn, array $profile, int $linkId, string $batch): array
+/** A shortened name may use the candidate independently established by a stronger document in this batch. */
+function pcvc_global_companion_target(mysqli $conn, array $profile, array $candidate, int $linkId, string $batch): bool
 {
-    if (empty($profile['first_name']) || empty($profile['last_name'])) {
-        return [];
-    }
-    $candidates = pcvc_global_candidates($conn, $profile);
-    if (count($candidates) !== 1) {
-        return [];
-    }
-    $candidate = $candidates[0];
-    $candidateId = (int)$candidate['id'];
-    $name = pcvc_global_sorted_name($profile);
-    $conflictingEmail = static fn(array $a, array $b): bool => !empty($a['email']) && !empty($b['email'])
-        && !pcvc_global_shared_identity_value($a, $b, 'email');
-    if ($name !== pcvc_global_sorted_name($candidate) || pcvc_global_identity_conflicts($profile, $candidate)
-        || $conflictingEmail($profile, $candidate)) {
-        return [];
+    if (!pcvc_global_compatible_name($profile, $candidate)) {
+        return false;
     }
     $anchors = $conn->execute_query("SELECT f.analysis FROM global_document_files f
         JOIN global_document_attachments a ON a.file_id = f.id AND a.is_duplicate = 0
         WHERE f.link_id = ? AND f.batch = ? AND f.state = 'attached' AND a.application_id = ?",
-        [$linkId, $batch, $candidateId]);
+        [$linkId, $batch, (int)$candidate['id']]);
     foreach ($anchors as $row) {
         $analysis = json_decode((string)$row['analysis'], true) ?: [];
         $anchor = pcvc_global_profile((array)($analysis['profile'] ?? []));
-        if (($analysis['owner'] ?? '') === 'single' && pcvc_global_sorted_name($anchor) === $name
+        if (($analysis['owner'] ?? '') === 'single' && pcvc_global_sorted_name($anchor) === pcvc_global_sorted_name($candidate)
             && pcvc_global_verified_match($candidate, $anchor) && !pcvc_global_identity_conflicts($profile, $anchor)
-            && !$conflictingEmail($profile, $anchor)) {
-            return ['target' => 'existing', 'ids' => [$candidateId]];
+            && !pcvc_global_contact_conflicts($profile, $anchor)) {
+            return true;
         }
     }
-    return [];
+    return false;
 }
 
 function pcvc_global_automatic_file(mysqli $conn, int $linkId, string $batch, int $adminId, array $actor = [], string $method = 'automatic'): void
@@ -570,18 +639,30 @@ function pcvc_global_automatic_file(mysqli $conn, int $linkId, string $batch, in
     pcvc_global_mark_repeat_uploads($conn, $linkId, $batch, $actor, $method);
     $pending = static fn() => $conn->execute_query("SELECT * FROM global_document_files
         WHERE link_id = ? AND batch = ? AND state IN ('ready', 'review') ORDER BY id", [$linkId, $batch])->fetch_all(MYSQLI_ASSOC);
-    $apply = static function (array $files, array $plan) use ($conn, $batch, $adminId, $actor, $method): void {
+    $apply = static function (array $files, array $plan, bool $verifiedOnly = false) use ($conn, $batch, $adminId, $actor, $method): void {
         try {
             foreach (array_chunk(array_column($files, 'id'), PCVC_GLOBAL_ATTACH_CHUNK) as $ids) {
-                [$appIds] = pcvc_global_attach($conn, $ids, $batch, $adminId, [], $plan['target'], [], false, $plan['ids'], $actor, $method);
+                [$appIds] = pcvc_global_attach($conn, $ids, $batch, $adminId, [], $plan['target'], [], false,
+                    $plan['ids'], $actor, $method, false, $verifiedOnly);
                 $plan = ['target' => 'existing', 'ids' => $appIds];
             }
         } catch (DomainException $error) {
             // Leave the files available for review when the matches changed during filing.
         }
     };
-    foreach (pcvc_global_groups($pending()) as $group) {
-        $plan = pcvc_global_automatic_targets($conn, $group);
+    $groups = pcvc_global_groups($pending());
+    // Prefer a fuller name before considering a shortened name for a new record.
+    usort($groups, static fn(array $left, array $right): int =>
+        substr_count(pcvc_global_sorted_name($right['profile']), ' ') <=> substr_count(pcvc_global_sorted_name($left['profile']), ' '));
+    $conflicted = [];
+    foreach ($groups as $group) {
+        if ($group['conflict']) {
+            foreach ($group['files'] as $file) {
+                $conflicted[(int)$file['id']] = true;
+            }
+            continue;
+        }
+        $plan = pcvc_global_automatic_targets($conn, $group, $linkId, $batch);
         if ($plan) {
             $apply($group['files'], $plan);
         }
@@ -589,18 +670,10 @@ function pcvc_global_automatic_file(mysqli $conn, int $linkId, string $batch, in
     // A conflicting file must not prevent another file with its own verified match from filing.
     foreach ($pending() as $file) {
         $group = pcvc_global_groups([$file])[0];
-        $plan = pcvc_global_automatic_targets($conn, $group);
+        $verifiedOnly = isset($conflicted[(int)$file['id']]);
+        $plan = pcvc_global_automatic_targets($conn, $group, $linkId, $batch, $verifiedOnly);
         if (($plan['target'] ?? '') === 'existing') {
-            $apply([$file], $plan);
-        }
-    }
-    foreach ($pending() as $file) {
-        $group = pcvc_global_groups([$file])[0];
-        if ($group['files'][0]['owner'] === 'single') {
-            $plan = pcvc_global_companion_target($conn, $group['profile'], $linkId, $batch);
-            if ($plan) {
-                $apply([$file], $plan);
-            }
+            $apply([$file], $plan, $verifiedOnly);
         }
     }
     $conn->execute_query("UPDATE global_document_files SET state = 'review' WHERE link_id = ? AND batch = ? AND state = 'ready'", [$linkId, $batch]);
@@ -627,7 +700,8 @@ function pcvc_global_retry_batch(mysqli $conn, string $batch, array $actor): arr
 }
 
 function pcvc_global_attach(mysqli $conn, array $ids, string $batch, int $adminId, array $names, string $target, array $keys, bool $fill,
-    array $selected = [], array $actor = [], string $method = 'manual', bool $ignoreExtractedIdentity = false): array
+    array $selected = [], array $actor = [], string $method = 'manual', bool $ignoreExtractedIdentity = false,
+    bool $verifiedOnly = false): array
 {
     $ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn($id) => $id > 0)));
     if (!$ids || !preg_match('/^[a-f0-9]{32}$/D', $batch)) {
@@ -651,6 +725,14 @@ function pcvc_global_attach(mysqli $conn, array $ids, string $batch, int $adminI
         $groups = pcvc_global_groups($files);
         if (count($groups) !== 1) {
             throw new DomainException('Save documents belonging to one applicant at a time.');
+        }
+        if (in_array($method, ['automatic', 'retry'], true)) {
+            $plan = pcvc_global_automatic_targets($conn, $groups[0], (int)$files[0]['link_id'], $batch, $verifiedOnly);
+            if (!$plan) {
+                throw new DomainException('The applicant still needs staff review.');
+            }
+            $target = $plan['target'];
+            $selected = $plan['ids'];
         }
         $profile = pcvc_global_profile($groups[0]['profile']);
         if ($ignoreExtractedIdentity) {

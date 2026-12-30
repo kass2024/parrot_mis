@@ -232,6 +232,13 @@ $studentView = ['students' => [], 'documents' => [], 'batches' => [], 'unidentif
 $showStudents = $filters['query'] !== [] && $filterError === '';
 $studentPage = filter_var($_GET['student_page'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 1;
 $studentPages = 1;
+$showOther = !$public && ($_GET['view'] ?? '') === 'other';
+$otherFiles = [];
+$otherPage = filter_var($_GET['other_page'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 1000000]]) ?: 1;
+$otherPages = 1;
+$otherTotal = 0;
+$otherQuery = ['view' => 'other'] + array_intersect_key($filters['query'], ['from' => true, 'to' => true]);
+$otherUrl = static fn(array $params = []): string => '?' . http_build_query($params + $otherQuery) . '#other-documents';
 if (!$public) {
     $links = $conn->query('SELECT id, expires_at FROM global_document_links WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at > NOW()) ORDER BY expires_at IS NULL DESC, id DESC LIMIT 30')->fetch_all(MYSQLI_ASSOC);
     $batchOffset = ($batchPage - 1) * 100;
@@ -251,6 +258,23 @@ if (!$public) {
     $hasMoreBatches = count($batches) === 101;
     if ($hasMoreBatches) {
         array_pop($batches);
+    }
+    if ($showOther && $filterError === '') {
+        $uploadTime = 'COALESCE(source.uploaded_at, f.uploaded_at)';
+        $dateWhere = $filters['times'] ? "AND {$uploadTime} >= ? AND {$uploadTime} < ?" : '';
+        $unassigned = "FROM global_document_files f
+            LEFT JOIN global_document_files source ON source.id = f.source_file_id
+            WHERE (f.state IN ('ready','review') OR (f.state = 'processing' AND f.uploaded_at < UTC_TIMESTAMP() - INTERVAL 10 MINUTE))
+              AND f.application_id IS NULL
+              AND NOT EXISTS (SELECT 1 FROM global_document_attachments a WHERE a.file_id = f.id)
+              {$dateWhere}";
+        $otherTotal = (int)$conn->execute_query("SELECT COUNT(*) {$unassigned}", $filters['times'])->fetch_column();
+        $otherPages = max(1, (int)ceil($otherTotal / 25));
+        $otherPage = min($otherPage, $otherPages);
+        $otherFiles = $conn->execute_query("SELECT f.id, f.batch, f.original_name, f.state, f.analysis,
+                f.document_key, f.upload_source, f.uploaded_by_name, {$uploadTime} AS uploaded_at
+            {$unassigned} ORDER BY {$uploadTime} DESC, f.id DESC LIMIT 25 OFFSET ?",
+            [...$filters['times'], ($otherPage - 1) * 25])->fetch_all(MYSQLI_ASSOC);
     }
     if (preg_match('/^[a-f0-9]{32}$/D', $batch)) {
         $pending = [];
@@ -293,7 +317,7 @@ $types = pcvc_app_document_types();
 <main>
     <header class="hero">
         <h1>Global Document Attach</h1>
-        <p><?= $public ? 'Upload documents for one or more applicants. MIS files verified matches and sends uncertain files for staff review.' : 'Share an upload link, check automatic matches, and review files that need attention.' ?></p>
+        <p><?= $public ? 'Upload documents for one or more applicants. MIS files matches automatically and saves uncertain files in Other documents for staff review.' : 'Share an upload link, check automatic matches, and find unassigned files in Other documents.' ?></p>
     </header>
     <?php if ($error): ?><p class="message error" role="alert"><?= $escape($error) ?></p><?php endif; ?>
     <?php if ($notice && !$public): ?><p class="message" role="status"><?= $escape($notice) ?></p><?php endif; ?>
@@ -351,6 +375,7 @@ $types = pcvc_app_document_types();
             <div class="link-row upload-report-heading">
                 <h2>Upload batches</h2>
                 <div class="report-actions">
+                    <a class="batch-report-link" href="<?= $escape($otherUrl()) ?>">Other documents</a>
                     <a href="<?= $escape($batchUrl(['batch' => $batch, 'batch_page' => $batchPage, 'student_page' => $studentPage])) ?>">Refresh</a>
                     <?php if ($filters['times'] && $filterError === ''): ?>
                         <a class="batch-report-link range-report-link" href="<?= $escape($batchUrl(['action' => 'range_report'])) ?>">Download detailed PDF</a>
@@ -441,13 +466,47 @@ $types = pcvc_app_document_types();
             </nav>
             <?php endif; ?>
         </section>
+        <?php if ($showOther): ?>
+            <section class="panel" id="other-documents" aria-labelledby="other-documents-heading">
+                <div class="link-row upload-report-heading">
+                    <h2 id="other-documents-heading">Other documents (<?= $otherTotal ?>)</h2>
+                    <a href="<?= $escape($batchUrl()) ?>">Back to batches</a>
+                </div>
+                <p>These files are saved in MIS and are waiting to be filed or reviewed.</p>
+                <?php if (!$otherFiles): ?><p>No unassigned documents match these dates.</p><?php endif; ?>
+                <ul class="file-list">
+                    <?php foreach ($otherFiles as $other):
+                        $analysis = json_decode((string)$other['analysis'], true) ?: [];
+                        $ownerName = ($analysis['owner'] ?? '') === 'single'
+                            ? pcvc_global_full_name(pcvc_global_profile((array)($analysis['profile'] ?? []))) : '';
+                        $status = pcvc_global_document_status($other + ['in_progress' => false]);
+                    ?>
+                        <li>
+                            <div>
+                                <a href="?file=<?= (int)$other['id'] ?>"><?= $escape($other['original_name']) ?></a>
+                                <p class="action-meta"><?= $escape($status['type'] ?? 'Other') ?> · <?= $escape($ownerName ?: 'Applicant unknown') ?></p>
+                                <p class="action-meta"><?= $escape($other['uploaded_at']) ?> UTC · <?= $escape(pcvc_global_uploaded_by($other)) ?></p>
+                            </div>
+                            <a href="<?= $escape($batchUrl(['batch' => $other['batch']])) ?>#batch-details">Review batch</a>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+                <?php if ($otherPages > 1): ?>
+                    <nav class="report-actions" aria-label="Unassigned document pages">
+                        <?php if ($otherPage > 1): ?><a href="<?= $escape($otherUrl(['other_page' => $otherPage - 1])) ?>">Previous</a><?php endif; ?>
+                        <span>Page <?= $otherPage ?> of <?= $otherPages ?></span>
+                        <?php if ($otherPage < $otherPages): ?><a href="<?= $escape($otherUrl(['other_page' => $otherPage + 1])) ?>">Next</a><?php endif; ?>
+                    </nav>
+                <?php endif; ?>
+            </section>
+        <?php endif; ?>
         <?php if ($groups || $saved || $packets || $processing): ?>
             <div class="report-actions batch-report-actions" id="batch-details">
                 <a class="batch-report-link" href="?<?= $escape(http_build_query(['batch' => $batch, 'action' => 'report'])) ?>">Download upload report (PDF)</a>
                 <?php if ($batchPending): ?>
                     <form method="post">
                         <input type="hidden" name="csrf" value="<?= $escape($csrf) ?>">
-                        <button type="submit" name="action" value="retry_batch">Retry verified matches (<?= $batchPending ?> pending)</button>
+                        <button type="submit" name="action" value="retry_batch">Retry auto-filing (<?= $batchPending ?> pending)</button>
                     </form>
                 <?php endif; ?>
             </div>

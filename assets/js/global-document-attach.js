@@ -104,7 +104,7 @@ if (uploadForm) {
         entry.message = ({
             processing: "Upload complete · Analyzing with Gemini",
             ready: "Upload complete · Waiting for attachment",
-            review: result.split_review ? "PDF retained · Staff will review the document boundaries" : "Upload complete · Waiting for staff review",
+            review: result.split_review ? "PDF saved in Other documents · Staff will review the page boundaries" : "Saved in Other documents · Staff review",
             attached: result.created ? "Attached · New application created" : "Attached to MIS",
             duplicate: "Already on file in MIS",
             split: "Split into " + result.split_count + " documents · Follow their status below",
@@ -146,14 +146,16 @@ if (uploadForm) {
                 }
             }
             if (files.length && !files.some(entry => entry.file && !entry.id)
-                && files.every(entry => ["attached", "duplicate", "split"].includes(entry.state))) {
-                status.textContent = "All files are on file in MIS.";
+                && files.every(entry => ["attached", "duplicate", "split", "review"].includes(entry.state))) {
+                status.textContent = files.some(entry => entry.state === "review")
+                    ? "All files are saved in MIS. Unassigned files are in Other documents."
+                    : "All files are on file in MIS.";
                 return;
             }
         } catch {
             // A later status check can recover from a temporary connection problem.
         }
-        if (files.some(entry => entry.id && !["attached", "duplicate", "split"].includes(entry.state))) scheduleProgress();
+        if (files.some(entry => entry.id && !["attached", "duplicate", "split", "review"].includes(entry.state))) scheduleProgress();
     }
 
     function scheduleProgress() {
