@@ -30,6 +30,9 @@ $segment = strtolower(trim((string) ($_GET['segment'] ?? $_POST['segment'] ?? 's
 if (!in_array($segment, ['staff', 'agent', 'company'], true)) {
     $segment = 'staff';
 }
+if ($segment !== 'staff') {
+    unset($catalog['global_document_attach']);
+}
 
 $people = ['staff' => [], 'agent' => [], 'company' => []];
 $result = $conn->query(

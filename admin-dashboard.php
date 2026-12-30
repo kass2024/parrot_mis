@@ -822,6 +822,7 @@ if ($applyClearance) {
     $pcvcClearanceDenied = $pcvcStaffClearance['denied'];
     $pcvcClearanceIndex = $pcvcStaffClearance['index'];
 }
+$canUseGlobalDocumentAttach = pcvc_global_document_staff_access($admin, $actingCompanyId > 0, $pcvcClearanceDenied);
 if ($clearanceSegment === 'agent' && $actingCompanyId <= 0) {
     // Hard lock: agents only keep Study Abroad + Work Abroad sidebar groups.
     $allowedSidebarItems = array_values(array_intersect(
@@ -2570,6 +2571,7 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
         }
     }
     $pcvcSidebarGroupOpen['system'] = true;
+    $pcvcSidebarGroupOpen['study'] = $pcvcSidebarGroupOpen['study'] || $canUseGlobalDocumentAttach;
     ?>
     <div class="sidebar-section">
       <?php if (!empty($pcvcSidebarGroupOpen['study'])): ?>
@@ -2585,7 +2587,8 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
           <span>Weekly focus Study Application Platforms</span>
         </a>
   <?php endif; ?>
-  <?php if (in_array('all_admissions', $allowedSidebarItems)): ?>
+  <?php $canUseAdmissions = in_array('all_admissions', $allowedSidebarItems, true); ?>
+  <?php if ($canUseAdmissions || $canUseGlobalDocumentAttach): ?>
         <!-- All university admissions -->
         <a href="#all_admissions" class="sidebar-link" onclick="toggleSidebarMenu('all_admissions')">
           <i class="bi bi-mortarboard"></i>
@@ -2593,16 +2596,19 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
           <i class="bi bi-chevron-down arrow"></i>
         </a>
         <div class="sidebar-submenu" id="submenu_all_admissions">
+          <?php if ($canUseAdmissions): ?>
           <a href="#" onclick="loadInFrame('student-application.php', 'Add student')">
             <i class="bi bi-person-plus"></i>
             Add student
           </a>
-          <?php if ($isSuperExecutive && !pcvc_is_viewing_as_company()): ?>
+          <?php endif; ?>
+          <?php if ($canUseGlobalDocumentAttach): ?>
           <a href="#" onclick="loadInFrame('global-document-attach.php', 'Global Document Attach')">
             <i class="bi bi-cloud-arrow-up"></i>
             Global Document Attach
           </a>
           <?php endif; ?>
+          <?php if ($canUseAdmissions): ?>
           <a href="#" onclick="loadInFrame('admin-self-registration.php', 'Self Registration')">
             <i class="bi bi-link-45deg"></i>
             Self Registration
@@ -2633,6 +2639,7 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
             <i class="bi bi-kanban"></i>
             Task assignment monitoring
           </a>
+          <?php endif; ?>
         </div>
         <?php endif; ?>
   <?php if (in_array('loan_applications', $allowedSidebarItems)): ?>

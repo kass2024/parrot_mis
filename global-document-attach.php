@@ -5,6 +5,7 @@ session_start();
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/helpers/role.php';
 require_once __DIR__ . '/helpers/company_view_as.php';
+require_once __DIR__ . '/helpers/staff_level_clearance.php';
 require_once __DIR__ . '/helpers/global_document_attach.php';
 require_once __DIR__ . '/helpers/global_document_batch_filter.php';
 
@@ -13,7 +14,11 @@ header('Referrer-Policy: no-referrer');
 header('X-Robots-Tag: noindex, nofollow');
 header('X-Content-Type-Options: nosniff');
 $adminId = (int)($_SESSION['id'] ?? $_SESSION['admin_id'] ?? 0);
-$manage = $adminId > 0 && pcvc_current_user_is_superadmin($conn) && !pcvc_is_viewing_as_company();
+$account = $adminId > 0 ? $conn->execute_query('SELECT role, account_type, company_name, account_status FROM admins WHERE id = ?', [$adminId])->fetch_assoc() : null;
+$role = (string) ($account['role'] ?? '');
+$denied = $account && pcvc_staff_level_clearance_is_target($role) ? pcvc_staff_level_clearance_denied($conn, $adminId) : [];
+$manage = $account && pcvc_global_document_staff_access($account, pcvc_is_viewing_as_company(), $denied);
+$manageLinks = $manage && pcvc_is_superadmin_role($role);
 $csrf = $_SESSION['global_document_csrf'] ??= bin2hex(random_bytes(24));
 $token = (string)($_GET['token'] ?? '');
 $escape = static fn($value) => htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -155,7 +160,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         exit;
     }
-    if (!$manage || $public || !hash_equals($csrf, (string)($_POST['csrf'] ?? ''))) {
+    if (!$manage || $public || !hash_equals($csrf, (string)($_POST['csrf'] ?? ''))
+        || (!$manageLinks && in_array($action, ['issue', 'revoke'], true))) {
         http_response_code(403);
         exit('Access denied.');
     }
@@ -207,7 +213,7 @@ if ($public && !$link) {
 }
 if (!$public && !$manage) {
     http_response_code(403);
-    exit('Superadmin access required.');
+    exit('Staff access to Global Document Attach is required.');
 }
 if ($public && !$batchMatchesLink) {
     $batch = bin2hex(random_bytes(16));
@@ -240,7 +246,9 @@ $otherTotal = 0;
 $otherQuery = ['view' => 'other'] + array_intersect_key($filters['query'], ['from' => true, 'to' => true]);
 $otherUrl = static fn(array $params = []): string => '?' . http_build_query($params + $otherQuery) . '#other-documents';
 if (!$public) {
-    $links = $conn->query('SELECT id, expires_at FROM global_document_links WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at > NOW()) ORDER BY expires_at IS NULL DESC, id DESC LIMIT 30')->fetch_all(MYSQLI_ASSOC);
+    if ($manageLinks) {
+        $links = $conn->query('SELECT id, expires_at FROM global_document_links WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at > NOW()) ORDER BY expires_at IS NULL DESC, id DESC LIMIT 30')->fetch_all(MYSQLI_ASSOC);
+    }
     $batchOffset = ($batchPage - 1) * 100;
     if ($showStudents) {
         $studentView = pcvc_global_upload_students($conn, $filters);
@@ -355,10 +363,11 @@ $types = pcvc_app_document_types();
                 <a href="<?= $escape($shareUrl) ?>" target="_blank" rel="noopener">Open upload page</a>
                 <p id="copy-status" aria-live="polite"></p>
             <?php endif; ?>
-            <?php if (!$shareUrl): ?><form method="post">
+            <?php if (!$shareUrl && $manageLinks): ?><form method="post">
                 <input type="hidden" name="csrf" value="<?= $escape($csrf) ?>">
                 <button name="action" value="issue">Create permanent upload link</button>
             </form><?php endif; ?>
+            <?php if (!$shareUrl && !$manageLinks): ?><p>Ask a superadmin to create the permanent upload link.</p><?php endif; ?>
             <?php if ($links): ?><details>
                 <summary>Active links (<?= count($links) ?>)</summary>
                 <?php foreach ($links as $active): ?>

@@ -21,6 +21,9 @@ function pcvc_staff_level_clearance_catalog(): array
             'applyboard-dashboard.php' => 'ApplyBoard Applications',
             'task-assignment-monitoring.php' => 'Task assignment monitoring',
         ]],
+        'global_document_attach' => ['group' => 'Study Abroad', 'label' => 'Global Document Attach', 'items' => [
+            'global-document-attach.php' => 'Open Global Document Attach',
+        ]],
         'loan_applications' => ['group' => 'Study Abroad', 'label' => 'Study Loan Applications', 'items' => [
             'loan-applicants-report.php' => 'Loan Application list',
             'loan_search.php' => 'User-iD',
@@ -478,6 +481,22 @@ function pcvc_staff_level_clearance_is_target(string $role): bool
     return pcvc_is_staff_role($role) && !pcvc_is_superadmin_role($role);
 }
 
+function pcvc_global_document_staff_access(array $account, bool $viewingAsCompany, array $denied): bool
+{
+    if ($viewingAsCompany || pcvc_company_level_clearance_is_target($account)
+        || in_array(strtolower(trim((string) ($account['account_status'] ?? ''))), ['inactive', 'pending'], true)) {
+        return false;
+    }
+    $role = (string) ($account['role'] ?? '');
+    if (!pcvc_is_superadmin_role($role) && !pcvc_is_staff_role($role)
+        && !in_array(strtolower(pcvc_normalize_role_string($role)), ['admin', 'standard'], true)) {
+        return false;
+    }
+
+    return !in_array(pcvc_staff_level_clearance_menu_key('global_document_attach'), $denied, true)
+        && !in_array(pcvc_staff_level_clearance_sub_key('global_document_attach', 'global-document-attach.php'), $denied, true);
+}
+
 /** Personal agents (not company accounts). */
 function pcvc_agent_level_clearance_is_target(string $role, array $row = []): bool
 {
@@ -823,6 +842,10 @@ function pcvc_staff_clearance_guard_request(mysqli $conn): void
     $script = str_replace('\\', '/', (string) ($_SERVER['SCRIPT_NAME'] ?? ''));
     $script = ltrim($script, '/');
     $scriptBase = strtolower(basename($script));
+    // The document page checks staff clearance itself and also serves public upload links.
+    if ($scriptBase === 'global-document-attach.php') {
+        return;
+    }
     // Overtime request + save are open to all signed-in staff/agent/admin roles.
     // Qatar issue pages are public link generators (no clearance block).
     if (in_array($scriptBase, [
