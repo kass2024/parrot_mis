@@ -39,7 +39,10 @@ function pcvc_global_upload_students(mysqli $conn, array $filters): array
     $dateFilter = $filters['times'] === [] ? '' : " AND {$uploadTime} >= ? AND {$uploadTime} < ?";
     $result = $conn->execute_query(
         "SELECT f.id, f.batch, {$uploadTime} AS uploaded_at, f.analysis, f.state, f.original_name,
-                f.document_key, f.upload_source, f.uploaded_by_name, f.page_start, f.page_end,
+                f.document_key, f.upload_source,
+                COALESCE(NULLIF(TRIM(f.uploaded_by_name), ''), NULLIF(TRIM(actor.full_name), ''),
+                    NULLIF(TRIM(CONCAT_WS(' ', actor.first_name, actor.last_name)), ''), NULLIF(TRIM(actor.username), '')) AS uploaded_by_name,
+                f.page_start, f.page_end,
                 parent.original_name AS source_name, f.uploaded_at >= UTC_TIMESTAMP() - INTERVAL 10 MINUTE AS in_progress,
                 s.id AS student_id, s.application_id AS reference, s.first_name, s.middle_name, s.last_name,
                 s.email, s.phone_number, s.area_code, s.nationality, s.destination, s.incomplete_app, s.submitted,
@@ -47,6 +50,7 @@ function pcvc_global_upload_students(mysqli $conn, array $filters): array
                 a.attached_at, a.attached_by_name, a.attachment_method
          FROM global_document_files f
          LEFT JOIN global_document_files parent ON parent.id = f.source_file_id
+         LEFT JOIN admins actor ON actor.id = f.uploaded_by_admin_id
          LEFT JOIN global_document_attachments a ON a.file_id = f.id
          LEFT JOIN student_applications s ON s.id = COALESCE(a.application_id, f.application_id)
          WHERE f.state <> 'split' {$dateFilter}
@@ -163,6 +167,21 @@ function pcvc_global_upload_students(mysqli $conn, array $filters): array
 
     return ['students' => array_values($students), 'documents' => $documents,
         'batches' => array_values($batches), 'unidentified' => $unidentified, 'pending' => $pending];
+}
+
+/** Repeat contact columns on each document row so a page can be read independently. */
+function pcvc_global_upload_rows(array $report, array $students, bool $includeUnidentified): iterable
+{
+    foreach ($students as $student) {
+        foreach ($student['files'] as $id => $_) {
+            yield [$student, $report['documents'][$id]];
+        }
+    }
+    if ($includeUnidentified) {
+        foreach ($report['unidentified'] as $id => $_) {
+            yield [null, $report['documents'][$id]];
+        }
+    }
 }
 
 function pcvc_global_upload_status_label(array $document): string

@@ -65,18 +65,17 @@ progress { width: 100%; height: .65rem; accent-color: #217158; }
 .upload-totals div { padding: 10px 12px; border: 1px solid #d7e5db; background: #f2f8f4; border-radius: 8px; }
 .upload-totals dt { color: #52675e; font-size: .82rem; }
 .upload-totals dd { font-size: 1.15rem; font-weight: 700; }
-.student-uploads { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
-.student-uploads > li { display: grid; gap: 8px; padding: 12px; border: 1px solid #d7e5db; border-radius: 8px; overflow-wrap: anywhere; }
-.student-upload-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
-.review-tag { color: #67430b; background: #fff1d4; }
-.student-upload-contact { grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; margin: 0; font-size: .88rem; }
-.student-upload-contact dt { color: #52675e; }
-.student-upload-documents { margin-top: 0; border-top: 1px solid #d7e5db; padding-top: 7px; }
-.student-upload-documents summary { font-weight: 650; }
-.student-upload-documents ul { list-style: none; padding: 0; margin: 8px 0 0; }
-.student-upload-documents li { display: grid; gap: 2px; padding: 7px 0; border-top: 1px solid #edf3ef; font-size: .9rem; }
-.student-uploads small { color: #52675e; }
-.student-batch-links { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: .84rem; }
+.student-upload-scroll { overflow-x: auto; margin: 12px 0; border: 1px solid #d7e5db; border-radius: 10px; }
+.student-upload-table { width: 100%; min-width: 780px; table-layout: fixed; border-collapse: collapse; font-size: .88rem; }
+.student-upload-table th, .student-upload-table td { padding: 10px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.student-upload-table thead th { background: #e3f1e7; }
+.student-upload-table thead th:nth-child(1) { width: 17%; }
+.student-upload-table thead th:nth-child(2) { width: 18%; }
+.student-upload-table thead th:nth-child(3) { width: 13%; }
+.student-upload-table thead th:nth-child(4) { width: 32%; }
+.student-upload-table tbody tr { border-top: 1px solid #d7e5db; }
+.student-upload-table tbody tr:nth-child(even) { background: #f4f8f5; }
+.student-upload-table small { display: block; margin-top: 3px; color: #52675e; font-weight: 400; }
 .filtered-batch-heading { margin: 16px 0 0; font-size: 1rem; }
 .action-meta { margin: 0; }
 .review { display: grid; gap: 14px; margin-top: 14px; }
@@ -100,5 +99,4 @@ dd { margin: 0; overflow-wrap: anywhere; }
     .batch-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .batch-filter label:last-of-type { grid-column: 1 / -1; }
     .upload-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .student-uploads { grid-template-columns: minmax(0, 1fr); }
 }

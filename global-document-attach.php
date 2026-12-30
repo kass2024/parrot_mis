@@ -405,42 +405,35 @@ $types = pcvc_app_document_types();
                 <?php if ($studentView['unidentified']): ?>
                     <p class="action-meta"><?= count($studentView['unidentified']) ?> document(s) still need an applicant identified.</p>
                 <?php endif; ?>
-                <ul class="student-uploads">
-                    <?php foreach (array_slice($studentView['students'], ($studentPage - 1) * 30, 30) as $student): ?>
-                    <li>
-                        <div class="student-upload-heading">
-                            <strong><?= $escape($student['name']) ?></strong>
-                            <?php if (!$student['applications']): ?><span class="type-tag review-tag">Identity needs verification</span><?php endif; ?>
-                        </div>
-                        <dl class="student-upload-contact">
-                            <dt>Email</dt><dd><?= $escape(implode(', ', array_keys($student['emails'])) ?: 'Unavailable') ?></dd>
-                            <dt>Phone</dt><dd><?= $escape(implode(', ', $student['phones']) ?: 'Unavailable') ?></dd>
-                            <?php if ($student['applications']): ?>
-                                <dt>Application</dt><dd class="student-batch-links">
-                                    <?php foreach ($student['applications'] as $appId => $record): ?>
-                                        <a href="application-list.php?application=<?= (int)$appId ?>"><?= $escape($record['reference']) ?></a>
-                                    <?php endforeach; ?>
-                                </dd>
-                            <?php endif; ?>
-                        </dl>
-                        <details class="student-upload-documents">
-                            <summary><?= count($student['files']) ?> document(s)<?= $student['pending'] ? ' · ' . count($student['pending']) . ' awaiting a verified match' : '' ?></summary>
-                            <ul>
-                                <?php foreach ($student['files'] as $fileId => $_):
-                                    $doc = $studentView['documents'][$fileId];
-                                ?>
-                                    <li>
-                                        <a href="?file=<?= (int)$fileId ?>"><?= $escape($doc['name']) ?></a>
+                <?php if ($studentView['documents']): ?>
+                    <div class="student-upload-scroll" tabindex="0" role="region" aria-label="Student upload table">
+                        <table class="student-upload-table">
+                            <thead><tr><th scope="col">Student name</th><th scope="col">Email</th><th scope="col">Phone</th><th scope="col">Uploaded document</th><th scope="col">Uploaded by</th></tr></thead>
+                            <tbody>
+                            <?php foreach (pcvc_global_upload_rows(
+                                $studentView, array_slice($studentView['students'], ($studentPage - 1) * 30, 30), $studentPage === $studentPages
+                            ) as [$student, $doc]): ?>
+                                <tr>
+                                    <th scope="row">
+                                        <?= $escape($student['name'] ?? 'Unidentified student') ?>
+                                        <?php foreach ($student['applications'] ?? [] as $appId => $record): ?>
+                                            <small><a href="application-list.php?application=<?= (int)$appId ?>"><?= $escape($record['reference']) ?></a></small>
+                                        <?php endforeach; ?>
+                                    </th>
+                                    <td><?= $escape(implode(', ', array_keys($student['emails'] ?? [])) ?: 'Unavailable') ?></td>
+                                    <td><?= $escape(implode(', ', $student['phones'] ?? []) ?: 'Unavailable') ?></td>
+                                    <td>
+                                        <a href="?file=<?= (int)$doc['id'] ?>"><?= $escape($doc['name']) ?></a>
                                         <small><?= $escape($doc['type'] ?? 'Pending classification') ?> · <?= $escape(pcvc_global_upload_status_label($doc)) ?></small>
-                                        <small><?= $escape($doc['uploaded_at']) ?> UTC · <?= $escape($doc['uploaded_by']) ?></small>
-                                        <a class="action-meta" href="<?= $escape($batchUrl(['batch' => $doc['batch'], 'batch_page' => $batchPage, 'student_page' => $studentPage])) ?>#batch-details">View batch</a>
-                                    </li>
-                                <?php endforeach; ?>
-                            </ul>
-                        </details>
-                    </li>
-                    <?php endforeach; ?>
-                </ul>
+                                        <small><a href="<?= $escape($batchUrl(['batch' => $doc['batch'], 'batch_page' => $batchPage, 'student_page' => $studentPage])) ?>#batch-details">View batch</a></small>
+                                    </td>
+                                    <td><?= $escape($doc['uploaded_by']) ?><small><?= $escape($doc['uploaded_at']) ?> UTC</small></td>
+                                </tr>
+                            <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                <?php endif; ?>
                 <?php if ($studentPages > 1): ?>
                     <nav class="report-actions" aria-label="Student upload pages">
                         <?php if ($studentPage > 1): ?><a href="<?= $escape($batchUrl(['student_page' => $studentPage - 1, 'batch_page' => $batchPage])) ?>#batch-students-title">Previous students</a><?php endif; ?>
