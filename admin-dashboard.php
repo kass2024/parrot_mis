@@ -2864,7 +2864,7 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
           <i class="bi bi-chevron-down arrow"></i>
         </a>
         <div class="sidebar-submenu" id="submenu_italy_scholarship">
-          <a href="italy-scholarship-application.php?staff=1" target="_blank" rel="noopener">
+          <a href="italy-scholarship-application.php" target="_blank" rel="noopener">
             <i class="bi bi-box-arrow-up-right"></i> Open student form
           </a>
           <a href="#" onclick="return loadInFrame('italy-scholarship-applications.php', 'Italy Scholarship Applications')">

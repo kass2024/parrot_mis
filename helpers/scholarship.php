@@ -132,7 +132,7 @@ function scholarship_store_document(array $program, string $label, array $file):
     return $filename;
 }
 
-function scholarship_submit(array $program, mysqli $conn, string $token, array $values, array $files, int $staffId = 0, bool $shared = false): array
+function scholarship_submit(array $program, mysqli $conn, string $token, array $values, array $files, int $staffId = 0, bool $shared = false, bool $public = false): array
 {
     $saved = [];
     try {
@@ -148,11 +148,12 @@ function scholarship_submit(array $program, mysqli $conn, string $token, array $
         $conn->begin_transaction();
         try {
             $invite = scholarship_invite($program, $conn, $token, true);
-            if (($staffId > 0 || $shared) && !$invite) {
+            if (($staffId > 0 || $shared || $public) && !$invite) {
+                $source = $public ? 'Public form' : ($shared ? 'Shared link' : 'Staff entry');
                 $conn->execute_query(
                     "INSERT INTO {$program['tables']}_invites (token_hash, label, created_by, expires_at)
                      VALUES (?, ?, ?, NOW())",
-                    [hash('sha256', $token), $shared ? 'Shared link' : 'Staff entry', $staffId]
+                    [hash('sha256', $token), $source, $staffId]
                 );
                 $inviteId = (int) $conn->insert_id;
             } elseif (!$invite || !$invite['active'] || $invite['reference_id'] !== null) {

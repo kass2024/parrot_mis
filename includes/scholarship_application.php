@@ -8,6 +8,8 @@ if (!defined('PCVC_SCHOLARSHIP_COUNTRY')) {
 require_once dirname(__DIR__) . '/helpers/scholarship.php';
 
 $program = scholarship_program(PCVC_SCHOLARSHIP_COUNTRY);
+$publicItaly = $program['country'] === 'italy';
+$applicationPath = $program['route'] . '-application.php';
 $staffMode = ($_GET['staff'] ?? null) === '1';
 $sharedMode = !$staffMode && (isset($_GET['share']) || ($_GET['shared'] ?? null) === '1');
 if (!$staffMode) {
@@ -22,8 +24,22 @@ require_once dirname(__DIR__) . '/db.php';
 
 $prefix = $program['tables'];
 $isPost = $_SERVER['REQUEST_METHOD'] === 'POST';
+if ($publicItaly && $staffMode && empty($_SESSION['id']) && empty($_SESSION['admin_id'])) {
+    session_write_close();
+    header('Location: ' . $applicationPath, true, 303);
+    exit;
+}
+$privateMode = isset($_GET['t']) || ($_GET['private'] ?? null) === '1'
+    || ($isPost && isset($_SESSION[$prefix . '_invite'])
+        && hash_equals($_SESSION[$prefix . '_invite'], scholarship_text($_POST, 'invite')));
+$publicMode = $publicItaly && !$staffMode && !$sharedMode && !$privateMode;
 $staffId = $staffMode ? (int) scholarship_staff($conn)['id'] : 0;
-$formUrl = $program['route'] . '-application.php' . ($staffMode ? '?staff=1' : ($sharedMode ? '?shared=1' : ''));
+$formUrl = $applicationPath . match (true) {
+    $staffMode => '?staff=1',
+    $sharedMode => '?shared=1',
+    $publicItaly && $privateMode => '?private=1',
+    default => '',
+};
 $sharedAccessKey = $prefix . '_shared_access';
 $sharedToken = $sharedMode ? scholarship_shared_token($program, $conn) : '';
 if (!$isPost && $sharedMode && isset($_GET['share'])) {
@@ -37,14 +53,19 @@ if (!$isPost && $sharedMode && isset($_GET['share'])) {
     exit;
 }
 $sharedAccess = $sharedMode && $sharedToken !== '' && hash_equals($sharedToken, $_SESSION[$sharedAccessKey] ?? '');
-$sessionKey = $prefix . ($staffMode ? '_staff_token' : ($sharedMode ? '_shared_submission' : '_invite'));
+$sessionKey = $prefix . match (true) {
+    $staffMode => '_staff_token',
+    $sharedMode => '_shared_submission',
+    $publicMode => '_public_submission',
+    default => '_invite',
+};
 if (!$staffMode && !$sharedMode && !$isPost && isset($_GET['t'])) {
     $_SESSION[$sessionKey] = scholarship_text($_GET, 't');
     header('Location: ' . $formUrl, true, 303);
     exit;
 }
 
-$directEntry = $staffMode || $sharedAccess;
+$directEntry = $staffMode || $sharedAccess || $publicMode;
 if ($directEntry) {
     $_SESSION[$sessionKey] ??= bin2hex(random_bytes(32));
 }
@@ -83,7 +104,7 @@ if (!$canSubmit && $reference === '') {
             throw new InvalidArgumentException('Your form session expired. Reopen your application link and try again.');
         }
         scholarship_validate($program, $values, $declaration);
-        [$id] = scholarship_submit($program, $conn, $token, $values, $_FILES, $staffId, $sharedAccess);
+        [$id] = scholarship_submit($program, $conn, $token, $values, $_FILES, $staffId, $sharedAccess, $publicMode);
     } catch (InvalidArgumentException $exception) {
         $error = $exception->getMessage();
     } catch (Throwable $exception) {
@@ -132,7 +153,7 @@ $today = date('Y-m-d');
     <section class="scholarship-message" role="status">
         <h2>Application received</h2>
         <p>Your reference number is <strong><?= $h($reference) ?></strong>. We’ll send confirmation to the email address you entered.</p>
-        <?php if ($staffMode || $sharedMode): ?><p><a href="<?= $h($formUrl . '&new=1') ?>">Start a new application</a></p><?php endif; ?>
+        <?php if ($directEntry): ?><p><a href="<?= $h($formUrl . (str_contains($formUrl, '?') ? '&' : '?') . 'new=1') ?>">Start a new application</a></p><?php endif; ?>
     </section>
     <?php elseif (!$canSubmit): ?>
     <section class="scholarship-message">

@@ -154,7 +154,9 @@ $invites = $conn->execute_query(
 $shareInvite = scholarship_invite($program, $conn, $lastInvite);
 $privateUrl = $shareInvite && $shareInvite['active'] && $shareInvite['reference_id'] === null
     ? $program['route'] . '-application.php?t=' . $lastInvite : '';
-$shareUrl = $program['route'] . '-application.php?share=' . scholarship_shared_token($program, $conn, true);
+$applicationUrl = $program['route'] . '-application.php';
+$publicForm = $program['country'] === 'italy';
+$shareUrl = $publicForm ? $applicationUrl : $applicationUrl . '?share=' . scholarship_shared_token($program, $conn, true);
 $defaultRecipients = $canApprove ? scholarship_default_recipients($program, $conn) : [];
 $h = 'edu_mandate_html';
 ?>
@@ -171,7 +173,8 @@ $h = 'edu_mandate_html';
 <main class="mandate-shell review-shell">
     <header class="review-header">
         <h1><?= $h($program['name']) ?> Applications</h1>
-        <a href="<?= $h($program['route']) ?>-application.php?staff=1" target="_blank" rel="noopener" class="button secondary">Open student form</a>
+        <a href="<?= $h($publicForm ? $applicationUrl : $applicationUrl . '?staff=1') ?>"
+            target="_blank" rel="noopener" class="button secondary">Open student form</a>
     </header>
     <?php if (isset($flash['message'])): ?><p class="panel review-notice" role="status"><?= $h($flash['message']) ?></p><?php endif; ?>
     <section class="panel review-settings" aria-labelledby="invite-title">
@@ -181,7 +184,8 @@ $h = 'edu_mandate_html';
             <button type="button" class="button secondary" data-copy-link="application-link">Copy link</button>
         </div>
         <p id="copy-status" class="hint" role="status"></p>
-        <p class="hint">Use the shared application link for multiple applicants. A private one-time link expires after 30 days.</p>
+        <p class="hint"><?= $publicForm ? 'Applicants can use this form without signing in.' : 'Use the shared application link for multiple applicants.' ?>
+            A private one-time link expires after 30 days.</p>
         <?php if ($privateUrl !== ''): ?>
             <label for="private-link">Private application link</label>
             <div class="inline-controls">
