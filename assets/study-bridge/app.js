@@ -85,7 +85,7 @@
     const cny = v => v === null ? '—' : num(v, 2) + ' CNY';
     const max = Math.max(1, ...Object.values(d.status)), total = Object.values(d.status).reduce((a, b) => a + b, 0);
     view.innerHTML = `<div class="tiles">
-      ${tile('Students', num(d.students), `${d.sentStudents} sent in the last 24 h`)}
+      ${tile('Students', num(d.students), `${d.sentStudents} sent in the last 24 h${d.queued ? ` · ${num(d.queued)} waiting to send` : ''}`)}
       ${tile('Applications', num(total), `${num(d.status.APPROVED)} approved`)}
       ${tile('Waiting for approval', num(d.awaiting), 'Nothing is charged before approval')}
       ${tile('Application Fee wallet', cny(d.wallet.appFee), 'Pays for applications')}
@@ -193,7 +193,7 @@
     view.onsubmit = e => { e.preventDefault(); busy(e.submitter || e.target.querySelector('button'), 'Searching…', async () => {
       if (e.target.id === 'sb') return load(1);
       const d = await call('mis_search', { q: e.target.q.value });
-      $('#mis-list').innerHTML = d.rows.length ? d.rows.map(s => `<div class="item"><div><b>${esc(s.name || s.email)}</b><small>${esc([s.email, s.reference, s.dob].filter(Boolean).join(' · '))}</small></div>${s.remoteId ? '<span class="badge good">On StudyBridge</span>' : ''}<button class="btn small ${s.remoteId ? 'plain' : ''}" data-mis="${s.id}">${s.remoteId ? 'Open' : 'Review and send'}</button></div>`).join('') : empty('No student application matches.');
+      $('#mis-list').innerHTML = d.rows.length ? d.rows.map(s => `<div class="item"><div><b>${esc(s.name || s.email)}</b><small>${esc([s.email, s.reference, s.dob].filter(Boolean).join(' · '))}</small></div>${s.remoteId ? '<span class="badge good">On StudyBridge</span>' : s.queued ? `<span class="badge wait" title="${esc(s.queuedMessage || '')}">Waiting to send</span>` : ''}<button class="btn small ${s.remoteId ? 'plain' : ''}" data-mis="${s.id}">${s.remoteId ? 'Open' : 'Review and send'}</button></div>`).join('') : empty('No student application matches.');
     }); };
     view.onclick = e => {
       const m = e.target.closest('[data-mis]'), r = e.target.closest('[data-remote]'), p = e.target.closest('[data-page]');
@@ -209,7 +209,8 @@
     $('#dialog-title').textContent = s.fullName || 'Student';
     const sections = chosen => `<select data-section aria-label="StudyBridge section"><option value="">Choose section</option>${d.sections.map(x => `<option value="${esc(x.key)}" ${x.key === chosen ? 'selected' : ''}>${esc(x.label)}${x.required ? ' (required)' : ''}</option>`).join('')}</select>`;
     body.innerHTML = `${d.notes.map(n => `<div class="note">${esc(n)}</div>`).join('')}
-      ${d.misId ? `<form id="sf"><p class="muted">${d.remoteId ? 'This student is on StudyBridge. Saving updates their file there.' : 'Check these details against the passport before sending.'}</p><div class="grid">${field('fullName', 'Full name', 'text', true)}${field('nationality', 'Nationality (country)', 'text', true)}${field('dateOfBirth', 'Date of birth', 'date', true)}<label>Gender<select name="gender" required>${options(['Male', 'Female'], s.gender, 'Choose')}</select></label>${field('email', 'Email', 'email')}${field('phone', 'Phone')}${field('passportNo', 'Passport number')}${field('notes', 'Notes for StudyBridge')}</div><p><button class="btn">${d.remoteId ? 'Update on StudyBridge' : 'Send to StudyBridge'}</button></p></form>` : `<dl>${Object.entries({ Nationality: s.nationality, 'Date of birth': s.dateOfBirth, Email: s.email, Phone: s.phone, Passport: s.passportNo }).filter(x => x[1]).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`}
+      ${d.queued && d.misId ? `<div class="note">Waiting to send: ${esc(d.queued.message)} The details below are saved in the MIS and will be sent automatically when StudyBridge answers.</div>` : ''}
+      ${d.misId ? `<form id="sf"><p class="muted">${d.remoteId ? 'This student is on StudyBridge. Saving updates their file there.' : 'Check these details against the passport before sending.'}</p><div class="grid">${field('fullName', 'Full name', 'text', true)}${field('nationality', 'Nationality (country)', 'text', true)}${field('dateOfBirth', 'Date of birth', 'date', true)}<label>Gender<select name="gender" required>${options(['Male', 'Female'], s.gender, 'Choose')}</select></label>${field('email', 'Email', 'email')}${field('phone', 'Phone')}${field('passportNo', 'Passport number')}${field('notes', 'Notes for StudyBridge')}</div><p><button class="btn">${d.remoteId ? 'Update on StudyBridge' : d.queued ? 'Send again' : 'Send to StudyBridge'}</button></p></form>` : `<dl>${Object.entries({ Nationality: s.nationality, 'Date of birth': s.dateOfBirth, Email: s.email, Phone: s.phone, Passport: s.passportNo }).filter(x => x[1]).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`}
       ${d.remoteId ? `${d.remoteDocs.length ? `<h3>Files on StudyBridge</h3>${d.remoteDocs.map((f, i) => `<div class="item"><div><a href="${esc(fileUrl(f))}">${esc(f.name)}</a><small>${label(f.category)}${f.status ? ' · ' + label(f.status) : ''}</small>${f.comment ? `<small><b>Correction asked:</b> ${esc(f.comment)}</small>` : ''}</div>${f.id ? `<button class="btn plain small" data-remove="${i}">Remove</button>` : ''}</div>`).join('')}` : ''}
       ${d.misId ? `<div class="row"><h3>Files in MIS</h3>${d.docs.length ? '<button class="btn small" id="send-all">Send all with a section</button>' : ''}</div>${d.docs.length ? d.docs.map((f, i) => `<div class="item" data-doc="${i}"><div><a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.label)}</a><small>${esc(f.name)}</small></div>${sections(f.section)}<button class="btn plain small" data-send>Send</button></div>`).join('') : empty('This student has no files in MIS.')}` : ''}
       <h3>Upload another file</h3><div class="item"><input type="file" id="up" accept=".pdf,.jpg,.jpeg,.png,.webp" aria-label="File">${sections('')}<button class="btn plain small" id="up-send">Send</button></div><p class="muted">PDF, JPEG, PNG or WEBP, 5 MB at most. Larger photos are compressed.</p>
@@ -217,7 +218,8 @@
     const form = $('#sf');
     if (form) form.onsubmit = e => { e.preventDefault(); busy(e.submitter, 'Sending…', async () => {
       const data = new FormData(form); data.set('misId', d.misId);
-      const r = await call('send_student', data, true); toast(r.created ? 'Student sent. You can now send the files.' : 'Student updated on StudyBridge.');
+      const r = await call('send_student', data, true);
+      toast(r.queued ? 'Saved as waiting to send. ' + r.message : r.created ? 'Student sent. You can now send the files.' : 'Student updated on StudyBridge.');
       if (tab === 'students') show('students'); openStudent({ misId: d.misId });
     }); };
     const sendDoc = async row => { const f = d.docs[row.dataset.doc]; const r = await call('send_document', { studentId: d.remoteId, section: $('[data-section]', row).value, docKey: f.key, docIndex: f.index }, true); $('[data-send]', row).outerHTML = `<span class="badge good">${r.result === 'already' ? 'Already sent' : 'Sent'}</span>`; };
@@ -321,6 +323,7 @@
     const b = $('#refresh'); b.disabled = true; b.textContent = 'Updating…';
     try {
       const r = await call('sync_tracking', {}, true);
+      if (r.queue?.sent > 0) toast(`${r.queue.sent} waiting student(s) sent to StudyBridge.`);
       if (catalog && !Object.keys(r.errors).length) for (const kind of ['scholarship', 'program', 'university']) {
         for (let page = 1, id = ''; ; page++) {
           const s = await call('sync_catalog', { kind, page, run: id }, true); id = s.run;

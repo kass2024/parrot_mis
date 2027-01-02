@@ -551,6 +551,65 @@ function sb_send_student(mysqli $conn, int $applicationId, array $input, int $ad
     }
 }
 
+/** Keep a checked student in the MIS until StudyBridge can take them (key not active yet, network down, limit reached). */
+function sb_queue_save(mysqli $conn, int $applicationId, array $draft, int $adminId, string $message): void
+{
+    $student = sb_validate_student($draft);
+    $conn->execute_query(
+        "INSERT INTO study_bridge_student_queue (application_id, draft, status, message, requested_by, created_at, updated_at)
+         VALUES (?, ?, 'pending', ?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())
+         ON DUPLICATE KEY UPDATE draft = VALUES(draft), status = 'pending', message = VALUES(message),
+            requested_by = VALUES(requested_by), updated_at = UTC_TIMESTAMP()",
+        [$applicationId, sb_json($student), mb_substr($message, 0, 500), $adminId ?: null]
+    );
+}
+
+function sb_queue_clear(mysqli $conn, int $applicationId, ?string $remoteId = null): void
+{
+    $conn->execute_query(
+        'UPDATE study_bridge_student_queue SET status = ?, remote_id = COALESCE(?, remote_id), message = ?, updated_at = UTC_TIMESTAMP() WHERE application_id = ?',
+        ['sent', $remoteId, '', $applicationId]
+    );
+}
+
+/** Send the waiting students in order. Stops at the first connection/key/limit failure so we do not hammer StudyBridge. */
+function sb_flush_student_queue(mysqli $conn): array
+{
+    $sent = 0;
+    $errors = [];
+    $rows = $conn->query(
+        "SELECT application_id, draft, requested_by FROM study_bridge_student_queue WHERE status = 'pending' ORDER BY updated_at, application_id LIMIT 50"
+    )->fetch_all(MYSQLI_ASSOC);
+    foreach ($rows as $row) {
+        $applicationId = (int) $row['application_id'];
+        try {
+            $draft = json_decode((string) $row['draft'], true);
+            if (!is_array($draft)) {
+                throw new InvalidArgumentException('The saved student details are unreadable.');
+            }
+            $result = sb_send_student($conn, $applicationId, $draft, (int) ($row['requested_by'] ?? 0));
+            sb_queue_clear($conn, $applicationId, (string) $result['id']);
+            $sent++;
+        } catch (StudyBridgeError $error) {
+            $errors[] = $error->getMessage();
+            $conn->execute_query(
+                'UPDATE study_bridge_student_queue SET message = ?, updated_at = UTC_TIMESTAMP() WHERE application_id = ?',
+                [mb_substr($error->getMessage(), 0, 500), $applicationId]
+            );
+            if (in_array($error->status, [0, 401, 403, 429, 503], true)) {
+                break;
+            }
+        } catch (InvalidArgumentException $error) {
+            $errors[] = $error->getMessage();
+            $conn->execute_query(
+                'UPDATE study_bridge_student_queue SET message = ?, updated_at = UTC_TIMESTAMP() WHERE application_id = ?',
+                [mb_substr($error->getMessage(), 0, 500), $applicationId]
+            );
+        }
+    }
+    return ['sent' => $sent, 'errors' => $errors];
+}
+
 /** Document sections asked by StudyBridge: list of {key,label,required}. Cached for a day. */
 function sb_doc_sections(mysqli $conn): array
 {

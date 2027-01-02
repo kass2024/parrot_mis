@@ -104,6 +104,7 @@ function sb_page_get(mysqli $conn, string $action, array $q): array
                 'alerts' => $one('SELECT COUNT(*) FROM study_bridge_alerts WHERE read_at IS NULL'),
                 'sentStudents' => $one('SELECT COUNT(*) FROM study_bridge_students WHERE sent_by_admin_id IS NOT NULL AND created_at > UTC_TIMESTAMP() - INTERVAL 1 DAY'),
                 'sentFiles' => $one('SELECT COUNT(*) FROM study_bridge_documents WHERE created_at > UTC_TIMESTAMP() - INTERVAL 1 DAY'),
+                'queued' => $one("SELECT COUNT(*) FROM study_bridge_student_queue WHERE status = 'pending'"),
                 'catalog' => $catalog, 'tracking' => sb_state($conn, 'tracking'), 'alertsReady' => sb_env('STUDYBRIDGE_ALERT_SECRET') !== '',
             ];
 
@@ -176,8 +177,10 @@ function sb_page_get(mysqli $conn, string $action, array $q): array
                 $params[] = $like($word);
             }
             return ['rows' => $conn->execute_query(
-                "SELECT a.id, TRIM(CONCAT_WS(' ', a.first_name, a.middle_name, a.last_name)) name, a.email, a.application_id reference, a.dob, s.remote_id remoteId
+                "SELECT a.id, TRIM(CONCAT_WS(' ', a.first_name, a.middle_name, a.last_name)) name, a.email, a.application_id reference, a.dob,
+                    s.remote_id remoteId, q.status queued, q.message queuedMessage
                  FROM student_applications a LEFT JOIN study_bridge_students s ON s.application_id = a.id
+                 LEFT JOIN study_bridge_student_queue q ON q.application_id = a.id AND q.status = 'pending'
                  WHERE " . implode(' AND ', $where) . ' ORDER BY a.id DESC LIMIT 25', $params
             )->fetch_all(MYSQLI_ASSOC)];
 
@@ -228,8 +231,12 @@ function sb_page_get(mysqli $conn, string $action, array $q): array
                     }
                 }
             }
+            $queued = $misId > 0
+                ? $conn->execute_query("SELECT message FROM study_bridge_student_queue WHERE application_id = ? AND status = 'pending'", [$misId])->fetch_assoc()
+                : null;
             return [
-                'misId' => $misId ?: null, 'remoteId' => $link['remote_id'] ?? null, 'draft' => $draft, 'docs' => $docs, 'sections' => $sections, 'remoteDocs' => $remote, 'notes' => $notes,
+                'misId' => $misId ?: null, 'remoteId' => $link['remote_id'] ?? null, 'queued' => $queued ?: null,
+                'draft' => $draft, 'docs' => $docs, 'sections' => $sections, 'remoteDocs' => $remote, 'notes' => $notes,
                 'sent' => $link ? $conn->execute_query('SELECT category, file_name name, created_at at FROM study_bridge_documents WHERE student_id = ? AND attached = 1 ORDER BY id DESC', [$link['remote_id']])->fetch_all(MYSQLI_ASSOC) : [],
                 'applications' => $link ? array_map(sb_page_application_row(...), $conn->execute_query(SB_APPLICATION_SELECT . ' WHERE a.student_id = ? ORDER BY a.applied_at DESC', [$link['remote_id']])->fetch_all(MYSQLI_ASSOC)) : [],
             ];
@@ -327,10 +334,23 @@ function sb_page_post(mysqli $conn, string $action, array $p, int $adminId, bool
             return sb_sync_catalog_page($conn, (string) ($p['kind'] ?? ''), (int) ($p['page'] ?? 1), (string) ($p['run'] ?? ''));
 
         case 'sync_tracking':
-            return ['errors' => (object) sb_sync_tracking($conn)];
+            $errors = sb_sync_tracking($conn);
+            $queue = sb_flush_student_queue($conn);
+            return ['errors' => (object) $errors, 'queue' => $queue];
 
         case 'send_student':
-            return sb_send_student($conn, (int) sb_page_application($conn, $p['misId'] ?? 0)['id'], $p, $adminId);
+            $applicationId = (int) sb_page_application($conn, $p['misId'] ?? 0)['id'];
+            try {
+                $result = sb_send_student($conn, $applicationId, $p, $adminId);
+                sb_queue_clear($conn, $applicationId, (string) $result['id']);
+                return $result;
+            } catch (StudyBridgeError $error) {
+                if (in_array($error->status, [0, 401, 403, 429, 503], true)) {
+                    sb_queue_save($conn, $applicationId, $p, $adminId, $error->getMessage());
+                    return ['id' => null, 'created' => false, 'queued' => true, 'message' => $error->getMessage()];
+                }
+                throw $error;
+            }
 
         case 'send_document':
             $studentId = sb_id($p['studentId'] ?? '');

@@ -36,4 +36,11 @@ foreach (sb_sync_tracking($conn) as $part => $message) {
     $failed = true;
     fwrite(STDERR, $part . ': ' . $message . "\n");
 }
+try {
+    $queue = sb_flush_student_queue($conn);
+    echo 'students waiting sent: ', $queue['sent'], "\n";
+} catch (Throwable $error) {
+    $failed = true;
+    fwrite(STDERR, 'waiting students: ' . $error->getMessage() . "\n");
+}
 exit($failed ? 1 : 0);
