@@ -329,7 +329,7 @@ $cards = [
       'jobs_report.php'=> 'Check job report ',
       'admin-payroll.php'=> 'Payroll ',
       'cards/generate_staff_card.php'=> 'Generate staff cards',
-      'staff-warning-letters.php' => 'Warning letters',
+      'staff-warning-letters.php' => 'Staff letters',
     ]
   ],
   'commission_request' => [
@@ -520,6 +520,7 @@ $cards = [
     'icon' => 'bi-briefcase',
     'links' => [
       'admin-work-contracts-hub.php' => 'Open Work Contract hub',
+      'general-work-applications.php' => 'Work Application Form',
     ]
   ],
   'korea_invitation_contracts' => [
@@ -1120,14 +1121,30 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
     }
 
     .sidebar-header {
-      padding: 22px 18px 20px;
+      padding: 0;
       border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      background: linear-gradient(180deg, rgba(0, 0, 0, 0.2) 0%, transparent 100%);
+    }
+
+    .sidebar-brand-link {
       display: flex;
       flex-direction: row;
       align-items: center;
       gap: 14px;
+      padding: 22px 18px 20px;
       text-align: left;
-      background: linear-gradient(180deg, rgba(0, 0, 0, 0.2) 0%, transparent 100%);
+      text-decoration: none;
+      color: inherit;
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+    }
+
+    .sidebar-brand-link:hover,
+    .sidebar-brand-link:focus {
+      background: rgba(255, 255, 255, 0.06);
+      color: inherit;
+      text-decoration: none;
+      outline: none;
     }
 
     /* Circular seal — transparent PNG, no white rectangle */
@@ -2533,15 +2550,17 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
   <!-- SIDEBAR -->
   <div class="sidebar" id="sidebar">
     <div class="sidebar-header">
-      <div class="logo-container<?= !empty($sidebarBrandIsCompany) ? ' is-company-logo' : '' ?>">
-        <img
-          src="<?= htmlspecialchars($sidebarBrandLogo, ENT_QUOTES, 'UTF-8') ?>"
-          alt="<?= htmlspecialchars($sidebarBrandTitle, ENT_QUOTES, 'UTF-8') ?>"
-          decoding="async"
-          onerror="this.onerror=null;this.src=<?= json_encode($sidebarBrandLogoFallback, JSON_UNESCAPED_SLASHES) ?>;<?php if (empty($sidebarBrandIsCompany)): ?>this.classList.add('logo-fallback-svg');<?php endif; ?>"
-        >
-      </div>
-      <h3><?= htmlspecialchars($sidebarBrandTitle, ENT_QUOTES, 'UTF-8') ?><br><small><?= htmlspecialchars($sidebarBrandSubtitle, ENT_QUOTES, 'UTF-8') ?></small></h3>
+      <a href="admin-dashboard.php" class="sidebar-brand-link" title="Go to dashboard" onclick="if (typeof showDashboard === 'function') { showDashboard(); return false; }">
+        <div class="logo-container<?= !empty($sidebarBrandIsCompany) ? ' is-company-logo' : '' ?>">
+          <img
+            src="<?= htmlspecialchars($sidebarBrandLogo, ENT_QUOTES, 'UTF-8') ?>"
+            alt="<?= htmlspecialchars($sidebarBrandTitle, ENT_QUOTES, 'UTF-8') ?>"
+            decoding="async"
+            onerror="this.onerror=null;this.src=<?= json_encode($sidebarBrandLogoFallback, JSON_UNESCAPED_SLASHES) ?>;<?php if (empty($sidebarBrandIsCompany)): ?>this.classList.add('logo-fallback-svg');<?php endif; ?>"
+          >
+        </div>
+        <h3><?= htmlspecialchars($sidebarBrandTitle, ENT_QUOTES, 'UTF-8') ?><br><small><?= htmlspecialchars($sidebarBrandSubtitle, ENT_QUOTES, 'UTF-8') ?></small></h3>
+      </a>
     </div>
     
     <!-- Five main menus -->
@@ -2625,6 +2644,10 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
           <a href="#" onclick="loadInFrame('admission-report.php', 'Admission Report'); return false;">
             <i class="bi bi-file-earmark-text"></i>
             Admission Report
+          </a>
+          <a href="#" onclick="loadInFrame('study-bridge-china.php', 'Study bridge china'); return false;">
+            <i class="bi bi-globe-asia-australia"></i>
+            Study bridge china
           </a>
           <?php endif; ?>
           <a href="#" onclick="loadInFrame('receipt_viewer.php', 'Check Payment Receipt')">
@@ -3313,6 +3336,10 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
           <i class="bi bi-briefcase"></i>
           <span>Work Contract</span>
         </a>
+        <a href="#" class="sidebar-link" onclick="loadInFrame('general-work-applications.php', 'Work Application Form'); return false;">
+          <i class="bi bi-file-earmark-person"></i>
+          <span>Work Application Form</span>
+        </a>
         <?php endif; ?>
       </div>
       <?php endif; ?>
@@ -3523,9 +3550,9 @@ if (!empty($showStaffPersonalDashboard) && strtolower($role) !== 'catholic unive
             <i class="bi bi-card-text"></i>
             Staff cards
           </a>
-          <a href="#" onclick="loadInFrame('staff-warning-letters.php', 'Staff Warning Letters')">
+          <a href="#" onclick="loadInFrame('staff-warning-letters.php', 'Staff Letters')">
             <i class="bi bi-exclamation-octagon"></i>
-            Warning letters
+            Staff letters
           </a>
           <a href="#" onclick="loadInFrame('mopay-payment-transactions.php', 'MoPay Transactions')">
             <i class="bi bi-arrow-left-right"></i>
